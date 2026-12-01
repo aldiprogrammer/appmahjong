@@ -55,6 +55,29 @@ export default function AturanMahjongForm({
                 )}
             </div>
 
+            <div>
+                <label htmlFor="sistem_penilaian" className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Sistem Penilaian <span className="text-rose-500">*</span>
+                </label>
+                <select
+                    id="sistem_penilaian"
+                    value={data.sistem_penilaian}
+                    onChange={(event) => setData('sistem_penilaian', event.target.value)}
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                        errors.sistem_penilaian ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white focus:border-emerald-500'
+                    }`}
+                >
+                    <option value="hk">HK Klasik</option>
+                    <option value="chicken">Chicken Hand</option>
+                </select>
+                <p className="mt-1.5 text-xs text-slate-500">
+                    Sistem ini yang dipakai untuk menghitung point user pada aturan aktif.
+                </p>
+                {errors.sistem_penilaian && (
+                    <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.sistem_penilaian}</p>
+                )}
+            </div>
+
             <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3">
                 <input
                     type="checkbox"

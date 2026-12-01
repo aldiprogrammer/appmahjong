@@ -4,10 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Aturandasarfaan;
 use App\Models\Aturanmahjong;
+use App\Models\Aturanpembayaran;
 use App\Models\Booking;
 use App\Models\Faanhand;
+use App\Models\Kategorifaan;
 use App\Models\MahjongScan;
 use App\Models\Pengguna;
+use App\Models\Rank;
+use App\Models\TemanBermain;
 use App\Services\MahjongCombinationService;
 use Database\Seeders\FaanRuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -347,6 +351,77 @@ class PointScanTest extends TestCase
         $this->assertContains('槓上開花 (Kong Replacement)', $labels);
     }
 
+    public function test_hk_klasik_menghitung_ganti_kong_ganti_bunga_dan_kong_dobel(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1',
+        ];
+        $kombinasi = app(MahjongCombinationService::class);
+
+        $gantiKong = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'kong_replacement' => true,
+        ]);
+        $this->assertSame(6, $gantiKong['faan']);
+        $this->assertContains('自摸 (Self-draw)', array_column($gantiKong['faan_details'], 'label'));
+        $this->assertContains('槓上開花 (Kong Replacement)', array_column($gantiKong['faan_details'], 'label'));
+
+        $kongDobel = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'double_kong' => true,
+            'kong_replacement' => true,
+        ]);
+        $this->assertSame(6, $kongDobel['faan']);
+        $this->assertContains('槓上槓 (Double Kong)', array_column($kongDobel['faan_details'], 'label'));
+        $this->assertNotContains('槓上開花 (Kong Replacement)', array_column($kongDobel['faan_details'], 'label'));
+
+        $gantiBunga = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'bonus_replacement' => true,
+        ]);
+        $this->assertSame(6, $gantiBunga['faan']);
+        $this->assertContains('自摸 (Self-draw)', array_column($gantiBunga['faan_details'], 'label'));
+        $this->assertContains('花上開花 (Bonus Replacement)', array_column($gantiBunga['faan_details'], 'label'));
+    }
+
+    public function test_hk_klasik_limit_hand_dari_cara_menang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1',
+        ];
+        $kombinasi = app(MahjongCombinationService::class);
+
+        $surga = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'heavenly' => true,
+        ]);
+        $this->assertSame(13, $surga['faan']);
+        $this->assertSame(['天和 (Heavenly Hand)'], array_column($surga['faan_details'], 'label'));
+
+        $bumi = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z1',
+            'earthly' => true,
+        ]);
+        $this->assertSame(13, $bumi['faan']);
+        $this->assertSame(['地和 (Earthly Hand)'], array_column($bumi['faan_details'], 'label'));
+
+        $bumiTarikSendiri = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z2',
+            'self_draw' => true,
+            'earthly' => true,
+        ]);
+        $this->assertSame(13, $bumiTarikSendiri['faan']);
+        $this->assertSame(['地和 (Earthly Hand)'], array_column($bumiTarikSendiri['faan_details'], 'label'));
+
+        $keduanya = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z2',
+            'heavenly' => true,
+            'earthly' => true,
+        ]);
+        $this->assertSame(13, $keduanya['faan']);
+        $this->assertSame(['地和 (Earthly Hand)'], array_column($keduanya['faan_details'], 'label'));
+    }
+
     public function test_hk_klasik_mendeteksi_own_flower_dari_bunga_pada_foto(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -360,6 +435,36 @@ class PointScanTest extends TestCase
         $this->assertContains('f5', $hasil['tiles']);
         $this->assertContains('正花 (Own Flowers)', array_column($hasil['faan_details'], 'label'));
         $this->assertSame(5, $hasil['faan']);
+    }
+
+    public function test_hk_kelipatan_mengubah_lima_faan_menjadi_tiga_dua_poin(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturandasarfaan::query()->update(['hitung_kelipatan' => true]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1', 'f5',
+        ], MahjongCombinationService::MODE_HK, ['seat_wind' => 'z1']);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(5, $hasil['faan']);
+        $this->assertSame(32, $hasil['points']);
+    }
+
+    public function test_hk_kelipatan_mengubah_limit_tiga_belas_faan_menjadi_delapan_ribu_poin(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturandasarfaan::query()->update(['hitung_kelipatan' => true]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'z1', 'z1', 'z1', 'z2', 'z2', 'z2', 'z3', 'z3', 'z3', 'z4', 'z4', 'z4', 'z5', 'z5',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(13, $hasil['faan']);
+        $this->assertSame(8192, $hasil['points']);
     }
 
     public function test_hk_klasik_mendeteksi_own_season_dari_bunga_pada_foto(): void
@@ -434,6 +539,128 @@ class PointScanTest extends TestCase
         );
     }
 
+    public function test_faan_terhitung_menampilkan_nama_faan_dari_faan_hand(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9',
+        ], MahjongCombinationService::MODE_HK, ['concealed' => true]);
+
+        $empatPong = collect($hasil['faan_details'])->firstWhere('label', '四暗刻 (Four Concealed Pungs)');
+
+        $this->assertNotNull($empatPong);
+        $this->assertSame('Empat Pong di tangan', $empatPong['nama_faan'] ?? null);
+    }
+
+    public function test_pong_1_dan_9_dari_jenis_sama_dihitung(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'b1', 'b1', 'b1', 'b5', 'b5', 'b5', 'b9', 'b9', 'b9', 'z6', 'z6', 'z6', 'b7', 'b7',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertContains('Pong 1 & 9 (Min-Max Pong)', array_column($hasil['faan_details'], 'label'));
+    }
+
+    public function test_naga_giok_terdeteksi_dan_menggantikan_satu_warna(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+
+        // Aktifkan Naga Giok pada aturan yang bukan aturan khusus New 18.
+        $kategori = Kategorifaan::query()->where('nama', 'Aturan Rumah')->firstOrFail();
+        Faanhand::query()->firstOrCreate(
+            ['id_aturanmahjong' => (string) $aturan->id, 'inggris' => 'Jade Dragon'],
+            ['id_kategorifaan' => (string) $kategori->id, 'nama_faan' => 'Naga Giok', 'faan_asli' => '13', 'faan' => '13'],
+        );
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'b1', 'b1', 'b1', 'b5', 'b5', 'b5', 'b9', 'b9', 'b9', 'z6', 'z6', 'z6', 'b7', 'b7',
+        ], MahjongCombinationService::MODE_HK);
+
+        $label = array_column($hasil['faan_details'], 'label');
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(13, $hasil['faan']);
+        $this->assertContains('Naga Giok (Jade Dragon)', $label);
+        $this->assertNotContains('混一色 (Half Flush)', $label);
+        $this->assertNotContains('清一色 (Full Flush)', $label);
+        // Pong Naga Hijau tetap dihitung.
+        $this->assertContains('Naga Hijau', $label);
+    }
+
+    public function test_naga_giok_tidak_aktif_bila_aturan_tidak_memilihnya(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('inggris', 'Jade Dragon')
+            ->delete();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'b1', 'b1', 'b1', 'b5', 'b5', 'b5', 'b9', 'b9', 'b9', 'z6', 'z6', 'z6', 'b7', 'b7',
+        ], MahjongCombinationService::MODE_HK);
+
+        $label = array_column($hasil['faan_details'], 'label');
+
+        $this->assertNotContains('Naga Giok (Jade Dragon)', $label);
+        $this->assertContains('混一色 (Half Flush)', $label);
+    }
+
+    public function test_hk_faan_empat_pong_tersembunyi_yang_tidak_dipilih_tidak_tampil_nol(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('inggris', 'Four Concealed Pungs')
+            ->delete();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9',
+        ], MahjongCombinationService::MODE_HK, ['concealed' => true]);
+
+        $label = array_column($hasil['faan_details'], 'label');
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertNotContains('四暗刻 (Four Concealed Pungs)', $label);
+        $this->assertContains('對對胡 (All Pungs)', $label);
+        $this->assertSame(
+            [],
+            array_values(array_filter($hasil['faan_details'], fn (array $detail): bool => $detail['faan'] === 0)),
+        );
+    }
+
+    public function test_hk_faan_kong_yang_tidak_dipilih_tidak_tampil_nol(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('inggris', 'Kong')
+            ->delete();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 'w1', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w8', 'w8', 'w9', 'w9',
+        ], MahjongCombinationService::MODE_HK);
+
+        $label = array_column($hasil['faan_details'], 'label');
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertNotContains('槓 (Kong) 1 Wan', $label);
+        $this->assertSame(
+            [],
+            array_values(array_filter($hasil['faan_details'], fn (array $detail): bool => $detail['faan'] === 0)),
+        );
+    }
+
     public function test_hk_ubin_kemenangan_yang_menutup_pung_membatalkan_empat_pung_tersembunyi(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -469,7 +696,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.kartu', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 1,
                 'winning_tile' => 'w1',
@@ -485,6 +711,104 @@ class PointScanTest extends TestCase
         $this->assertNotContains('四暗刻 (Four Concealed Pungs)', array_column($scan->faan_details ?? [], 'label'));
     }
 
+    public function test_kartu_menyimpan_kejadian_khusus_dan_meneruskannya_ke_hasil(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1'];
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, $tiles, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z1',
+                'double_kong' => 1,
+                'kong_replacement' => 1,
+                'bonus_replacement' => 1,
+                'heavenly' => 0,
+                'earthly' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+
+        $this->assertTrue($scan->is_double_kong);
+        $this->assertFalse($scan->is_kong_replacement);
+        $this->assertTrue($scan->is_bonus_replacement);
+        $this->assertTrue($scan->is_self_draw);
+        $this->assertSame('tarik_sendiri', $scan->sumber_kemenangan);
+        $this->assertSame(7, $scan->faan);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z2',
+                'double_kong' => 0,
+                'kong_replacement' => 0,
+                'bonus_replacement' => 0,
+                'heavenly' => 1,
+                'earthly' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+
+        $this->assertSame('z1', $scan->seat_wind);
+        $this->assertTrue($scan->is_heavenly);
+        $this->assertFalse($scan->is_double_kong);
+        $this->assertFalse($scan->is_bonus_replacement);
+        $this->assertTrue($scan->is_self_draw);
+        $this->assertSame(13, $scan->faan);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('scan.is_heavenly', true)
+                ->where('scan.is_double_kong', false)
+                ->where('faanValues.doubleKong', 1)
+                ->where('faanValues.bonusReplacement', 1)
+                ->where('faanValues.heavenly', 13)
+                ->where('faanValues.earthly', 13)
+            );
+    }
+
+    public function test_kartu_dapat_menonaktifkan_concealed_hand(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, $tiles, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z1',
+                'concealed' => 1,
+            ])
+            ->assertRedirect();
+
+        $faanTertutup = $scan->refresh()->faan;
+
+        $this->assertTrue($scan->is_concealed);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z1',
+                'concealed' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+
+        $this->assertFalse($scan->is_concealed);
+        $this->assertNotSame($faanTertutup, $scan->faan);
+    }
+
     public function test_kartu_boleh_melewati_penandaan_ubin_kemenangan(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -496,7 +820,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.kartu', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 1,
                 'winning_tile' => 'w1',
@@ -505,7 +828,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.kartu', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 1,
                 'winning_tile' => null,
@@ -529,7 +851,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.kartu', $scan), [
                 'tiles' => self::WINNING_TILES,
-                'mode' => MahjongCombinationService::MODE_CHICKEN,
                 'seat_wind' => 'z1',
                 'winning_tile' => 'bukan-ubin',
             ])
@@ -549,7 +870,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 0,
             ])
@@ -571,7 +891,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => self::WINNING_TILES,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'self_draw' => 1,
                 'concealed' => 0,
@@ -595,7 +914,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 0,
             ])
@@ -611,13 +929,17 @@ class PointScanTest extends TestCase
     {
         $this->seed(FaanRuleSeeder::class);
 
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
+
         $pengguna = $this->buatPengguna();
-        $scan = $this->buatScan($pengguna, self::WINNING_TILES);
+        $scan = $this->buatScan($pengguna, self::WINNING_TILES, MahjongCombinationService::MODE_CHICKEN);
 
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => self::WINNING_TILES,
-                'mode' => MahjongCombinationService::MODE_CHICKEN,
+                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'concealed' => 0,
             ])
@@ -640,7 +962,6 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $lain->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => self::WINNING_TILES,
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
             ])
             ->assertNotFound();
@@ -685,6 +1006,52 @@ class PointScanTest extends TestCase
         $this->assertNotContains('Naga Hijau', $label);
     }
 
+    public function test_hk_new_18_menghitung_pasangan_258(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $this->tambahFaan258();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
+            't1', 't2', 't3', 'b7', 'b8', 'b9',
+            't5', 't5',
+        ], MahjongCombinationService::MODE_HK, ['self_draw' => true]);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(3, $hasil['faan']);
+        $this->assertContains('二五八將 (258 Pair)', array_column($hasil['faan_details'], 'label'));
+    }
+
+    public function test_hk_new_18_tidak_menghitung_pasangan_selain_258(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $this->tambahFaan258();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6',
+            't1', 't2', 't3', 'b7', 'b8', 'b9',
+            't4', 't4',
+        ], MahjongCombinationService::MODE_HK, ['self_draw' => true]);
+
+        $this->assertFalse($hasil['is_winning_hand']);
+        $this->assertSame(2, $hasil['faan']);
+        $this->assertNotContains('二五八將 (258 Pair)', array_column($hasil['faan_details'], 'label'));
+    }
+
+    public function test_hk_new_18_tidak_menghitung_258_pada_tujuh_pasang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $this->tambahFaan258();
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 'w3', 'w3', 't2', 't2', 't7', 't7', 'b4', 'b4', 'b9', 'b9', 'z5', 'z5',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(4, $hasil['faan']);
+        $this->assertNotContains('二五八將 (258 Pair)', array_column($hasil['faan_details'], 'label'));
+    }
+
     public function test_scan_menyimpan_penanda_manual_hk(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -719,13 +1086,12 @@ class PointScanTest extends TestCase
             ->post(route('point.scan'), [
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'round_wind' => 'z2',
                 'self_draw' => 1,
                 'concealed' => 1,
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -771,14 +1137,13 @@ class PointScanTest extends TestCase
             ->post(route('point.scan'), [
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
                 'no_flowers' => 1,
                 'last_tile' => 1,
                 'robbing_kong' => 1,
                 'kong_replacement' => 1,
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -805,7 +1170,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -821,6 +1186,175 @@ class PointScanTest extends TestCase
 
         Http::assertSent(fn ($request): bool => $request->url() === 'https://api.cloudinary.com/v1_1/test-cloud/image/upload'
             && str_starts_with((string) $this->parameterCloudinary($request, 'public_id'), 'scanning-point/'));
+    }
+
+    public function test_scan_menyimpan_pemenang_dan_sumber_makan_buangan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pemilik = $this->buatPengguna();
+        $teman = $this->buatPengguna('PG-PEMENANG', 'pemenang@example.com');
+        $kodeBooking = $this->kodeBookingUntuk($pemilik);
+
+        TemanBermain::query()->create([
+            'id_pengguna' => (string) $pemilik->id,
+            'id_teman' => (string) $teman->id,
+            'kode_user' => $teman->kode_user,
+            'kode_booking' => $kodeBooking,
+        ]);
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $teman->id,
+                'sumber_kemenangan' => 'makan_buangan',
+                'id_pembuang' => (string) $pemilik->id,
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertSame((string) $teman->id, (string) $scan->id_pemenang);
+        $this->assertSame('makan_buangan', $scan->sumber_kemenangan);
+        $this->assertSame((string) $pemilik->id, (string) $scan->id_pembuang);
+        $this->assertFalse($scan->is_self_draw);
+    }
+
+    public function test_scan_menyimpan_sumber_tarik_sendiri(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertSame((string) $pengguna->id, (string) $scan->id_pemenang);
+        $this->assertSame('tarik_sendiri', $scan->sumber_kemenangan);
+        $this->assertNull($scan->id_pembuang);
+        $this->assertTrue($scan->is_self_draw);
+    }
+
+    public function test_scan_menolak_pemenang_yang_tidak_ada_di_meja(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+        $orangLain = $this->buatPengguna('PG-LUAR', 'luar@example.com');
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $orangLain->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertSessionHasErrors('pemenang_id');
+
+        $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_scan_menolak_pembuang_yang_sama_dengan_pemenang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'makan_buangan',
+                'id_pembuang' => (string) $pengguna->id,
+            ])
+            ->assertSessionHasErrors(['id_pembuang' => 'Pemain yang membuang tidak boleh sama dengan pemenang.']);
+
+        $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_scan_mewajibkan_pembuang_saat_makan_buangan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'makan_buangan',
+            ])
+            ->assertSessionHasErrors(['id_pembuang' => 'Pilih pemain yang membuang ubin.']);
+
+        $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_scan_manual_membuat_susunan_kosong_dengan_metadata_pemenang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Http::preventStrayRequests();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertSame('pending', $scan->status);
+        $this->assertSame([], $scan->tiles);
+        $this->assertNull($scan->image_path);
+        $this->assertSame((string) $pengguna->id, (string) $scan->id_pemenang);
+        $this->assertSame('tarik_sendiri', $scan->sumber_kemenangan);
+        $this->assertNull($scan->id_pembuang);
+        $this->assertTrue($scan->is_self_draw);
     }
 
     public function test_gagal_unggah_foto_scan_ke_cloudinary_tidak_membuat_scan(): void
@@ -860,7 +1394,7 @@ class PointScanTest extends TestCase
         $this->assertNull(MahjongScan::imageUrl(null));
     }
 
-    public function test_scan_mode_hk_menyimpan_faan_dan_point(): void
+    public function test_scan_menyimpan_faan_dan_point_sesuai_aturan_aktif(): void
     {
         $this->seed(FaanRuleSeeder::class);
 
@@ -894,10 +1428,9 @@ class PointScanTest extends TestCase
             ->post(route('point.scan'), [
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
-                'mode' => MahjongCombinationService::MODE_HK,
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -907,7 +1440,7 @@ class PointScanTest extends TestCase
         $this->assertTrue($scan->is_winning_hand);
     }
 
-    public function test_mengganti_mode_menghitung_ulang_faan_tanpa_scan_baru(): void
+    public function test_kartu_mengabaikan_mode_request_dan_memakai_aturan_aktif(): void
     {
         $this->seed(FaanRuleSeeder::class);
 
@@ -918,7 +1451,7 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.kartu', $scan), [
                 'tiles' => $tiles,
-                'mode' => MahjongCombinationService::MODE_HK,
+                'mode' => MahjongCombinationService::MODE_CHICKEN,
                 'seat_wind' => 'z1',
             ])
             ->assertRedirect();
@@ -928,6 +1461,31 @@ class PointScanTest extends TestCase
         $this->assertSame(MahjongCombinationService::MODE_HK, $scan->scoring_mode);
         $this->assertSame(10, $scan->faan);
         $this->assertSame(10, $scan->points);
+    }
+
+    public function test_kartu_memakai_sistem_chicken_saat_aturan_aktif_chicken(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::WINNING_TILES, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::WINNING_TILES,
+                'mode' => MahjongCombinationService::MODE_HK,
+                'seat_wind' => 'z1',
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+
+        $this->assertSame(MahjongCombinationService::MODE_CHICKEN, $scan->scoring_mode);
+        $this->assertSame(6, $scan->points);
     }
 
     public function test_konfirmasi_hk_menambahkan_point_sesuai_faan(): void
@@ -948,6 +1506,242 @@ class PointScanTest extends TestCase
             'kode_user' => $pengguna->kode_user,
             'point' => '10',
         ]);
+    }
+
+    public function test_konfirmasi_menambahkan_point_ke_pemenang_yang_dipilih(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pemindai = $this->buatPengguna('PG-PEMINDAI', 'pemindai@example.com');
+        $pemenang = $this->buatPengguna('PG-PEMENANG-KONFIRMASI', 'pemenang-konfirmasi@example.com');
+        $kodeBooking = $this->kodeBookingUntuk($pemindai);
+
+        TemanBermain::query()->create([
+            'id_pengguna' => (string) $pemindai->id,
+            'id_teman' => (string) $pemenang->id,
+            'kode_user' => $pemenang->kode_user,
+            'kode_booking' => $kodeBooking,
+        ]);
+
+        $scan = $this->buatScan($pemindai, self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $pemenang->id,
+            'sumber_kemenangan' => 'tarik_sendiri',
+        ]);
+
+        $poinAwalPemindai = (int) $pemindai->points;
+
+        $this->withSession(['pengguna_id' => $pemindai->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertRedirect(route('point'));
+
+        $this->assertSame($scan->points, $pemenang->refresh()->points);
+        $this->assertSame($poinAwalPemindai, $pemindai->refresh()->points);
+        $this->assertDatabaseHas('ranks', [
+            'kode_user' => $pemenang->kode_user,
+            'point' => (string) $scan->points,
+        ]);
+        $this->assertDatabaseMissing('ranks', ['kode_user' => $pemindai->kode_user]);
+    }
+
+    public function test_konfirmasi_dengan_pembayaran_aktif_membagi_minus_ke_tiga_lawan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $meja = $this->buatMeja('BAYAR-SENDIRI');
+        $this->buatAturanPembayaranAktif('AM-BAYAR-SENDIRI');
+
+        $scan = $this->buatScan($meja['pemindai'], self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $meja['pemenang']->id,
+            'sumber_kemenangan' => 'tarik_sendiri',
+        ]);
+
+        $this->withSession(['pengguna_id' => $meja['pemindai']->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertRedirect(route('point'))
+            ->assertSessionHas('success');
+
+        $this->assertStringContainsString('Point berhasil dibagikan', (string) session('success'));
+        $this->assertSame(18, $meja['pemenang']->refresh()->points);
+
+        foreach ([$meja['pemindai'], $meja['lawan_satu'], $meja['lawan_dua']] as $lawan) {
+            $this->assertSame(-6, $lawan->refresh()->points);
+            $this->assertDatabaseHas('ranks', [
+                'kode_user' => $lawan->kode_user,
+                'point' => '-6',
+            ]);
+        }
+
+        $this->assertDatabaseHas('ranks', [
+            'kode_user' => $meja['pemenang']->kode_user,
+            'point' => '18',
+        ]);
+    }
+
+    public function test_konfirmasi_dengan_pembayaran_aktif_pembuang_membayar_dua_kali(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $meja = $this->buatMeja('BAYAR-BUANGAN');
+        $this->buatAturanPembayaranAktif('AM-BAYAR-BUANGAN');
+
+        $scan = $this->buatScan($meja['pemindai'], self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $meja['pemenang']->id,
+            'sumber_kemenangan' => 'makan_buangan',
+            'id_pembuang' => (string) $meja['lawan_satu']->id,
+        ]);
+
+        $this->withSession(['pengguna_id' => $meja['pemindai']->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertRedirect(route('point'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(24, $meja['pemenang']->refresh()->points);
+        $this->assertSame(-12, $meja['lawan_satu']->refresh()->points);
+        $this->assertSame(-6, $meja['pemindai']->refresh()->points);
+        $this->assertSame(-6, $meja['lawan_dua']->refresh()->points);
+        $this->assertDatabaseHas('ranks', [
+            'kode_user' => $meja['lawan_satu']->kode_user,
+            'point' => '-12',
+        ]);
+        $this->assertDatabaseHas('ranks', [
+            'kode_user' => $meja['pemenang']->kode_user,
+            'point' => '24',
+        ]);
+    }
+
+    public function test_aturan_pembayaran_nonaktif_tidak_mengubah_perilaku_lama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $meja = $this->buatMeja('BAYAR-NONAKTIF');
+        $this->buatAturanPembayaranAktif('AM-BAYAR-NONAKTIF', ['is_active' => false]);
+
+        $scan = $this->buatScan($meja['pemindai'], self::WINNING_TILES);
+        $scan->update(['id_pemenang' => (string) $meja['pemenang']->id]);
+
+        $this->withSession(['pengguna_id' => $meja['pemindai']->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertRedirect(route('point'))
+            ->assertSessionHas('success');
+
+        $this->assertStringContainsString('Point berhasil ditambahkan', (string) session('success'));
+        $this->assertSame(6, $meja['pemenang']->refresh()->points);
+        $this->assertSame(0, $meja['pemindai']->refresh()->points);
+        $this->assertSame(0, $meja['lawan_satu']->refresh()->points);
+        $this->assertSame(0, $meja['lawan_dua']->refresh()->points);
+        $this->assertSame(1, Rank::query()->count());
+    }
+
+    public function test_konfirmasi_menolak_pembuang_yang_sudah_keluar_dari_meja(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $meja = $this->buatMeja('BAYAR-TOLAK');
+        $pembuangLuarMeja = $this->buatPengguna('PG-BAYAR-LUAR', 'bayar-luar@example.com');
+        $this->buatAturanPembayaranAktif('AM-BAYAR-TOLAK');
+
+        $scan = $this->buatScan($meja['pemindai'], self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $meja['pemenang']->id,
+            'sumber_kemenangan' => 'makan_buangan',
+            'id_pembuang' => (string) $pembuangLuarMeja->id,
+        ]);
+
+        $this->withSession(['pengguna_id' => $meja['pemindai']->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertSessionHas('error', 'Pemain yang membuang tidak lagi terdaftar di meja ini. Point belum dibagikan.');
+
+        $this->assertSame('pending', $scan->refresh()->status);
+        $this->assertSame(0, Rank::query()->count());
+        foreach ([$meja['pemenang'], $meja['pemindai'], $meja['lawan_satu'], $meja['lawan_dua']] as $anggota) {
+            $this->assertSame(0, $anggota->refresh()->points);
+        }
+    }
+
+    public function test_konfirmasi_menolak_pembuang_yang_sama_dengan_pemenang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $meja = $this->buatMeja('BAYAR-SAMA');
+        $this->buatAturanPembayaranAktif('AM-BAYAR-SAMA');
+
+        $scan = $this->buatScan($meja['pemindai'], self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $meja['pemenang']->id,
+            'sumber_kemenangan' => 'makan_buangan',
+            'id_pembuang' => (string) $meja['pemenang']->id,
+        ]);
+
+        $this->withSession(['pengguna_id' => $meja['pemindai']->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertSessionHas('error', 'Pemain yang membuang tidak boleh sama dengan pemenang. Point belum dibagikan.');
+
+        $this->assertSame('pending', $scan->refresh()->status);
+        $this->assertSame(0, $meja['pemenang']->refresh()->points);
+        $this->assertSame(0, Rank::query()->count());
+    }
+
+    public function test_pemenang_melihat_scan_yang_dikonfirmasi_pemindai_di_riwayat(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pemindai = $this->buatPengguna('PG-PEMINDAI-RIWAYAT', 'pemindai-riwayat@example.com');
+        $pemenang = $this->buatPengguna('PG-PEMENANG-RIWAYAT', 'pemenang-riwayat@example.com');
+        $kodeBooking = $this->kodeBookingUntuk($pemindai);
+
+        TemanBermain::query()->create([
+            'id_pengguna' => (string) $pemindai->id,
+            'id_teman' => (string) $pemenang->id,
+            'kode_user' => $pemenang->kode_user,
+            'kode_booking' => $kodeBooking,
+        ]);
+
+        $scan = $this->buatScan($pemindai, self::WINNING_TILES);
+        $scan->update([
+            'id_pemenang' => (string) $pemenang->id,
+            'status' => 'confirmed',
+            'confirmed_at' => now(),
+        ]);
+
+        $this->withSession(['pengguna_id' => $pemenang->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->has('riwayat', 1)
+                ->where('riwayat.0.id', $scan->id)
+            );
+    }
+
+    public function test_konfirmasi_menolak_pemenang_yang_sudah_keluar_dari_meja(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pemindai = $this->buatPengguna('PG-PEMINDAI-TOLAK', 'pemindai-tolak@example.com');
+        $pemenang = $this->buatPengguna('PG-PEMENANG-TOLAK', 'pemenang-tolak@example.com');
+        $kodeBooking = $this->kodeBookingUntuk($pemindai);
+
+        $relasi = TemanBermain::query()->create([
+            'id_pengguna' => (string) $pemindai->id,
+            'id_teman' => (string) $pemenang->id,
+            'kode_user' => $pemenang->kode_user,
+            'kode_booking' => $kodeBooking,
+        ]);
+
+        $scan = $this->buatScan($pemindai, self::WINNING_TILES);
+        $scan->update(['id_pemenang' => (string) $pemenang->id]);
+        $relasi->delete();
+
+        $this->withSession(['pengguna_id' => $pemindai->id])
+            ->post(route('point.konfirmasi', $scan))
+            ->assertSessionHas('error', 'Pemenang tidak lagi terdaftar di meja ini. Point belum ditambahkan.');
+
+        $this->assertSame('pending', $scan->refresh()->status);
+        $this->assertSame(0, $pemenang->refresh()->points);
+        $this->assertSame(0, Rank::query()->count());
     }
 
     public function test_scan_wajib_berupa_gambar(): void
@@ -986,13 +1780,13 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'))
+            ->assertRedirect(route('point.hasil'))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(1, MahjongScan::query()->count());
     }
 
-    public function test_scan_hk_wajib_pilih_posisi_duduk(): void
+    public function test_scan_wajib_pilih_posisi_duduk(): void
     {
         $this->seed(FaanRuleSeeder::class);
 
@@ -1004,14 +1798,13 @@ class PointScanTest extends TestCase
             ->post(route('point.scan'), [
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
-                'mode' => MahjongCombinationService::MODE_HK,
             ])
             ->assertSessionHasErrors('seat_wind');
 
         $this->assertSame(0, MahjongScan::query()->count());
     }
 
-    public function test_scan_chicken_hand_wajib_pilih_posisi_duduk(): void
+    public function test_scan_wajib_menyertakan_kode_booking(): void
     {
         $this->seed(FaanRuleSeeder::class);
 
@@ -1022,10 +1815,9 @@ class PointScanTest extends TestCase
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.scan'), [
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
-                'kode_booking' => $this->kodeBookingUntuk($pengguna),
-                'mode' => MahjongCombinationService::MODE_CHICKEN,
+                'seat_wind' => 'z1',
             ])
-            ->assertSessionHasErrors('seat_wind');
+            ->assertSessionHasErrors(['kode_booking' => 'Kode booking wajib diisi sebelum scan point.']);
 
         $this->assertSame(0, MahjongScan::query()->count());
     }
@@ -1123,6 +1915,10 @@ class PointScanTest extends TestCase
     {
         $this->seed(FaanRuleSeeder::class);
 
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
+
         Storage::fake('public');
         $this->fakeCloudinary();
         config([
@@ -1149,7 +1945,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -1189,7 +1985,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'))
+            ->assertRedirect(route('point.hasil'))
             ->assertSessionHas('success');
 
         $scan = MahjongScan::query()->firstOrFail();
@@ -1202,6 +1998,10 @@ class PointScanTest extends TestCase
     public function test_scan_memakai_gemini_saat_api_key_tersedia(): void
     {
         $this->seed(FaanRuleSeeder::class);
+
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
 
         Storage::fake('public');
         $this->fakeCloudinary();
@@ -1235,7 +2035,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -1291,7 +2091,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -1304,6 +2104,10 @@ class PointScanTest extends TestCase
     public function test_scan_berpindah_ke_model_cadangan_saat_model_utama_kena_limit(): void
     {
         $this->seed(FaanRuleSeeder::class);
+
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
 
         Storage::fake('public');
         $this->fakeCloudinary();
@@ -1342,7 +2146,7 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
@@ -1388,13 +2192,84 @@ class PointScanTest extends TestCase
                 'kode_booking' => $this->kodeBookingUntuk($pengguna),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'));
+            ->assertRedirect(route('point.hasil'));
 
         $scan = MahjongScan::query()->firstOrFail();
 
         $this->assertSame([], $scan->tiles);
         $this->assertStringContainsString('Kuota gratis', (string) session('success'));
         $this->assertStringContainsString('60 menit', (string) session('success'));
+    }
+
+    /**
+     * @return array{pemindai: Pengguna, pemenang: Pengguna, lawan_satu: Pengguna, lawan_dua: Pengguna}
+     */
+    private function buatMeja(string $prefix): array
+    {
+        $emailPrefix = strtolower($prefix);
+        $pemindai = $this->buatPengguna($prefix.'-PEMINDAI', $emailPrefix.'-pemindai@example.com');
+        $pemenang = $this->buatPengguna($prefix.'-PEMENANG', $emailPrefix.'-pemenang@example.com');
+        $lawanSatu = $this->buatPengguna($prefix.'-LAWAN-1', $emailPrefix.'-lawan1@example.com');
+        $lawanDua = $this->buatPengguna($prefix.'-LAWAN-2', $emailPrefix.'-lawan2@example.com');
+        $kodeBooking = $this->kodeBookingUntuk($pemindai, 'BKG-'.$prefix);
+
+        foreach ([$pemenang, $lawanSatu, $lawanDua] as $teman) {
+            TemanBermain::query()->create([
+                'id_pengguna' => (string) $pemindai->id,
+                'id_teman' => (string) $teman->id,
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => $kodeBooking,
+            ]);
+        }
+
+        return [
+            'pemindai' => $pemindai,
+            'pemenang' => $pemenang,
+            'lawan_satu' => $lawanSatu,
+            'lawan_dua' => $lawanDua,
+        ];
+    }
+
+    private function buatAturanPembayaranAktif(string $kode, array $data = []): Aturanpembayaran
+    {
+        $aturanMahjong = Aturanmahjong::create([
+            'kode' => $kode,
+            'nama_aturan' => 'Aturan pembayaran pengujian',
+            'is_active' => true,
+        ]);
+
+        return Aturanpembayaran::query()->create([
+            'id_aturanmahjong' => (string) $aturanMahjong->id,
+            'nama' => 'Pembayaran standar',
+            'pengali_nilai' => 1,
+            'kali_tarik_sendiri' => 1,
+            'tetap_tarik_sendiri' => 0,
+            'kali_pembuang' => 2,
+            'tetap_pembuang' => 0,
+            'kali_lainnya' => 1,
+            'tetap_lainnya' => 0,
+            'is_active' => true,
+            ...$data,
+        ]);
+    }
+
+    private function tambahFaan258(): void
+    {
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+
+        Faanhand::query()->firstOrCreate(
+            [
+                'id_aturanmahjong' => (string) $aturan->id,
+                'inggris' => '258 Pair',
+            ],
+            [
+                'id_kategorifaan' => (string) $kategori->id,
+                'nama_faan' => 'Pasangan 2/5/8',
+                'faan_asli' => '1',
+                'faan' => '1',
+            ],
+        );
     }
 
     /**
@@ -1507,7 +2382,7 @@ class PointScanTest extends TestCase
                 'image' => UploadedFile::fake()->image('susunan.jpg'),
                 'seat_wind' => 'z1',
             ])
-            ->assertRedirect(route('point'))
+            ->assertRedirect(route('point.hasil'))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(1, MahjongScan::query()->count());
@@ -1701,6 +2576,140 @@ class PointScanTest extends TestCase
         $this->assertSame(18, $hasil['points']);
     }
 
+    public function test_service_memakai_kombinasi_kartu_custom_dari_admin(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+        Faanhand::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'id_kategorifaan' => (string) $kategori->id,
+            'nama_faan' => 'Combo Tiga Chow Timur',
+            'inggris' => 'Custom Combo',
+            'pola_kartu' => 'pair:t1,pung:z1,chow:w7,chow:w4,chow:w1',
+            'faan_asli' => '6',
+            'faan' => '6',
+        ]);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9',
+            'z1', 'z1', 'z1', 't1', 't1',
+        ];
+        $hasil = app(MahjongCombinationService::class)->analisa($tiles, MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(6, $hasil['faan']);
+        $this->assertSame(6, $hasil['points']);
+        $this->assertContains(
+            ['label' => 'Combo Tiga Chow Timur', 'faan' => 6],
+            $hasil['faan_details'],
+        );
+    }
+
+    public function test_kombinasi_custom_tidak_cocok_bila_kode_ubin_beda(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+        Faanhand::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'id_kategorifaan' => (string) $kategori->id,
+            'nama_faan' => 'Combo Bambu',
+            'inggris' => 'Wrong Combo',
+            'pola_kartu' => 'chow:b1,pung:z1,chow:w4,chow:w7,pair:t1',
+            'faan_asli' => '6',
+            'faan' => '6',
+        ]);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9',
+            'z1', 'z1', 'z1', 't1', 't1',
+        ];
+        $hasil = app(MahjongCombinationService::class)->analisa($tiles, MahjongCombinationService::MODE_HK);
+
+        $this->assertFalse($hasil['is_winning_hand']);
+        $this->assertSame(0, $hasil['faan']);
+        $this->assertSame([], $hasil['faan_details']);
+    }
+
+    public function test_kombinasi_custom_limit_hand_menggantikan_faan_biasa(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Limit hand')->firstOrFail();
+        Faanhand::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'id_kategorifaan' => (string) $kategori->id,
+            'nama_faan' => 'Empat Chow Sempurna',
+            'inggris' => 'Custom Limit Combo',
+            'pola_kartu' => 'chow:w1,chow:w4,chow:w7,chow:t2,pair:t9',
+            'faan_asli' => '13',
+            'faan' => '13',
+        ]);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9',
+            't2', 't3', 't4', 't9', 't9',
+        ];
+        $hasil = app(MahjongCombinationService::class)->analisa($tiles, MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(13, $hasil['faan']);
+        $this->assertSame([
+            ['label' => 'Empat Chow Sempurna', 'faan' => 13],
+        ], $hasil['faan_details']);
+    }
+
+    public function test_service_memakai_syarat_combo_dari_admin(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+        Faanhand::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'id_kategorifaan' => (string) $kategori->id,
+            'nama_faan' => 'Satu Suit Tertutup',
+            'inggris' => 'Concealed Flush Combo',
+            'syarat' => [
+                ['grup' => 'ubin', 'kunci' => 'satu_jenis', 'opsi' => ['suit' => 'w']],
+                ['grup' => 'menang', 'kunci' => 'tertutup', 'opsi' => []],
+            ],
+            'faan_asli' => '8',
+            'faan' => '8',
+        ]);
+
+        $tiles = [
+            'w1', 'w1', 'w1', 'w2', 'w2', 'w2', 'w3', 'w3', 'w3', 'w4', 'w4', 'w4', 'w5', 'w5',
+        ];
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            $tiles,
+            MahjongCombinationService::MODE_HK,
+            ['concealed' => true],
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertContains(
+            ['label' => 'Satu Suit Tertutup', 'faan' => 8],
+            $hasil['faan_details'],
+        );
+
+        $hasilTerbuka = app(MahjongCombinationService::class)->analisa(
+            $tiles,
+            MahjongCombinationService::MODE_HK,
+            ['concealed' => false],
+        );
+
+        $this->assertNotContains(
+            ['label' => 'Satu Suit Tertutup', 'faan' => 8],
+            $hasilTerbuka['faan_details'],
+        );
+    }
+
     public function test_service_memakai_minimal_dan_batas_faan_dari_admin(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -1755,6 +2764,42 @@ class PointScanTest extends TestCase
             );
     }
 
+    public function test_halaman_point_mengirim_mode_hk_dari_aturan_aktif(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('aturanPoint.tersedia', true)
+                ->where('aturanPoint.mode', MahjongCombinationService::MODE_HK)
+            );
+    }
+
+    public function test_halaman_point_mengirim_mode_chicken_dari_aturan_aktif(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturanmahjong::query()
+            ->where('kode', 'AM001')
+            ->update(['sistem_penilaian' => MahjongCombinationService::MODE_CHICKEN]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('aturanPoint.tersedia', true)
+                ->where('aturanPoint.mode', MahjongCombinationService::MODE_CHICKEN)
+            );
+    }
+
     public function test_halaman_point_mengirim_ubin_kemenangan_ke_ui(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -1794,5 +2839,83 @@ class PointScanTest extends TestCase
             );
 
         $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_halaman_hasil_menampilkan_faan_scan_pending(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::WINNING_TILES, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('scan.id', $scan->id)
+                ->where('scan.faan', $scan->faan)
+                ->where('aturanPoint.mode', MahjongCombinationService::MODE_HK)
+                ->where('pembayaranPoint', null)
+            );
+    }
+
+    public function test_halaman_hasil_menampilkan_ringkasan_aturan_pembayaran_aktif(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturanMahjong = Aturanmahjong::query()->where('is_active', true)->firstOrFail();
+        Aturanpembayaran::query()->create([
+            'id_aturanmahjong' => (string) $aturanMahjong->id,
+            'nama' => 'HK pembuang dua kali',
+            'kode' => 'hk-bayar-2x',
+            'pengali_nilai' => 2,
+            'kali_tarik_sendiri' => 1,
+            'tetap_tarik_sendiri' => 3,
+            'kali_pembuang' => 2,
+            'tetap_pembuang' => 0,
+            'kali_lainnya' => 1,
+            'tetap_lainnya' => 0,
+            'is_active' => true,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScan($pengguna, self::WINNING_TILES, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('pembayaranPoint.nama', 'HK pembuang dua kali')
+                ->where('pembayaranPoint.nilai', 'Point hasil scan × 2')
+                ->where('pembayaranPoint.tarikSendiri', '1× nilai + 3')
+                ->where('pembayaranPoint.pembuang', '2× nilai')
+                ->where('pembayaranPoint.lainnya', '1× nilai')
+            );
+    }
+
+    public function test_halaman_hasil_redirects_ke_point_tanpa_scan_pending(): void
+    {
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertRedirect(route('point'))
+            ->assertSessionHas('error', 'Belum ada susunan mahjong yang menunggu diperiksa.');
+    }
+
+    public function test_halaman_hasil_tidak_menampilkan_scan_pengguna_lain(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pemilik = $this->buatPengguna();
+        $penggunaLain = $this->buatPengguna('PG-LAIN-HASIL', 'lain-hasil@example.com');
+        $this->buatScan($pemilik, self::WINNING_TILES);
+
+        $this->withSession(['pengguna_id' => $penggunaLain->id])
+            ->get(route('point.hasil'))
+            ->assertRedirect(route('point'))
+            ->assertSessionHas('error', 'Belum ada susunan mahjong yang menunggu diperiksa.');
     }
 }

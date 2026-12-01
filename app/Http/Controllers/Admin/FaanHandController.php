@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Aturanmahjong;
 use App\Models\Faanhand;
 use App\Models\Kategorifaan;
+use App\Services\AturanFaanService;
+use App\Services\MahjongCombinationService;
+use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,7 +18,7 @@ use Inertia\Response;
 
 class FaanHandController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, MahjongCombinationService $kombinasi): Response
     {
         $search = trim((string) $request->query('search', ''));
 
@@ -25,6 +29,8 @@ class FaanHandController extends Controller
                 $query->where(function ($query) use ($search) {
                     $query->where('nama_faan', 'like', "%{$search}%")
                         ->orWhere('inggris', 'like', "%{$search}%")
+                        ->orWhere('pola_kartu', 'like', "%{$search}%")
+                        ->orWhere('syarat', 'like', "%{$search}%")
                         ->orWhere('faan_asli', 'like', "%{$search}%")
                         ->orWhere('faan', 'like', "%{$search}%")
                         ->orWhereHas('aturanMahjong', function ($query) use ($search) {
@@ -48,15 +54,74 @@ class FaanHandController extends Controller
             'kategoriFaans' => Kategorifaan::query()
                 ->orderBy('nama')
                 ->get(['id', 'nama']),
+            'daftarKartu' => $kombinasi->daftarKartu(),
+            'presetSyarat' => AturanFaanService::daftarSyaratKombinasi(),
             'filters' => [
                 'search' => $search,
             ],
         ]);
     }
 
+    public function cobaKombinasi(Request $request, MahjongCombinationService $kombinasi): JsonResponse
+    {
+        $validated = $request->validate([
+            'pola_kartu' => $this->aturanPolaValidasi(),
+            'syarat' => $this->aturanSyaratValidasi(),
+            'tiles' => ['required', 'array', 'min:1', 'max:18'],
+            'tiles.*' => [
+                'string',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (MahjongCombinationService::validasiKodeUbin((string) $value) === null) {
+                        $fail('Ada kode ubin yang tidak dikenal.');
+                    }
+                },
+            ],
+            'opsi' => ['nullable', 'array'],
+            'opsi.seat_wind' => ['nullable', Rule::in(['z1', 'z2', 'z3', 'z4'])],
+            'opsi.round_wind' => ['nullable', Rule::in(['z1', 'z2', 'z3', 'z4'])],
+            'opsi.winning_tile' => [
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ((string) $value !== '' && MahjongCombinationService::validasiKodeUbin((string) $value) === null) {
+                        $fail('Kode ubin kemenangan tidak dikenal.');
+                    }
+                },
+            ],
+            'opsi.self_draw' => ['nullable', 'boolean'],
+            'opsi.concealed' => ['nullable', 'boolean'],
+            'opsi.no_flowers' => ['nullable', 'boolean'],
+            'opsi.last_tile' => ['nullable', 'boolean'],
+            'opsi.robbing_kong' => ['nullable', 'boolean'],
+            'opsi.kong_replacement' => ['nullable', 'boolean'],
+            'opsi.double_kong' => ['nullable', 'boolean'],
+            'opsi.bonus_replacement' => ['nullable', 'boolean'],
+            'opsi.heavenly' => ['nullable', 'boolean'],
+            'opsi.earthly' => ['nullable', 'boolean'],
+        ], [
+            'tiles.required' => 'Pilih ubin untuk dicoba dulu.',
+            'tiles.array' => 'Daftar ubin tidak valid.',
+            'tiles.min' => 'Pilih minimal satu ubin.',
+            'tiles.max' => 'Maksimal 18 ubin.',
+        ]);
+
+        $tiles = array_map(
+            fn (mixed $tile): string => (string) MahjongCombinationService::validasiKodeUbin((string) $tile),
+            $validated['tiles'],
+        );
+        $pola = $this->polaKartu($validated['pola_kartu'] ?? null) ?? '';
+        $syarat = $this->syarat($validated['syarat'] ?? []);
+
+        return response()->json(
+            $kombinasi->ujiKombinasi($tiles, $pola, $syarat, $validated['opsi'] ?? []),
+        );
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated['pola_kartu'] = $this->polaKartu($validated['pola_kartu'] ?? null);
+        $validated['syarat'] = $this->syarat($validated['syarat'] ?? []);
 
         Faanhand::create($validated);
 
@@ -68,6 +133,8 @@ class FaanHandController extends Controller
     public function update(Request $request, Faanhand $faanHand): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated['pola_kartu'] = $this->polaKartu($validated['pola_kartu'] ?? null);
+        $validated['syarat'] = $this->syarat($validated['syarat'] ?? []);
 
         $faanHand->update($validated);
 
@@ -95,9 +162,72 @@ class FaanHandController extends Controller
             'id_kategorifaan' => ['required', 'integer', Rule::exists('kategorifaans', 'id')],
             'nama_faan' => ['required', 'string', 'max:50'],
             'inggris' => ['required', 'string', 'max:50'],
+            'pola_kartu' => $this->aturanPolaValidasi(),
+            'syarat' => $this->aturanSyaratValidasi(),
             'faan_asli' => ['required', 'integer', 'min:0'],
             'faan' => ['required', 'integer', 'min:0'],
         ];
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function aturanPolaValidasi(): array
+    {
+        return [
+            'nullable',
+            'string',
+            'max:100',
+            function (string $attribute, mixed $value, Closure $fail): void {
+                $pola = trim((string) $value);
+
+                if ($pola !== '' && AturanFaanService::normalisasiPolaKartu($pola) === null) {
+                    $fail('Format pola kartu tidak valid. Gunakan chow/pung/kong/pair, misalnya pung:z1, chow:w3, pair:t2.');
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function aturanSyaratValidasi(): array
+    {
+        return [
+            'nullable',
+            'array',
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (! is_array($value)) {
+                    return;
+                }
+
+                if (AturanFaanService::normalisasiSyaratKombinasi($value) === null) {
+                    $fail('Syarat combo tidak lengkap atau tidak dikenal.');
+                }
+            },
+        ];
+    }
+
+    private function polaKartu(?string $pola): ?string
+    {
+        if ($pola === null || trim($pola) === '') {
+            return null;
+        }
+
+        return AturanFaanService::normalisasiPolaKartu($pola);
+    }
+
+    /**
+     * @param  array<int, mixed>  $syarat
+     * @return array<int, array<string, mixed>>
+     */
+    private function syarat(array $syarat): array
+    {
+        if ($syarat === []) {
+            return [];
+        }
+
+        return AturanFaanService::normalisasiSyaratKombinasi($syarat) ?? [];
     }
 
     /**
@@ -118,6 +248,7 @@ class FaanHandController extends Controller
             'inggris.required' => 'Nama Inggris wajib diisi.',
             'inggris.string' => 'Nama Inggris harus berupa teks.',
             'inggris.max' => 'Nama Inggris maksimal 50 karakter.',
+            'pola_kartu.max' => 'Pola kartu maksimal 100 karakter.',
             'faan_asli.required' => 'Faan asli wajib diisi.',
             'faan_asli.integer' => 'Faan asli harus berupa angka bulat.',
             'faan_asli.min' => 'Faan asli tidak boleh kurang dari 0.',

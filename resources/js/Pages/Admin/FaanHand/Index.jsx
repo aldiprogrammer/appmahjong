@@ -19,7 +19,7 @@ function CloseIcon() {
     );
 }
 
-export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filters }) {
+export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, daftarKartu, filters }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters?.search ?? '');
     const [successMessage, setSuccessMessage] = useState(flash?.success ?? null);
@@ -29,11 +29,50 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
     const [editingFaan, setEditingFaan] = useState(null);
     const aturanSelectRef = useRef(null);
 
+    const labelNilaiOpsi = (field, nilai) => {
+        if (nilai === undefined || nilai === null || nilai === '') {
+            return null;
+        }
+
+        if (typeof nilai === 'boolean') {
+            return nilai ? field.label : null;
+        }
+
+        const teks = String(nilai);
+        const pilihan = (field.pilihan ?? []).find((item) => String(item.nilai) === teks);
+
+        if (pilihan) {
+            return pilihan.label;
+        }
+
+        return (daftarKartu ?? []).find((kartu) => kartu.code === teks)?.label ?? teks;
+    };
+
+    const labelSyarat = (syarat) => {
+        const daftar = (presetSyarat ?? []).flatMap((grup) => grup.daftar ?? []);
+
+        return (syarat ?? []).map((item) => {
+            const preset = daftar.find((syaratDaftar) => syaratDaftar.kunci === item.kunci);
+            const label = preset?.label ?? item.kunci;
+            const detail = (preset?.opsi ?? [])
+                .map((field) => {
+                    const nilai = labelNilaiOpsi(field, item.opsi?.[field.kunci]);
+
+                    return nilai ? `${field.label}: ${nilai}` : null;
+                })
+                .filter(Boolean);
+
+            return detail.length > 0 ? `${label} (${detail.join(', ')})` : label;
+        });
+    };
+
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         id_aturanmahjong: '',
         id_kategorifaan: '',
         nama_faan: '',
         inggris: '',
+        pola_kartu: '',
+        syarat: [],
         faan_asli: '',
         faan: '',
     });
@@ -90,6 +129,32 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
         setFormOpen(true);
     };
 
+    const openPresetPong19 = () => {
+        reset();
+        clearErrors();
+        setEditingFaan(null);
+        setData('nama_faan', 'Pong 1 & 9');
+        setData('inggris', 'Pong 1 & 9');
+        setData('pola_kartu', '');
+        setData('syarat', []);
+        setData('faan_asli', '1');
+        setData('faan', '1');
+        setFormOpen(true);
+    };
+
+    const openPresetNagaGiok = () => {
+        reset();
+        clearErrors();
+        setEditingFaan(null);
+        setData('nama_faan', 'Naga Giok');
+        setData('inggris', 'Jade Dragon');
+        setData('pola_kartu', '');
+        setData('syarat', []);
+        setData('faan_asli', '13');
+        setData('faan', '13');
+        setFormOpen(true);
+    };
+
     const openEditModal = (faan) => {
         clearErrors();
         setData({
@@ -97,6 +162,8 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
             id_kategorifaan: faan.id_kategorifaan,
             nama_faan: faan.nama_faan,
             inggris: faan.inggris,
+            pola_kartu: faan.pola_kartu ?? '',
+            syarat: faan.syarat ?? [],
             faan_asli: faan.faan_asli,
             faan: faan.faan,
         });
@@ -181,16 +248,38 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                         <h1 className="text-xl font-bold text-slate-900">Faan Hand</h1>
                         <p className="text-sm text-slate-500">Kelola daftar faan hand untuk setiap aturan mahjong.</p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                        </svg>
-                        Tambah Faan
-                    </button>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                        <button
+                            type="button"
+                            onClick={openPresetPong19}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                            </svg>
+                            Tambah Pong 1 &amp; 9
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openPresetNagaGiok}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                            </svg>
+                            Tambah Naga Giok
+                        </button>
+                        <button
+                            type="button"
+                            onClick={openCreateModal}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                            </svg>
+                            Tambah Faan
+                        </button>
+                    </div>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
@@ -206,7 +295,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                                     type="text"
                                     value={search}
                                     onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Cari nama faan, kategori, atau aturan..."
+                                    placeholder="Cari nama faan, pola kartu, kategori, atau aturan..."
                                     className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                                 />
                             </div>
@@ -261,7 +350,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                     ) : (
                         <>
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[1040px] text-left text-sm">
+                                <table className="w-full min-w-[1180px] text-left text-sm">
                                     <thead className="bg-emerald-50/60 text-xs uppercase tracking-wide text-emerald-800">
                                         <tr>
                                             <th className="px-5 py-3 font-semibold">No</th>
@@ -269,6 +358,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                                             <th className="px-5 py-3 font-semibold">Kategori Faan</th>
                                             <th className="px-5 py-3 font-semibold">Nama Faan</th>
                                             <th className="px-5 py-3 font-semibold">Inggris</th>
+                                            <th className="px-5 py-3 font-semibold">Combo</th>
                                             <th className="px-5 py-3 font-semibold">Faan Asli</th>
                                             <th className="px-5 py-3 font-semibold">Faan</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
@@ -297,6 +387,23 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                                                 </td>
                                                 <td className="px-5 py-3.5 font-semibold text-slate-800">{faan.nama_faan}</td>
                                                 <td className="px-5 py-3.5 text-slate-600">{faan.inggris}</td>
+                                                <td className="px-5 py-3.5">
+                                                    <div className="flex max-w-[240px] flex-wrap gap-1.5">
+                                                        {faan.pola_kartu && (
+                                                            <span className="inline-flex max-w-full items-center truncate rounded-lg bg-indigo-50 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-700" title={faan.pola_kartu}>
+                                                                {faan.pola_kartu}
+                                                            </span>
+                                                        )}
+                                                        {labelSyarat(faan.syarat).map((label, indeks) => (
+                                                            <span key={`${label}-${indeks}`} title={label} className="inline-flex max-w-full items-center truncate rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                                                {label}
+                                                            </span>
+                                                        ))}
+                                                        {! faan.pola_kartu && (faan.syarat ?? []).length === 0 && (
+                                                            <span className="text-xs text-slate-400">Bawaan</span>
+                                                        )}
+                                                    </div>
+                                                </td>
                                                 <td className="px-5 py-3.5">
                                                     <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                                                         {faan.faan_asli}
@@ -384,7 +491,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                         }
                     }}
                 >
-                    <div className="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+                    <div className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl">
                         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                             <div>
                                 <h2 className="text-base font-semibold text-slate-900">
@@ -419,6 +526,8 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, filter
                                 aturanMahjongs={aturanMahjongs ?? []}
                                 aturanSelectRef={aturanSelectRef}
                                 kategoriFaans={kategoriFaans ?? []}
+                                presetSyarat={presetSyarat ?? []}
+                                daftarKartu={daftarKartu ?? []}
                             />
                         </div>
                     </div>

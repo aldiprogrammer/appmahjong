@@ -22,6 +22,7 @@ class AdminAturanMahjongTest extends TestCase
         return Aturanmahjong::create([
             'kode' => 'AM001',
             'nama_aturan' => 'Susunan khusus',
+            'sistem_penilaian' => 'hk',
             ...$data,
         ]);
     }
@@ -58,6 +59,7 @@ class AdminAturanMahjongTest extends TestCase
                 ->has('aturanMahjongs.data', 1)
                 ->where('aturanMahjongs.data.0.kode', 'AM001')
                 ->where('aturanMahjongs.data.0.nama_aturan', 'Susunan khusus')
+                ->where('aturanMahjongs.data.0.sistem_penilaian', 'hk')
             );
     }
 
@@ -66,6 +68,7 @@ class AdminAturanMahjongTest extends TestCase
         $this->admin()
             ->post('/admin/aturan-mahjongs', [
                 'nama_aturan' => 'Aturan baru',
+                'sistem_penilaian' => 'hk',
             ])
             ->assertRedirect(route('admin.aturan-mahjongs.index'))
             ->assertSessionHas('success');
@@ -73,6 +76,7 @@ class AdminAturanMahjongTest extends TestCase
         $this->assertDatabaseHas('aturanmahjongs', [
             'kode' => 'AM001',
             'nama_aturan' => 'Aturan baru',
+            'sistem_penilaian' => 'hk',
         ]);
     }
 
@@ -99,12 +103,14 @@ class AdminAturanMahjongTest extends TestCase
             ->post('/admin/aturan-mahjongs', [
                 'kode' => 'AM001',
                 'nama_aturan' => 'Aturan kedua',
+                'sistem_penilaian' => 'chicken',
             ])
             ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('aturanmahjongs', [
             'kode' => 'AM002',
             'nama_aturan' => 'Aturan kedua',
+            'sistem_penilaian' => 'chicken',
         ]);
     }
 
@@ -113,8 +119,32 @@ class AdminAturanMahjongTest extends TestCase
         $this->admin()
             ->post('/admin/aturan-mahjongs', [
                 'nama_aturan' => '',
+                'sistem_penilaian' => 'hk',
             ])
             ->assertSessionHasErrors(['nama_aturan' => 'Nama aturan wajib diisi.']);
+
+        $this->assertSame(0, Aturanmahjong::query()->count());
+    }
+
+    public function test_sistem_penilaian_wajib_dipilih(): void
+    {
+        $this->admin()
+            ->post('/admin/aturan-mahjongs', [
+                'nama_aturan' => 'Aturan baru',
+            ])
+            ->assertSessionHasErrors(['sistem_penilaian' => 'Sistem penilaian wajib dipilih.']);
+
+        $this->assertSame(0, Aturanmahjong::query()->count());
+    }
+
+    public function test_sistem_penilaian_hanya_menerima_chicken_atau_hk(): void
+    {
+        $this->admin()
+            ->post('/admin/aturan-mahjongs', [
+                'nama_aturan' => 'Aturan baru',
+                'sistem_penilaian' => 'campuran',
+            ])
+            ->assertSessionHasErrors(['sistem_penilaian' => 'Sistem penilaian tidak dikenal.']);
 
         $this->assertSame(0, Aturanmahjong::query()->count());
     }
@@ -127,6 +157,7 @@ class AdminAturanMahjongTest extends TestCase
             ->put("/admin/aturan-mahjongs/{$aturan->id}", [
                 'kode' => 'AM999',
                 'nama_aturan' => 'Susunan khusus diperbarui',
+                'sistem_penilaian' => 'chicken',
             ])
             ->assertRedirect(route('admin.aturan-mahjongs.index'))
             ->assertSessionHasNoErrors();
@@ -135,6 +166,7 @@ class AdminAturanMahjongTest extends TestCase
 
         $this->assertSame('AM001', $aturan->kode);
         $this->assertSame('Susunan khusus diperbarui', $aturan->nama_aturan);
+        $this->assertSame('chicken', $aturan->sistem_penilaian);
     }
 
     public function test_admin_bisa_menghapus_aturan(): void
@@ -183,6 +215,7 @@ class AdminAturanMahjongTest extends TestCase
         $this->admin()
             ->put("/admin/aturan-mahjongs/{$kedua->id}", [
                 'nama_aturan' => 'Aturan turnamen aktif',
+                'sistem_penilaian' => 'hk',
                 'is_active' => 1,
             ])
             ->assertRedirect(route('admin.aturan-mahjongs.index'))
@@ -199,6 +232,7 @@ class AdminAturanMahjongTest extends TestCase
         $this->admin()
             ->put("/admin/aturan-mahjongs/{$aturan->id}", [
                 'nama_aturan' => 'Susunan khusus',
+                'sistem_penilaian' => 'hk',
             ])
             ->assertRedirect(route('admin.aturan-mahjongs.index'))
             ->assertSessionHasNoErrors();

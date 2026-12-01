@@ -11,7 +11,18 @@ class Aturandasarfaan extends Model
         'id_aturanmahjong',
         'minimal_faan',
         'batas_faan',
+        'hitung_kelipatan',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'hitung_kelipatan' => 'boolean',
+        ];
+    }
 
     public function aturanMahjong(): BelongsTo
     {

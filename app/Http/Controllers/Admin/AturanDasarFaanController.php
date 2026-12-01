@@ -47,6 +47,7 @@ class AturanDasarFaanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
 
         Aturandasarfaan::create($validated);
 
@@ -58,6 +59,7 @@ class AturanDasarFaanController extends Controller
     public function update(Request $request, Aturandasarfaan $aturanDasarFaan): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
 
         $aturanDasarFaan->update($validated);
 
@@ -84,6 +86,7 @@ class AturanDasarFaanController extends Controller
             'id_aturanmahjong' => ['required', 'integer', Rule::exists('aturanmahjongs', 'id')],
             'minimal_faan' => ['required', 'integer', 'min:0'],
             'batas_faan' => ['required', 'integer', 'min:0'],
+            'hitung_kelipatan' => ['nullable', 'boolean'],
         ];
     }
 
@@ -102,6 +105,7 @@ class AturanDasarFaanController extends Controller
             'batas_faan.required' => 'Batas faan wajib diisi.',
             'batas_faan.integer' => 'Batas faan harus berupa angka bulat.',
             'batas_faan.min' => 'Batas faan tidak boleh kurang dari 0.',
+            'hitung_kelipatan.boolean' => 'Penanda hitung kelipatan tidak valid.',
         ];
     }
 }

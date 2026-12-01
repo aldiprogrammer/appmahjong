@@ -10,6 +10,7 @@ class Aturanmahjong extends Model
     protected $fillable = [
         'kode',
         'nama_aturan',
+        'sistem_penilaian',
         'is_active',
     ];
 
@@ -31,5 +32,10 @@ class Aturanmahjong extends Model
     public function faanHands(): HasMany
     {
         return $this->hasMany(Faanhand::class, 'id_aturanmahjong');
+    }
+
+    public function aturanPembayarans(): HasMany
+    {
+        return $this->hasMany(Aturanpembayaran::class, 'id_aturanmahjong');
     }
 }

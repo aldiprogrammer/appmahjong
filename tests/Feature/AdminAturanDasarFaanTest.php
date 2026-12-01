@@ -98,6 +98,23 @@ class AdminAturanDasarFaanTest extends TestCase
         ]);
     }
 
+    public function test_admin_bisa_mengaktifkan_hitung_kelipatan_saat_menambahkan_aturan(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+
+        $this->admin()
+            ->post('/admin/aturan-dasar-faans', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+                'hitung_kelipatan' => true,
+            ])
+            ->assertRedirect(route('admin.aturan-dasar-faans.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue(Aturandasarfaan::query()->firstOrFail()->hitung_kelipatan);
+    }
+
     public function test_field_wajib_diisi(): void
     {
         $this->admin()
@@ -160,6 +177,24 @@ class AdminAturanDasarFaanTest extends TestCase
         $this->assertSame(0, Aturandasarfaan::query()->count());
     }
 
+    public function test_penanda_hitung_kelipatan_harus_berupa_boolean(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+
+        $this->admin()
+            ->post('/admin/aturan-dasar-faans', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+                'hitung_kelipatan' => 'kelipatan',
+            ])
+            ->assertSessionHasErrors([
+                'hitung_kelipatan' => 'Penanda hitung kelipatan tidak valid.',
+            ]);
+
+        $this->assertSame(0, Aturandasarfaan::query()->count());
+    }
+
     public function test_admin_bisa_memperbarui_aturan_dasar_faan(): void
     {
         $aturanMahjong = $this->buatAturanMahjong();
@@ -179,6 +214,25 @@ class AdminAturanDasarFaanTest extends TestCase
             'minimal_faan' => '2',
             'batas_faan' => '6',
         ]);
+    }
+
+    public function test_admin_bisa_mematikan_hitung_kelipatan_saat_memperbarui_aturan(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $aturanDasarFaan = $this->buatAturanDasarFaan($aturanMahjong, [
+            'hitung_kelipatan' => true,
+        ]);
+
+        $this->admin()
+            ->put("/admin/aturan-dasar-faans/{$aturanDasarFaan->id}", [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+            ])
+            ->assertRedirect(route('admin.aturan-dasar-faans.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertFalse($aturanDasarFaan->refresh()->hitung_kelipatan);
     }
 
     public function test_admin_bisa_menghapus_aturan_dasar_faan(): void

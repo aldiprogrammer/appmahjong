@@ -1,0 +1,1222 @@
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import UserLayout from '../../Layouts/UserLayout';
+
+const KUNCI_JAWABAN_BUKAAN = 'mahjong_bukaan_dijawab:';
+const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2';
+
+const GRUP_KARTU = [
+    { key: 'w', nama: 'Wan', aksen: 'bg-rose-500', glif: 'text-rose-700' },
+    { key: 't', nama: 'Tong', aksen: 'bg-sky-500', glif: 'text-sky-700' },
+    { key: 'b', nama: 'Bambu', aksen: 'bg-emerald-600', glif: 'text-emerald-700' },
+    { key: 'z', nama: 'Honor', aksen: 'bg-violet-600', glif: 'text-violet-700' },
+    { key: 'f', nama: 'Bunga', aksen: 'bg-fuchsia-600', glif: 'text-fuchsia-700' },
+];
+
+const deretGlif = (awal, jumlah, awalan) => Object.fromEntries(
+    Array.from({ length: jumlah }, (_, index) => [
+        `${awalan}${index + 1}`,
+        String.fromCodePoint(awal + index),
+    ]),
+);
+
+// Blok Mahjong Tiles (U+1F000): angin, naga,character, bamboo, circle, bunga, musim.
+const GLIF_KARTU = {
+    ...deretGlif(0x1F000, 4, 'z'),
+    z5: String.fromCodePoint(0x1F004),
+    z6: String.fromCodePoint(0x1F005),
+    z7: String.fromCodePoint(0x1F006),
+    ...deretGlif(0x1F007, 9, 'w'),
+    ...deretGlif(0x1F010, 9, 'b'),
+    ...deretGlif(0x1F019, 9, 't'),
+    ...deretGlif(0x1F026, 4, 'f'),
+    f5: String.fromCodePoint(0x1F022),
+    f6: String.fromCodePoint(0x1F023),
+    f7: String.fromCodePoint(0x1F024),
+    f8: String.fromCodePoint(0x1F025),
+};
+
+function infoKartu(code) {
+    return GRUP_KARTU.find((grup) => grup.key === code?.[0])
+        ?? { aksen: 'bg-slate-400', glif: 'text-slate-700' };
+}
+
+function glifKartu(code) {
+    const glif = GLIF_KARTU[code] ?? String.fromCodePoint(0x1F02B);
+
+    // 🀄 adalah satu-satunya glif yang defaultnya emoji; paksa tampilan teks.
+    return code === 'z5' ? `${glif}\uFE0E` : glif;
+}
+
+const POSISI_DUDUK = [
+    { value: 'z1', label: 'Timur', hanzi: '東' },
+    { value: 'z2', label: 'Selatan', hanzi: '南' },
+    { value: 'z3', label: 'Barat', hanzi: '西' },
+    { value: 'z4', label: 'Utara', hanzi: '北' },
+];
+
+const KONDISI_HK = [
+    { key: 'selfDraw', label: 'Menang sendiri', hanzi: '', hint: 'Self Draw', faanKey: 'selfDraw' },
+    { key: 'concealed', label: 'Kartu tertutup', hanzi: '', hint: 'Concealed Hand', faanKey: 'concealed' },
+    { key: 'noFlowers', label: 'Tanpa bunga', hanzi: '', hint: 'No Flowers', faanKey: 'noFlowers' },
+    { key: 'lastTile', label: 'Kartu terakhir', hanzi: '', hint: 'Last Tile', faanKey: 'lastTile' },
+    { key: 'robbingKong', label: 'Merebut kong', hanzi: '', hint: 'Robbing Kong', faanKey: 'robbingKong' },
+    { key: 'kongReplacement', label: 'Kartu pengganti kong', hanzi: '', hint: 'Kong Replacement', faanKey: 'kongReplacement' },
+    { key: 'doubleKong', label: 'Kong dobel', hanzi: '', hint: 'Double Kong — tidak digabung ganti kong', faanKey: 'doubleKong' },
+    { key: 'bonusReplacement', label: 'Kartu pengganti bunga', hanzi: '', hint: 'Bonus Replacement', faanKey: 'bonusReplacement' },
+    { key: 'heavenly', label: 'Menang dari tangan awal', hanzi: '', hint: 'Heavenly Hand · dealer Timur', faanKey: 'heavenly' },
+    { key: 'earthly', label: 'Menang giliran pertama', hanzi: '', hint: 'Earthly Hand · bukan dealer', faanKey: 'earthly' },
+];
+
+const normalisasiKondisi = (kondisi) => {
+    const hasil = { ...kondisi };
+
+    if (hasil.doubleKong) {
+        hasil.kongReplacement = false;
+    }
+
+    // Kejadian limit berdiri sendiri: tidak bisa digabung dengan ganti kartu.
+    if (hasil.heavenly || hasil.earthly) {
+        hasil.kongReplacement = false;
+        hasil.doubleKong = false;
+        hasil.bonusReplacement = false;
+        hasil.heavenly = hasil.heavenly && ! hasil.earthly;
+    }
+
+    if (hasil.kongReplacement || hasil.doubleKong || hasil.bonusReplacement || hasil.heavenly) {
+        hasil.selfDraw = true;
+    }
+
+    if (hasil.earthly) {
+        hasil.selfDraw = false;
+    }
+
+    return hasil;
+};
+
+const normalisasiAngin = (kondisi, angin) => {
+    if (kondisi.heavenly) {
+        return 'z1';
+    }
+
+    if (kondisi.earthly && (!angin || angin === 'z1')) {
+        return 'z2';
+    }
+
+    return angin;
+};
+
+const WARNA_TIPE = {
+    chow: 'bg-sky-50 text-sky-700 ring-sky-200',
+    pung: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    kong: 'bg-amber-50 text-amber-700 ring-amber-200',
+    pair: 'bg-violet-50 text-violet-700 ring-violet-200',
+    special: 'bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200',
+};
+
+const WARNA_KARTU = {
+    emerald: 'bg-emerald-50 text-emerald-600',
+    fuchsia: 'bg-fuchsia-50 text-fuchsia-600',
+};
+
+function ambilXsrfToken() {
+    const cookie = document.cookie
+        .split('; ')
+        .find((baris) => baris.startsWith('XSRF-TOKEN='));
+
+    return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : '';
+}
+
+function ChevronLeftIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+        </svg>
+    );
+}
+
+function ChevronDownIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+        </svg>
+    );
+}
+
+function StarIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.563.563 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z" />
+        </svg>
+    );
+}
+
+function ScanIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+        </svg>
+    );
+}
+
+function LayersIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m12 2.25-9 5.25 9 5.25 9-5.25-9-5.25ZM3 12l9 5.25 9-5.25M3 16.5l9 5.25 9-5.25" />
+        </svg>
+    );
+}
+
+function SlidersIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9M10.5 12h9M10.5 18h9M4.5 6h.008M4.5 12h.008M4.5 18h.008" />
+        </svg>
+    );
+}
+
+function CheckIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m5 12.75 4.5 4.5L19 7.5" />
+        </svg>
+    );
+}
+
+function CheckCircleIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+    );
+}
+
+function AlertIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4.5m0 3h.008M10.29 3.75 1.82 18a2.25 2.25 0 0 0 1.93 3.375h16.5A2.25 2.25 0 0 0 22.18 18L13.71 3.75a2.25 2.25 0 0 0-3.42 0Z" />
+        </svg>
+    );
+}
+
+function RefreshIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992V4.356M20.644 9.348A8.25 8.25 0 1 0 19.06 17.4M2.985 14.652h4.992v4.992M3.356 14.652a8.25 8.25 0 0 0 1.584 2.748" />
+        </svg>
+    );
+}
+
+function CloseIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+    );
+}
+
+function SearchIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35m1.35-5.4a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0Z" />
+        </svg>
+    );
+}
+
+function ImageIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M18 3.75h.008M21 3.75a2.25 2.25 0 0 1 2.25 2.25v12A2.25 2.25 0 0 1 21 20.25H3A2.25 2.25 0 0 1 .75 18V6A2.25 2.25 0 0 1 3 3.75h18Z" />
+        </svg>
+    );
+}
+
+function SectionCard({ icon: Icon, title, subtitle, badge, tone = 'emerald', children }) {
+    return (
+        <section className="overflow-hidden rounded-3xl border border-emerald-100/80 bg-white shadow-[0_12px_32px_-24px_rgba(6,78,59,0.6)]">
+            <div className="flex items-start gap-3 px-4 pb-3 pt-4">
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${WARNA_KARTU[tone] ?? WARNA_KARTU.emerald}`}>
+                    <Icon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-sm font-bold text-slate-800">{title}</h2>
+                        {badge}
+                    </div>
+                    {subtitle && <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{subtitle}</p>}
+                </div>
+            </div>
+            <div className="px-4 pb-4">{children}</div>
+        </section>
+    );
+}
+
+function StatKecil({ label, nilai, tone = 'emerald' }) {
+    return (
+        <div className="rounded-2xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+            <p className="text-[9px] font-black uppercase tracking-wide text-slate-400">{label}</p>
+            <p className={`mt-0.5 text-xl font-black leading-none ${tone === 'fuchsia' ? 'text-fuchsia-700' : 'text-emerald-700'}`}>
+                {nilai}
+            </p>
+        </div>
+    );
+}
+
+function FlashPesan({ children, tone }) {
+    const sukses = tone === 'success';
+    const Icon = sukses ? CheckCircleIcon : AlertIcon;
+
+    return (
+        <div
+            role="status"
+            className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-xs font-medium leading-relaxed ${sukses
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+        >
+            <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>{children}</p>
+        </div>
+    );
+}
+
+function ModalShell({ label, children }) {
+    return (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:items-center">
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+                className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
+            >
+                <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-slate-200 sm:hidden" />
+                <div className="px-5 pb-5 pt-4">{children}</div>
+            </div>
+        </div>
+    );
+}
+
+function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) {
+    const gaya = infoKartu(code);
+    const Elemen = onClick ? 'button' : 'span';
+
+    return (
+        <Elemen
+            type={onClick ? 'button' : undefined}
+            onClick={onClick}
+            title={label}
+            aria-label={onClick ? `Tambah ${label}` : undefined}
+            aria-pressed={aktif ? true : undefined}
+            className={`group relative flex select-none flex-col items-center justify-center overflow-hidden rounded-[7px] border border-[#d8cfb6] bg-gradient-to-b from-[#fffef8] via-[#f7f1de] to-[#e4d9bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_3px_0_#bfb395,0_6px_12px_-6px_rgba(15,23,42,0.55)] transition duration-150 ${ringkas ? 'h-12 w-9 px-0.5 py-1' : 'aspect-[2/3] w-full px-1 py-1.5'} ${onClick
+                ? `cursor-pointer hover:-translate-y-0.5 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_0_#bfb395,0_10px_16px_-6px_rgba(15,23,42,0.6)] active:translate-y-0 active:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_0_#bfb395,0_4px_8px_-6px_rgba(15,23,42,0.5)] ${fokus}`
+                : ''
+                } ${aktif ? 'ring-2 ring-fuchsia-500 ring-offset-2' : ''}`}
+        >
+            <span className={`pointer-events-none absolute inset-x-1 top-1 h-1 rounded-full ${gaya.aksen} opacity-80`} />
+            <span className="pointer-events-none absolute inset-[3px] rounded-[4px] border border-white/70 ring-1 ring-[#d8cfb6]/70" />
+            <span className={`pointer-events-none relative mt-1.5 font-sans leading-none ${gaya.glif} ${ringkas ? 'text-xl' : 'text-[28px]'}`}>
+                {glifKartu(code)}
+            </span>
+            {!ringkas && (
+                <span className="relative mt-auto w-full truncate text-center text-[8px] font-bold leading-tight text-slate-500">
+                    {label}
+                </span>
+            )}
+        </Elemen>
+    );
+}
+
+export default function HasilPoint({
+    scan,
+    pemenang = null,
+    kartu = [],
+    chickenScoring = '',
+    hkMinFaan = 3,
+    hkMaxFaan = 13,
+    hkKelipatan = false,
+    faanValues = {},
+    aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
+    pembayaranPoint = null,
+}) {
+    const { flash } = usePage().props;
+    const modePenilaian = aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
+
+    const [tiles, setTiles] = useState(scan.tiles ?? []);
+    const [seatWind, setSeatWind] = useState(scan.seat_wind ?? '');
+    const [kondisi, setKondisi] = useState({
+        selfDraw: Boolean(scan.is_self_draw),
+        concealed: Boolean(scan.is_concealed),
+        noFlowers: Boolean(scan.is_no_flowers),
+        lastTile: Boolean(scan.is_last_tile),
+        robbingKong: Boolean(scan.is_robbing_kong),
+        kongReplacement: Boolean(scan.is_kong_replacement),
+        doubleKong: Boolean(scan.is_double_kong),
+        bonusReplacement: Boolean(scan.is_bonus_replacement),
+        heavenly: Boolean(scan.is_heavenly),
+        earthly: Boolean(scan.is_earthly),
+    });
+    const [winningTile, setWinningTile] = useState(scan.winning_tile ?? null);
+    const [jenisBukaan, setJenisBukaan] = useState(null);
+    const [pertanyaanTerbuka, setPertanyaanTerbuka] = useState(false);
+    const [hasilTerbuka, setHasilTerbuka] = useState(false);
+    const [konfirmasiTerbuka, setKonfirmasiTerbuka] = useState(false);
+    const [bantuanBukaan, setBantuanBukaan] = useState('Foto tidak bisa membedakan, dan jawabannya mengubah skor.');
+    const [bukaanCheckCount, setBukaanCheckCount] = useState(0);
+    const [panelKartu, setPanelKartu] = useState('susunan');
+    const [cariKartu, setCariKartu] = useState('');
+    const bukaanDicekRef = useRef(null);
+
+    const labelKartu = useMemo(
+        () => Object.fromEntries(kartu.map((item) => [item.code, item.label])),
+        [kartu],
+    );
+
+    const grupKartu = useMemo(
+        () => GRUP_KARTU.map((grup) => ({
+            ...grup,
+            items: kartu.filter((item) => item.code.startsWith(grup.key)),
+        })),
+        [kartu],
+    );
+
+    const grupKartuTersaring = useMemo(() => {
+        const kataKunci = cariKartu.trim().toLowerCase();
+
+        if (!kataKunci) {
+            return grupKartu;
+        }
+
+        return grupKartu
+            .map((grup) => ({
+                ...grup,
+                items: grup.items.filter((item) => (
+                    item.label?.toLowerCase().includes(kataKunci) || item.code.toLowerCase().includes(kataKunci)
+                )),
+            }))
+            .filter((grup) => grup.items.length > 0);
+    }, [cariKartu, grupKartu]);
+
+    const indeksKemenangan = winningTile ? tiles.findIndex((code) => code === winningTile) : -1;
+    const daftarKombinasi = scan.combinations ?? [];
+    const daftarFaan = scan.faan_details ?? [];
+
+    const opsiDariScan = (sumber) => ({
+        seatWind: sumber?.seat_wind ?? '',
+        kondisi: {
+            selfDraw: Boolean(sumber?.is_self_draw),
+            concealed: Boolean(sumber?.is_concealed),
+            noFlowers: Boolean(sumber?.is_no_flowers),
+            lastTile: Boolean(sumber?.is_last_tile),
+            robbingKong: Boolean(sumber?.is_robbing_kong),
+            kongReplacement: Boolean(sumber?.is_kong_replacement),
+            doubleKong: Boolean(sumber?.is_double_kong),
+            bonusReplacement: Boolean(sumber?.is_bonus_replacement),
+            heavenly: Boolean(sumber?.is_heavenly),
+            earthly: Boolean(sumber?.is_earthly),
+        },
+    });
+
+    const dataOpsi = (override = {}) => {
+        const flags = { ...kondisi, ...(override.kondisi ?? {}) };
+
+        return {
+            seat_wind: override.seatWind ?? seatWind ?? '',
+            self_draw: flags.selfDraw ? 1 : 0,
+            concealed: flags.concealed ? 1 : 0,
+            no_flowers: flags.noFlowers ? 1 : 0,
+            last_tile: flags.lastTile ? 1 : 0,
+            robbing_kong: flags.robbingKong ? 1 : 0,
+            kong_replacement: flags.kongReplacement ? 1 : 0,
+            double_kong: flags.doubleKong ? 1 : 0,
+            bonus_replacement: flags.bonusReplacement ? 1 : 0,
+            heavenly: flags.heavenly ? 1 : 0,
+            earthly: flags.earthly ? 1 : 0,
+        };
+    };
+
+    const tambahKartu = (code) => setTiles((sebelumnya) => [...sebelumnya, code]);
+    const hapusKartu = (index) => setTiles((sebelumnya) => sebelumnya.filter((_, i) => i !== index));
+
+    const hitungUlang = () => {
+        if (!aturanPoint?.tersedia) {
+            return;
+        }
+
+        router.post(`/point/scan/${scan.id}/kartu`, { tiles, ...dataOpsi() }, {
+            preserveScroll: true,
+            onSuccess: () => setBukaanCheckCount((sebelumnya) => sebelumnya + 1),
+        });
+    };
+
+    const ubahOpsi = (override) => {
+        const kondisiBaru = normalisasiKondisi({
+            ...kondisi,
+            ...(override.kondisi ?? {}),
+        });
+        const anginBaru = normalisasiAngin(
+            kondisiBaru,
+            'seatWind' in override ? override.seatWind : seatWind,
+        );
+
+        setKondisi(kondisiBaru);
+        setSeatWind(anginBaru);
+
+        if (!aturanPoint?.tersedia) {
+            return;
+        }
+
+        router.post(`/point/scan/${scan.id}/kartu`, {
+            tiles,
+            ...dataOpsi({ seatWind: anginBaru, kondisi: kondisiBaru }),
+        }, {
+            preserveScroll: true,
+        });
+    };
+
+    const klaimPoint = () => {
+        router.post(`/point/scan/${scan.id}/konfirmasi`, {}, {
+            preserveScroll: true,
+            onSuccess: () => setKonfirmasiTerbuka(false),
+        });
+    };
+
+    const batalkanScan = () => {
+        router.delete(`/point/scan/${scan.id}`, { preserveScroll: true });
+    };
+
+    const pilihJenisBukaan = (jenis) => {
+        setJenisBukaan(jenis);
+
+        if (jenis === 'exposed' && !winningTile) {
+            setWinningTile([...tiles].reverse().find((code) => code?.[0] !== 'f') ?? null);
+        }
+    };
+
+    const lewatiPertanyaan = () => {
+        setPertanyaanTerbuka(false);
+        setHasilTerbuka(true);
+    };
+
+    /**
+     * Pertanyaan Concealed/Exposed hanya muncul bila jawabannya mengubah skor.
+     * Untuk Seven Pairs / Thirteen Orphans tidak ada pertanyaan, tetapi status
+     * Concealed Hand tetap bisa diubah lewat checkbox di halaman ini.
+     */
+    const periksaKebutuhanBukaan = async (sumber) => {
+        if (!aturanPoint?.tersedia) {
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        const kunciJawaban = `${KUNCI_JAWABAN_BUKAAN}${sumber.id}`;
+
+        if (typeof window !== 'undefined' && window.localStorage.getItem(kunciJawaban)) {
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        const opsiScan = opsiDariScan(sumber);
+
+        try {
+            const response = await fetch(`/point/scan/${sumber.id}/bandingkan`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': ambilXsrfToken(),
+                },
+                body: JSON.stringify({
+                    tiles: sumber.tiles ?? [],
+                    ...dataOpsi(opsiScan),
+                }),
+            });
+
+            if (!response.ok) {
+                setHasilTerbuka(true);
+
+                return;
+            }
+
+            const hasil = await response.json();
+
+            setBantuanBukaan(hasil.bantuan || 'Jawabannya mengubah skor hand ini.');
+
+            if (hasil.paksa_tertutup) {
+                // Seven Pairs / Thirteen Orphans defaultnya tertutup, tetapi
+                // centang Concealed Hand tetap dikendalikan pemain.
+                setHasilTerbuka(true);
+
+                return;
+            }
+
+            if (hasil.perlu_ditanya) {
+                setHasilTerbuka(false);
+                setJenisBukaan(null);
+                setWinningTile(sumber.winning_tile ?? [...(sumber.tiles ?? [])].reverse().find((code) => code?.[0] !== 'f') ?? null);
+                setPertanyaanTerbuka(true);
+
+                return;
+            }
+
+            setHasilTerbuka(true);
+        } catch {
+            setHasilTerbuka(true);
+        }
+    };
+
+    useEffect(() => {
+        setTiles(scan.tiles ?? []);
+        setSeatWind(scan.seat_wind ?? '');
+        setKondisi({
+            selfDraw: Boolean(scan.is_self_draw),
+            concealed: Boolean(scan.is_concealed),
+            noFlowers: Boolean(scan.is_no_flowers),
+            lastTile: Boolean(scan.is_last_tile),
+            robbingKong: Boolean(scan.is_robbing_kong),
+            kongReplacement: Boolean(scan.is_kong_replacement),
+            doubleKong: Boolean(scan.is_double_kong),
+            bonusReplacement: Boolean(scan.is_bonus_replacement),
+            heavenly: Boolean(scan.is_heavenly),
+            earthly: Boolean(scan.is_earthly),
+        });
+        setWinningTile(scan.winning_tile ?? null);
+    }, [
+        scan.id,
+        scan.tiles,
+        scan.seat_wind,
+        scan.winning_tile,
+        scan.is_double_kong,
+        scan.is_bonus_replacement,
+        scan.is_heavenly,
+        scan.is_earthly,
+    ]);
+
+    useEffect(() => {
+        const kunciPemeriksaan = `${scan.id}:${bukaanCheckCount}`;
+
+        if (bukaanDicekRef.current === kunciPemeriksaan) {
+            return;
+        }
+
+        bukaanDicekRef.current = kunciPemeriksaan;
+        setHasilTerbuka(false);
+        periksaKebutuhanBukaan(scan);
+    }, [bukaanCheckCount, scan.id]);
+
+    const lanjutDariPertanyaan = () => {
+        if (!jenisBukaan) {
+            lewatiPertanyaan();
+
+            return;
+        }
+
+        const concealed = jenisBukaan === 'concealed';
+
+        setKondisi((sebelumnya) => ({ ...sebelumnya, concealed }));
+
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(`${KUNCI_JAWABAN_BUKAAN}${scan.id}`, jenisBukaan);
+        }
+
+        router.post(
+            `/point/scan/${scan.id}/kartu`,
+            {
+                tiles,
+                ...dataOpsi({ kondisi: { concealed } }),
+                winning_tile: concealed ? null : winningTile,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setBukaanCheckCount((sebelumnya) => sebelumnya + 1),
+                onFinish: lewatiPertanyaan,
+            },
+        );
+    };
+
+    return (
+        <>
+            <Head title="Hasil Point Mahjong" />
+
+            <header className="relative overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 px-5 pb-14 pt-5 text-white">
+                <div className="pointer-events-none absolute -right-12 -top-14 h-44 w-44 rounded-full bg-white/10" />
+                <div className="pointer-events-none absolute -bottom-20 -left-10 h-44 w-44 rounded-full bg-white/5" />
+                <div className="relative">
+                    <div className="flex items-center justify-between gap-3">
+                        <Link href="/point" className={`inline-flex items-center gap-1.5 rounded-xl px-2 py-1 text-[11px] font-bold text-emerald-100 transition hover:bg-white/10 hover:text-white ${fokus}`}>
+                            <ChevronLeftIcon className="h-4 w-4" />
+                            Kembali ke Point
+                        </Link>
+                        <span className="rounded-full bg-white/10 px-3 py-1 text-[9px] font-black uppercase tracking-wider ring-1 ring-white/20">
+                            Hasil Scan
+                        </span>
+                    </div>
+
+                    <div className="mt-5 flex items-end justify-between gap-3">
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-100/80">
+                                {modePenilaian === 'hk' ? 'Skor HK Klasik' : 'Skor Chicken Hand'}
+                            </p>
+                            <h1 className="mt-1.5 text-4xl font-black leading-none tracking-tight" aria-live="polite">
+                                {modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `+${scan.points ?? 0} point`}
+                            </h1>
+                            <p className="mt-2 text-[11px] font-medium text-emerald-100/90">
+                                {modePenilaian === 'hk'
+                                    ? `${scan.points ?? 0} point · ${hkKelipatan ? 'harga kelipatan' : 'faan langsung'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
+                                    : `Point dihitung per meld · ${chickenScoring}`}
+                            </p>
+                        </div>
+                        <span className={`shrink-0 rounded-2xl px-3 py-2 text-center text-[10px] font-black ring-1 ${scan.is_winning_hand
+                            ? 'bg-emerald-400/20 text-white ring-emerald-300/40'
+                            : 'bg-amber-400/20 text-amber-50 ring-amber-300/40'
+                            }`}
+                        >
+                            {scan.is_winning_hand ? 'Winning Hand' : 'Belum Winning'}
+                        </span>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-emerald-50 ring-1 ring-white/15">
+                            {aturanPoint?.nama || 'Aturan aktif'}
+                        </span>
+                        {pembayaranPoint?.nama && (
+                            <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-emerald-50 ring-1 ring-white/15">
+                                Bayar: {pembayaranPoint.nama}
+                            </span>
+                        )}
+                        <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-emerald-50 ring-1 ring-white/15">
+                            {tiles.length} ubin terbaca
+                        </span>
+                        {pemenang?.nama && (
+                            <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-bold text-emerald-50 ring-1 ring-white/15">
+                                Pemenang: {pemenang.kamu ? 'Kamu' : pemenang.nama}
+                            </span>
+                        )}
+                    </div>
+                </div>
+            </header>
+
+            <div className="relative -mt-8 space-y-4 px-5 pb-28">
+                {flash?.success && <FlashPesan tone="success">{flash.success}</FlashPesan>}
+                {flash?.error && <FlashPesan tone="error">{flash.error}</FlashPesan>}
+
+                {!hasilTerbuka ? (
+                    <div className="space-y-4" aria-label="Memeriksa hasil scan" aria-busy="true">
+                        <div className="rounded-3xl border border-emerald-100/80 bg-white p-4 shadow-sm">
+                            <div className="flex items-center gap-3">
+                                <div className="h-10 w-10 animate-pulse rounded-2xl bg-emerald-100" />
+                                <div className="flex-1 space-y-2">
+                                    <div className="h-3 w-1/3 animate-pulse rounded-full bg-slate-200" />
+                                    <div className="h-2.5 w-2/3 animate-pulse rounded-full bg-slate-100" />
+                                </div>
+                            </div>
+                            <div className="mt-4 h-20 animate-pulse rounded-2xl bg-slate-100" />
+                        </div>
+                        <div className="h-32 animate-pulse rounded-3xl bg-white/80" />
+                        <div className="h-40 animate-pulse rounded-3xl bg-white/60" />
+                    </div>
+                ) : (
+                    <>
+                        <div className="space-y-4">
+                            <SectionCard
+                                icon={StarIcon}
+                                title="Ringkasan Hasil"
+                                subtitle="Periksa kesimpulan scan sebelum mengklaim point."
+                                badge={
+                                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-black uppercase tracking-wide text-emerald-700">
+                                        {modePenilaian === 'hk' ? 'HK Klasik' : 'Chicken'}
+                                    </span>
+                                }
+                            >
+                                <div className="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white px-3.5 py-3">
+                                    <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/70">Kesimpulan</p>
+                                    <p className="mt-1 text-[13px] font-semibold leading-relaxed text-emerald-900">{scan.message}</p>
+                                </div>
+
+                                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                                    <StatKecil label="Faan" nilai={scan.faan ?? 0} tone="fuchsia" />
+                                    <StatKecil label="Point" nilai={scan.points ?? 0} />
+                                </div>
+
+                                {scan.image_url && (
+                                    <details className="group mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
+                                        <summary className={`flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-[11px] font-bold text-slate-600 [&::-webkit-details-marker]:hidden ${fokus}`}>
+                                            <span className="flex items-center gap-2">
+                                                <ImageIcon className="h-4 w-4 text-slate-400" />
+                                                Lihat foto scan
+                                            </span>
+                                            <ChevronDownIcon className="h-4 w-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
+                                        </summary>
+                                        <img
+                                            src={scan.image_url}
+                                            alt="Foto susunan mahjong"
+                                            className="max-h-64 w-full border-t border-slate-200 object-contain"
+                                        />
+                                    </details>
+                                )}
+                            </SectionCard>
+
+                            <SectionCard
+                                icon={LayersIcon}
+                                title="Susunan Ubin"
+                                subtitle="Ketuk ubin untuk menghapus, atau tambahkan bila hasil scan kurang tepat."
+                                badge={
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-600">
+                                        {tiles.length} ubin
+                                    </span>
+                                }
+                            >
+                                <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPanelKartu('susunan')}
+                                        aria-pressed={panelKartu === 'susunan'}
+                                        className={`rounded-xl px-3 py-2 text-[11px] font-bold transition ${fokus} ${panelKartu === 'susunan'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-500 hover:text-slate-700'
+                                            }`}
+                                    >
+                                        Tersusun
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPanelKartu('tambah')}
+                                        aria-pressed={panelKartu === 'tambah'}
+                                        className={`rounded-xl px-3 py-2 text-[11px] font-bold transition ${fokus} ${panelKartu === 'tambah'
+                                            ? 'bg-white text-emerald-700 shadow-sm'
+                                            : 'text-slate-500 hover:text-slate-700'
+                                            }`}
+                                    >
+                                        Tambah ubin
+                                    </button>
+                                </div>
+
+                                {panelKartu === 'susunan' ? (
+                                    tiles.length > 0 ? (
+                                        <div className="mt-3 flex flex-wrap gap-2.5">
+                                            {tiles.map((code, index) => (
+                                                <span key={`${code}-${index}`} className="relative">
+                                                    <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas />
+                                                    {index === indeksKemenangan && (
+                                                        <span className="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white shadow-sm">
+                                                            Win
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => hapusKartu(index)}
+                                                        className={`absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition hover:bg-rose-500 hover:text-white ${fokus}`}
+                                                        aria-label={`Hapus ${labelKartu[code] ?? code}`}
+                                                    >
+                                                        <CloseIcon className="h-3 w-3" />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center">
+                                            <LayersIcon className="mx-auto h-6 w-6 text-slate-300" />
+                                            <p className="mt-2 text-xs font-semibold text-slate-500">Belum ada ubin.</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => setPanelKartu('tambah')}
+                                                className={`mt-3 rounded-xl bg-emerald-600 px-4 py-2 text-[11px] font-bold text-white transition hover:bg-emerald-700 ${fokus}`}
+                                            >
+                                                Tambah ubin sekarang
+                                            </button>
+                                        </div>
+                                    )
+                                ) : (
+                                    <div className="mt-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3">
+                                        <label className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2 shadow-sm">
+                                            <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
+                                            <input
+                                                type="text"
+                                                value={cariKartu}
+                                                onChange={(event) => setCariKartu(event.target.value)}
+                                                placeholder="Cari ubin, misal 1 Wan atau w5"
+                                                className="w-full bg-transparent text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                                            />
+                                            {cariKartu && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setCariKartu('')}
+                                                    className={`rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 ${fokus}`}
+                                                    aria-label="Hapus pencarian"
+                                                >
+                                                    <CloseIcon className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </label>
+
+                                        <div className="mt-3 max-h-80 space-y-4 overflow-y-auto pr-1">
+                                            {grupKartuTersaring.length > 0 ? grupKartuTersaring.map((grup) => (
+                                                <div key={grup.key}>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">{grup.nama}</p>
+                                                        <span className="text-[9px] font-bold text-slate-400">{grup.items.length} ubin</span>
+                                                    </div>
+                                                    <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6">
+                                                        {grup.items.map((item) => (
+                                                            <KartuMahjong
+                                                                key={item.code}
+                                                                code={item.code}
+                                                                label={item.label}
+                                                                onClick={() => tambahKartu(item.code)}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )) : (
+                                                <p className="rounded-xl bg-white px-3 py-4 text-center text-xs text-slate-500">
+                                                    Tidak ada ubin yang cocok dengan “{cariKartu}”.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </SectionCard>
+
+                            <SectionCard
+                                icon={CheckCircleIcon}
+                                title="Kombinasi Terbentuk"
+                                subtitle="Hasil pengelompokan ubin setelah perhitungan terakhir."
+                                badge={
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-600">
+                                        {daftarKombinasi.length} set
+                                    </span>
+                                }
+                            >
+                                {daftarKombinasi.length > 0 ? (
+                                    <div className="space-y-1.5">
+                                        {daftarKombinasi.map((kombinasi, index) => (
+                                            <div
+                                                key={`${kombinasi.type}-${index}`}
+                                                className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/70 px-3 py-2"
+                                            >
+                                                <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wide ring-1 ${WARNA_TIPE[kombinasi.type] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
+                                                    {kombinasi.type}
+                                                </span>
+                                                <span className="text-right text-[11px] font-semibold text-slate-700">{kombinasi.label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
+                                        Belum ada kombinasi yang terbentuk. Periksa susunan ubin, lalu hitung ulang.
+                                    </p>
+                                )}
+
+                                {scan.unmatched?.length > 0 && (
+                                    <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+                                        <p className="text-[9px] font-black uppercase tracking-wide text-amber-700">Ubin belum cocok</p>
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            {scan.unmatched.map((code, index) => (
+                                                <KartuMahjong
+                                                    key={`${code}-u-${index}`}
+                                                    code={code}
+                                                    label={labelKartu[code] ?? code}
+                                                    ringkas
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </SectionCard>
+
+                            <SectionCard
+                                icon={SlidersIcon}
+                                title="Rincian Faan"
+                                subtitle={modePenilaian === 'hk'
+                                    ? 'Ubah posisi duduk atau kondisi tangan; skor dihitung kembali otomatis.'
+                                    : `Mode chicken menghitung point per meld: ${chickenScoring}. Pair tidak dihitung.`}
+                                badge={
+                                    <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[9px] font-black text-fuchsia-700">
+                                        {scan.faan ?? 0} faan
+                                    </span>
+                                }
+                                tone="fuchsia"
+                            >
+                                {modePenilaian === 'hk' ? (
+                                    <>
+                                        <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 px-3 py-3">
+                                            <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-700">Faan terhitung</p>
+                                            {daftarFaan.length > 0 ? (
+                                                <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                                                    {daftarFaan.map((detail, index) => (
+                                                        <div
+                                                            key={`${detail.label}-${index}`}
+                                                            className="flex items-center justify-between gap-2 rounded-xl bg-white/80 px-2.5 py-2"
+                                                        >
+                                                            <span className="min-w-0">
+                                                                <span className="block truncate text-[11px] font-semibold text-slate-800">
+                                                                    {detail.nama_faan ?? detail.label}
+                                                                </span>
+                                                                {detail.nama_faan && detail.nama_faan !== detail.label ? (
+                                                                    <span className="mt-0.5 block truncate text-[9px] font-medium text-slate-400">{detail.label}</span>
+                                                                ) : null}
+                                                            </span>
+                                                            <span className="shrink-0 text-[10px] font-black text-fuchsia-700">+{detail.faan}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="mt-2 text-xs text-slate-500">Belum ada faan yang dihitung.</p>
+                                            )}
+                                        </div>
+
+                                        <div className="mt-4">
+                                            <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">Posisi duduk</p>
+                                            <div className="mt-2 grid grid-cols-4 gap-2">
+                                                {POSISI_DUDUK.map((item) => (
+                                                    <button
+                                                        key={item.value}
+                                                        type="button"
+                                                        onClick={() => ubahOpsi({ seatWind: item.value })}
+                                                        aria-pressed={seatWind === item.value}
+                                                        className={`rounded-2xl border px-1 py-2.5 text-center transition active:scale-95 ${fokus} ${seatWind === item.value
+                                                            ? 'border-fuchsia-500 bg-fuchsia-50 shadow-sm ring-2 ring-fuchsia-200'
+                                                            : 'border-slate-200 bg-white hover:border-fuchsia-200'
+                                                            }`}
+                                                    >
+                                                        <span className={`block text-lg font-black leading-none ${seatWind === item.value ? 'text-fuchsia-700' : 'text-slate-700'}`}>
+                                                            {item.hanzi}
+                                                        </span>
+                                                        <span className={`mt-1 block text-[9px] font-bold ${seatWind === item.value ? 'text-fuchsia-700' : 'text-slate-500'}`}>
+                                                            {item.label}
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="mt-4">
+                                            <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">Kondisi tangan</p>
+                                            <div className="mt-2 grid gap-2">
+                                                {KONDISI_HK.map((item) => {
+                                                    const aktif = Boolean(kondisi[item.key]);
+
+                                                    return (
+                                                        <label
+                                                            key={item.key}
+                                                            className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition ${aktif
+                                                                ? 'border-fuchsia-200 bg-fuchsia-50/70'
+                                                                : 'border-slate-100 bg-white hover:border-fuchsia-200'
+                                                                }`}
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={aktif}
+                                                                onChange={(event) => ubahOpsi({ kondisi: { [item.key]: event.target.checked } })}
+                                                                className="peer sr-only"
+                                                            />
+                                                            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-fuchsia-500/40 ${aktif
+                                                                ? 'border-fuchsia-600 bg-fuchsia-600 text-white'
+                                                                : 'border-slate-300 bg-white'
+                                                                }`}
+                                                            >
+                                                                {aktif && <CheckIcon className="h-3.5 w-3.5" />}
+                                                            </span>
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block text-[11px] font-bold text-slate-700">{item.label}</span>
+                                                                <span className="block text-[10px] text-slate-400">{item.hint}</span>
+                                                            </span>
+                                                            <span className="shrink-0 text-[10px] font-black text-fuchsia-700">
+                                                                +{faanValues[item.faanKey] ?? 0}
+                                                            </span>
+                                                        </label>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div className="rounded-2xl bg-slate-50 px-3 py-3 text-[11px] leading-relaxed text-slate-600">
+                                        <p className="font-bold text-slate-700">Perhitungan chicken hand</p>
+                                        <p className="mt-1">Skor dihitung dari meld yang terbentuk. Pair tidak mendapat point.</p>
+                                    </div>
+                                )}
+                            </SectionCard>
+                        </div>
+
+                        <div className="sticky bottom-[76px] z-30 -mx-5 mt-4 border-t border-slate-200/80 bg-white/95 px-5 py-3 shadow-[0_-12px_28px_-24px_rgba(15,23,42,0.7)] backdrop-blur-md">
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={batalkanScan}
+                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 ${fokus}`}
+                                    aria-label="Batalkan scan"
+                                    title="Batalkan scan"
+                                >
+                                    <CloseIcon className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={hitungUlang}
+                                    className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-white px-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 ${fokus}`}
+                                >
+                                    <RefreshIcon className="h-4 w-4" />
+                                    Hitung Ulang
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setKonfirmasiTerbuka(true)}
+                                    disabled={!scan.is_winning_hand}
+                                    className={`flex h-11 flex-[1.15] items-center justify-center gap-1.5 rounded-2xl bg-emerald-600 px-3 text-[11px] font-bold text-white shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none ${fokus}`}
+                                >
+                                    <StarIcon className="h-4 w-4" />
+                                    Konfirmasi Point
+                                </button>
+                            </div>
+                            {!scan.is_winning_hand && (
+                                <p className="mt-2 text-center text-[10px] font-semibold text-rose-500">
+                                    Lengkapi susunan sampai menjadi winning hand sebelum mengklaim point.
+                                </p>
+                            )}
+                        </div>
+                    </>
+                )}
+            </div>
+
+            {pertanyaanTerbuka && (
+                <ModalShell label="Pertanyaan kondisi tangan">
+                    <div className="flex items-start gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-fuchsia-50 text-fuchsia-600">
+                            <ScanIcon />
+                        </span>
+                        <div>
+                            <h2 className="text-sm font-bold leading-snug text-slate-900">
+                                Ada Pong/Chi/Kong yang sudah dibuka di meja?
+                            </h2>
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{bantuanBukaan}</p>
+                        </div>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-2 gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => pilihJenisBukaan('concealed')}
+                            aria-pressed={jenisBukaan === 'concealed'}
+                            className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${jenisBukaan === 'concealed'
+                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                : 'border-slate-200 bg-white hover:border-emerald-200'
+                                }`}
+                        >
+                            <span className="block text-xs font-bold text-slate-700">Concealed</span>
+                            <span className="mt-1 block text-[10px] font-medium text-slate-500">Semua masih di tangan</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => pilihJenisBukaan('exposed')}
+                            aria-pressed={jenisBukaan === 'exposed'}
+                            className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${jenisBukaan === 'exposed'
+                                ? 'border-fuchsia-500 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                                : 'border-slate-200 bg-white hover:border-fuchsia-200'
+                                }`}
+                        >
+                            <span className="block text-xs font-bold text-slate-700">Exposed</span>
+                            <span className="mt-1 block text-[10px] font-medium text-slate-500">Ada yang sudah dibuka</span>
+                        </button>
+                    </div>
+
+                    {jenisBukaan === 'exposed' && (
+                        <div className="mt-4 rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 p-3">
+                            <p className="text-[10px] font-black uppercase tracking-wide text-fuchsia-700">
+                                Ubin terakhir yang bikin menang
+                            </p>
+                            <p className="mt-1 text-[10px] text-slate-500">
+                                {winningTile ? 'Sudah kami tebak. Ketuk untuk ganti.' : 'Opsional. Ketuk ubin yang bikin menang bila ingin menandainya.'}
+                            </p>
+                            <div className="mt-3 grid grid-cols-6 gap-2">
+                                {tiles.filter((code) => code?.[0] !== 'f').map((code, index) => (
+                                    <KartuMahjong
+                                        key={`${code}-menang-${index}`}
+                                        code={code}
+                                        label={labelKartu[code] ?? code}
+                                        onClick={() => setWinningTile(code)}
+                                        aktif={winningTile === code}
+                                        ringkas
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="mt-5 flex gap-2">
+                        <button
+                            type="button"
+                            onClick={lewatiPertanyaan}
+                            className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 ${fokus}`}
+                        >
+                            Nanti
+                        </button>
+                        <button
+                            type="button"
+                            onClick={lanjutDariPertanyaan}
+                            disabled={!jenisBukaan}
+                            className={`flex-[1.2] rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                        >
+                            Lanjut
+                        </button>
+                    </div>
+                </ModalShell>
+            )}
+
+            {konfirmasiTerbuka && (
+                <ModalShell label="Konfirmasi hasil scan">
+                    <div className="flex items-start gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                            <StarIcon />
+                        </span>
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900">Konfirmasi hasil scan?</h2>
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                {modePenilaian === 'hk' && (
+                                    <>
+                                        Hasil HK klasik sebesar{' '}
+                                        <span className="font-bold text-emerald-700">{scan.faan} faan</span>.{' '}
+                                    </>
+                                )}
+                                Point sebesar{' '}
+                                <span className="font-bold text-emerald-700">{scan.points} point</span>{' '}
+                                akan ditambahkan ke{' '}
+                                <span className="font-bold text-slate-800">
+                                    {pemenang?.kamu ? 'akunmu' : (pemenang?.nama ?? 'pemenang yang dipilih')}
+                                </span>{' '}
+                                setelah kamu menyetujui susunan ini.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                        <StatKecil label="Faan" nilai={scan.faan ?? 0} tone="fuchsia" />
+                        <StatKecil label="Point" nilai={scan.points ?? 0} />
+                    </div>
+
+                    <div className="mt-5 flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setKonfirmasiTerbuka(false)}
+                            className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 ${fokus}`}
+                        >
+                            Periksa Lagi
+                        </button>
+                        <button
+                            type="button"
+                            onClick={klaimPoint}
+                            className={`flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 ${fokus}`}
+                        >
+                            Ya, Klaim Point
+                        </button>
+                    </div>
+                </ModalShell>
+            )}
+        </>
+    );
+}
+
+HasilPoint.layout = (page) => <UserLayout>{page}</UserLayout>;

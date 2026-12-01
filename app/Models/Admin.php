@@ -31,6 +31,7 @@ class Admin extends Model
         'setting-booking-rooms' => 'Setting Room Booking',
         'aturan-mahjongs' => 'Aturan Mahjong',
         'aturan-dasar-faans' => 'Aturan Dasar Faan',
+        'aturan-pembayarans' => 'Aturan Pembayaran Poin',
         'faan-hands' => 'Faan Hand',
         'kategori-faans' => 'Kategori Faan',
         'aturan-points' => 'Aturan Point',

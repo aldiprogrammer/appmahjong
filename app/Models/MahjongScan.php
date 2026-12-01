@@ -8,6 +8,9 @@ class MahjongScan extends Model
 {
     protected $fillable = [
         'id_pengguna',
+        'id_pemenang',
+        'sumber_kemenangan',
+        'id_pembuang',
         'image_path',
         'tiles',
         'combinations',
@@ -27,6 +30,10 @@ class MahjongScan extends Model
         'is_last_tile',
         'is_robbing_kong',
         'is_kong_replacement',
+        'is_double_kong',
+        'is_bonus_replacement',
+        'is_heavenly',
+        'is_earthly',
         'status',
         'confirmed_at',
     ];
@@ -47,6 +54,10 @@ class MahjongScan extends Model
             'is_last_tile' => 'boolean',
             'is_robbing_kong' => 'boolean',
             'is_kong_replacement' => 'boolean',
+            'is_double_kong' => 'boolean',
+            'is_bonus_replacement' => 'boolean',
+            'is_heavenly' => 'boolean',
+            'is_earthly' => 'boolean',
             'confirmed_at' => 'datetime',
         ];
     }

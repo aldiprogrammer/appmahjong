@@ -1770,6 +1770,9 @@ class PageController extends Controller
 
         return Inertia::render('User/Profil', [
             'pengguna' => $pengguna,
+            'kodeQr' => $pengguna && filled($pengguna->kode_user)
+                ? (new QRCode)->render($pengguna->kode_user)
+                : null,
             'points' => (int) ($pengguna?->points ?? 0),
             'stats' => Inertia::defer(function () use ($pengguna) {
                 if (! $pengguna) {

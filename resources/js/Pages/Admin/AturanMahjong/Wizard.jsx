@@ -1,0 +1,516 @@
+import { Head, Link, useForm } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
+import AdminLayout from '../../../Layouts/AdminLayout';
+
+const LANGKAH = [
+    { label: 'Identitas', deskripsi: 'Nama & sistem' },
+    { label: 'Cara hitung', deskripsi: 'Min, maks, kelipatan' },
+    { label: 'Faan', deskripsi: 'Pilih yang dipakai' },
+    { label: 'Ringkasan', deskripsi: 'Cek lalu simpan' },
+];
+
+const SISTEM = [
+    {
+        value: 'hk',
+        label: 'HK Klasik',
+        deskripsi: 'Poin dihitung dari total faan. Cocok untuk aturan Hong Kong.',
+    },
+    {
+        value: 'chicken',
+        label: 'Chicken Hand',
+        deskripsi: 'Poin dihitung per susunan ubin, bukan dari total faan.',
+    },
+];
+
+export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = null }) {
+    const { data, setData, post, processing, errors } = useForm({
+        nama_aturan: '',
+        sistem_penilaian: 'hk',
+        is_active: false,
+        minimal_faan: 3,
+        batas_faan: 13,
+        hitung_kelipatan: false,
+        faan_pilihan: [],
+    });
+
+    const [langkahAktif, setLangkahAktif] = useState(0);
+    const [cariFaan, setCariFaan] = useState('');
+
+    const pilihanFaan = useMemo(
+        () => Object.fromEntries(data.faan_pilihan.map((item) => [item.id_faan_sumber, item.faan])),
+        [data.faan_pilihan],
+    );
+
+    const katalogTerfilter = useMemo(() => {
+        const kataKunci = cariFaan.trim().toLowerCase();
+
+        return katalogFaan
+            .map((grup) => ({
+                ...grup,
+                items: grup.items.filter((item) => (
+                    kataKunci === ''
+                    || item.nama.toLowerCase().includes(kataKunci)
+                    || item.inggris.toLowerCase().includes(kataKunci)
+                )),
+            }))
+            .filter((grup) => grup.items.length > 0);
+    }, [cariFaan, katalogFaan]);
+
+    const jumlahFaanDipilih = data.faan_pilihan.length;
+    const daftarFaanTerpilih = data.faan_pilihan
+        .map((item) => {
+            for (const grup of katalogFaan) {
+                const cocok = grup.items.find((entry) => entry.id === item.id_faan_sumber);
+
+                if (cocok) {
+                    return { ...cocok, faan: item.faan };
+                }
+            }
+
+            return null;
+        })
+        .filter(Boolean);
+
+    const minimal = Number(data.minimal_faan);
+    const batas = Number(data.batas_faan);
+    const bisaLanjut = langkahAktif === 0
+        ? data.nama_aturan.trim() !== ''
+        : langkahAktif === 1
+            ? Number.isInteger(minimal) && Number.isInteger(batas) && minimal >= 0 && batas >= minimal
+            : true;
+
+    const contohPoin = (faan) => {
+        const faanAkhir = Math.min(faan, Number.isFinite(batas) ? batas : 13);
+
+        return data.hitung_kelipatan ? 2 ** Math.max(0, faanAkhir) : faanAkhir;
+    };
+
+    const pilihFaan = (id, faanAwal, dicentang) => {
+        const tersisa = data.faan_pilihan.filter((item) => item.id_faan_sumber !== id);
+        const berikutnya = dicentang
+            ? [...tersisa, { id_faan_sumber: id, faan: Number(faanAwal) || 0 }]
+            : tersisa;
+
+        setData('faan_pilihan', berikutnya);
+    };
+
+    const ubahNilaiFaan = (id, nilai) => {
+        setData('faan_pilihan', data.faan_pilihan.map((item) => (
+            item.id_faan_sumber === id
+                ? { ...item, faan: Math.max(0, Number(nilai) || 0) }
+                : item
+        )));
+    };
+
+    const simpan = (event) => {
+        event.preventDefault();
+
+        if (langkahAktif < 3) {
+            return;
+        }
+
+        post('/admin/aturan-mahjongs/wizard', { preserveScroll: true });
+    };
+
+    const pesanError = Object.values(errors)[0];
+
+    return (
+        <>
+            <Head title="Buat Aturan Mahjong" />
+
+            <form onSubmit={simpan} className="mx-auto max-w-5xl space-y-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <Link
+                            href="/admin/aturan-mahjongs"
+                            className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                        >
+                            ← Kembali ke daftar aturan
+                        </Link>
+                        <h1 className="mt-2 text-xl font-bold text-slate-900">Buat aturan sendiri</h1>
+                        <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                            Ikuti empat langkah singkat. Pilihannya dimulai kosong, jadi Anda yang menentukan aturannya.
+                        </p>
+                    </div>
+                    <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
+                        Kode aturan
+                        <span className="font-mono text-sm">{kodeAwal || '...'}</span>
+                    </span>
+                </div>
+
+                {pesanError && (
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                        {Array.isArray(pesanError) ? pesanError[0] : pesanError}
+                    </div>
+                )}
+
+                <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {LANGKAH.map((langkah, indeks) => {
+                            const selesai = indeks < langkahAktif;
+                            const aktif = indeks === langkahAktif;
+
+                            return (
+                                <button
+                                    key={langkah.label}
+                                    type="button"
+                                    disabled={indeks > langkahAktif}
+                                    onClick={() => setLangkahAktif(indeks)}
+                                    className={`rounded-xl border px-3 py-3 text-left transition disabled:cursor-not-allowed ${
+                                        aktif
+                                            ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm'
+                                            : selesai
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                                : 'border-slate-200 bg-white text-slate-400'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black ${
+                                            aktif ? 'bg-white/20 text-white' : selesai ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                                        }`}>
+                                            {selesai ? '✓' : indeks + 1}
+                                        </span>
+                                        <span className="truncate text-xs font-bold sm:text-sm">{langkah.label}</span>
+                                    </span>
+                                    <span className={`mt-1.5 block truncate text-[10px] ${aktif ? 'text-emerald-100' : 'text-slate-500'}`}>
+                                        {langkah.deskripsi}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="mt-5 border-t border-slate-100 pt-5">
+                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
+                            Langkah {langkahAktif + 1} dari {LANGKAH.length} · {LANGKAH[langkahAktif].label}
+                        </p>
+
+                        {langkahAktif === 0 && (
+                            <div className="mt-4 space-y-5">
+                                <div>
+                                    <label htmlFor="nama_aturan" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                        Nama aturan <span className="text-rose-500">*</span>
+                                    </label>
+                                    <input
+                                        id="nama_aturan"
+                                        type="text"
+                                        value={data.nama_aturan}
+                                        onChange={(event) => setData('nama_aturan', event.target.value)}
+                                        placeholder="Contoh: HK klasik tanpa pangkat"
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                    />
+                                    <p className="mt-1.5 text-xs text-slate-500">
+                                        Nama ini yang dilihat pemain saat menghitung poin.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <p className="mb-2 text-sm font-semibold text-slate-700">Sistem penilaian</p>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {SISTEM.map((sistem) => {
+                                            const dipilih = data.sistem_penilaian === sistem.value;
+
+                                            return (
+                                                <button
+                                                    key={sistem.value}
+                                                    type="button"
+                                                    onClick={() => setData('sistem_penilaian', sistem.value)}
+                                                    className={`rounded-xl border p-4 text-left transition ${
+                                                        dipilih
+                                                            ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                                            : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/40'
+                                                    }`}
+                                                >
+                                                    <span className="flex items-center gap-2">
+                                                        <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                                                            dipilih ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300 bg-white'
+                                                        }`}>
+                                                            {dipilih && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                                                        </span>
+                                                        <span className="text-sm font-bold text-slate-800">{sistem.label}</span>
+                                                    </span>
+                                                    <span className="mt-2 block text-xs leading-relaxed text-slate-500">
+                                                        {sistem.deskripsi}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(data.is_active)}
+                                        onChange={(event) => setData('is_active', event.target.checked)}
+                                        className="mt-0.5 h-4 w-4 accent-emerald-600"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-semibold text-slate-800">Pakai aturan ini sekarang</span>
+                                        <span className="mt-0.5 block text-xs text-slate-500">
+                                            Aturan aktif yang lama akan otomatis dimatikan.
+                                        </span>
+                                    </span>
+                                </label>
+                            </div>
+                        )}
+
+                        {langkahAktif === 1 && (
+                            <div className="mt-4 space-y-5">
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label htmlFor="minimal_faan" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                            Minimal faan untuk menang
+                                        </label>
+                                        <input
+                                            id="minimal_faan"
+                                            type="number"
+                                            min="0"
+                                            value={data.minimal_faan}
+                                            onChange={(event) => setData('minimal_faan', event.target.value)}
+                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="batas_faan" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                            Batas faan maksimal
+                                        </label>
+                                        <input
+                                            id="batas_faan"
+                                            type="number"
+                                            min="0"
+                                            value={data.batas_faan}
+                                            onChange={(event) => setData('batas_faan', event.target.value)}
+                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        />
+                                    </div>
+                                </div>
+
+                                <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(data.hitung_kelipatan)}
+                                        onChange={(event) => setData('hitung_kelipatan', event.target.checked)}
+                                        className="mt-0.5 h-4 w-4 accent-emerald-600"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-semibold text-slate-800">Hitung poin berlipat</span>
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                                            {data.hitung_kelipatan
+                                                ? 'Poin = 2 pangkat faan. Contoh 3 faan jadi 8 poin.'
+                                                : 'Poin = faan. Contoh 3 faan jadi 3 poin.'}
+                                        </span>
+                                    </span>
+                                </label>
+
+                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Contoh perhitungan</p>
+                                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                        {[3, 4, 5, 13].map((faan) => (
+                                            <div key={faan} className="rounded-lg bg-white px-3 py-2 text-center ring-1 ring-emerald-100">
+                                                <span className="block text-[11px] text-slate-500">{faan} faan</span>
+                                                <span className="block text-sm font-black text-emerald-700">{contohPoin(faan)} poin</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                                        Contoh 5 faan dari buangan: pemenang +{contohPoin(5)}, yang membuang −{Math.round(contohPoin(5) / 2)}, dua pemain lain masing-masing −{Math.round(contohPoin(5) / 4)}.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {langkahAktif === 2 && (
+                            <div className="mt-4 space-y-4">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <p className="text-sm leading-relaxed text-slate-600">
+                                        Centang faan yang dipakai, lalu isi nilainya. Semua pilihan masih kosong saat pertama dibuka.
+                                    </p>
+                                    <span className="inline-flex w-fit items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100">
+                                        {jumlahFaanDipilih} faan dipilih
+                                    </span>
+                                </div>
+
+                                <input
+                                    type="search"
+                                    value={cariFaan}
+                                    onChange={(event) => setCariFaan(event.target.value)}
+                                    placeholder="Cari faan..."
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                />
+
+                                {katalogTerfilter.length === 0 ? (
+                                    <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-10 text-center">
+                                        <p className="text-sm font-semibold text-slate-700">
+                                            {sumberNama ? 'Belum ada faan untuk dipilih' : 'Katalog faan belum tersedia'}
+                                        </p>
+                                        <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500">
+                                            {sumberNama
+                                                ? `Aturan "${sumberNama}" belum memiliki faan. Tambahkan faan di menu Faan Hand terlebih dahulu.`
+                                                : 'Aktifkan satu aturan mahjong yang memiliki daftar faan, lalu buka wizard ini lagi.'}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        {katalogTerfilter.map((grup) => (
+                                            <div key={grup.label} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                                <div className="border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
+                                                    <p className="text-xs font-black uppercase tracking-wide text-slate-600">{grup.label}</p>
+                                                </div>
+                                                <div className="divide-y divide-slate-100">
+                                                    {grup.items.map((item) => {
+                                                        const dipilih = Object.prototype.hasOwnProperty.call(pilihanFaan, item.id);
+
+                                                        return (
+                                                            <div key={item.id} className={`flex items-center gap-3 px-4 py-3 ${dipilih ? 'bg-emerald-50/40' : ''}`}>
+                                                                <input
+                                                                    id={`faan-${item.id}`}
+                                                                    type="checkbox"
+                                                                    checked={dipilih}
+                                                                    onChange={(event) => pilihFaan(item.id, item.faan, event.target.checked)}
+                                                                    className="h-4 w-4 shrink-0 accent-emerald-600"
+                                                                />
+                                                                <label htmlFor={`faan-${item.id}`} className="min-w-0 flex-1 cursor-pointer">
+                                                                    <span className="block truncate text-sm font-semibold text-slate-800">{item.nama}</span>
+                                                                    <span className="block truncate text-[11px] text-slate-500">{item.inggris}</span>
+                                                                </label>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        disabled={!dipilih}
+                                                                        value={dipilih ? pilihanFaan[item.id] : item.faan}
+                                                                        onChange={(event) => ubahNilaiFaan(item.id, event.target.value)}
+                                                                        className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-slate-700 shadow-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                                    />
+                                                                    <span className="text-[11px] text-slate-500">faan</span>
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {langkahAktif === 3 && (
+                            <div className="mt-4 space-y-5">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Nama aturan</p>
+                                        <p className="mt-1 text-sm font-bold text-slate-800">{data.nama_aturan || '-'}</p>
+                                        <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Sistem</p>
+                                        <p className="mt-1 text-sm font-semibold text-slate-700">
+                                            {data.sistem_penilaian === 'hk' ? 'HK Klasik' : 'Chicken Hand'}
+                                        </p>
+                                    </div>
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Cara hitung</p>
+                                        <p className="mt-1 text-sm font-bold text-slate-800">
+                                            {minimal} – {batas} faan
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-600">
+                                            {data.hitung_kelipatan ? 'Poin berlipat (2 pangkat faan)' : 'Poin = faan'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <p className="text-xs font-black uppercase tracking-wide text-emerald-800">
+                                            Faan yang dipakai ({jumlahFaanDipilih})
+                                        </p>
+                                        {jumlahFaanDipilih === 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setLangkahAktif(2)}
+                                                className="text-xs font-bold text-emerald-700 underline hover:text-emerald-900"
+                                            >
+                                                Pilih faan
+                                            </button>
+                                        )}
+                                    </div>
+                                    {daftarFaanTerpilih.length === 0 ? (
+                                        <p className="mt-2 text-xs text-slate-600">
+                                            Belum ada faan dipilih. Aturan tetap bisa disimpan, tetapi belum bisa menghitung faan.
+                                        </p>
+                                    ) : (
+                                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                            {daftarFaanTerpilih.map((item) => (
+                                                <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 ring-1 ring-emerald-100">
+                                                    <span className="min-w-0 truncate text-xs font-semibold text-slate-700">{item.nama}</span>
+                                                    <span className="shrink-0 text-xs font-black text-emerald-700">{item.faan} faan</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                                    <p className="text-xs font-black uppercase tracking-wide text-slate-600">Contoh poin</p>
+                                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                                        {[minimal, 5, batas].map((faan, indeks) => (
+                                            <div key={`${faan}-${indeks}`} className="rounded-lg bg-slate-50 px-2 py-3">
+                                                <span className="block text-[11px] text-slate-500">{faan} faan</span>
+                                                <span className="block text-sm font-black text-slate-800">{contohPoin(faan)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="mt-5 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
+                        <Link
+                            href="/admin/aturan-mahjongs"
+                            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                        >
+                            Batal
+                        </Link>
+
+                        <div className="flex flex-col gap-3 sm:flex-row">
+                            {langkahAktif > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkahAktif(langkahAktif - 1)}
+                                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                                >
+                                    Kembali
+                                </button>
+                            )}
+
+                            {langkahAktif < 3 ? (
+                                <button
+                                    type="button"
+                                    disabled={!bisaLanjut}
+                                    onClick={() => setLangkahAktif(langkahAktif + 1)}
+                                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    Lanjut
+                                </button>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    disabled={processing}
+                                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {processing ? 'Menyimpan...' : 'Simpan aturan'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </>
+    );
+}
+
+Wizard.layout = (page) => (
+    <AdminLayout title="Buat Aturan Mahjong" subtitle="Buat aturan sendiri langkah demi langkah">
+        {page}
+    </AdminLayout>
+);

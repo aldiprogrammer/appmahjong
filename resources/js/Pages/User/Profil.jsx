@@ -118,7 +118,7 @@ function DeferredTimeoutError({ onReload }) {
     );
 }
 
-export default function Profil({ pengguna, points = 0, stats = { total: 0, disetujui: 0, menunggu: 0 } }) {
+export default function Profil({ pengguna, kodeQr = null, points = 0, stats = { total: 0, disetujui: 0, menunggu: 0 } }) {
     // stats sengaja di-default agar aman saat deferred (belum dimuat).
     const statsDimuat = usePage().props.stats !== undefined;
 
@@ -408,6 +408,22 @@ export default function Profil({ pengguna, points = 0, stats = { total: 0, diset
                                 <InfoRow icon={<ShieldIcon />} label="Status Akun" value={meta.label} />
                             </div>
                         </section>
+
+                        {kodeQr && (
+                            <section className="rounded-2xl border border-emerald-100 bg-white p-4 text-center shadow-sm">
+                                <h2 className="text-sm font-bold text-slate-800">QR Kode Pengguna</h2>
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                                    Tunjukkan QR ini agar temanmu bisa menambahkanmu dari menu Point.
+                                </p>
+                                <img
+                                    src={kodeQr}
+                                    alt={`QR kode pengguna ${pengguna.kode_user}`}
+                                    className="mx-auto mt-3 h-36 w-36 rounded-xl bg-white p-2 ring-1 ring-emerald-100"
+                                />
+                                <p className="mt-2 text-xs font-bold tracking-wide text-emerald-700">{pengguna.kode_user}</p>
+                                <p className="mt-0.5 text-[10px] text-slate-400">QR berisi kode pengguna di atas.</p>
+                            </section>
+                        )}
 
                         <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                             <h2 className="text-sm font-bold text-slate-800">Tentang Aplikasi</h2>

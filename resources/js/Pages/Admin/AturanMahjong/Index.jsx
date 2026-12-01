@@ -27,12 +27,12 @@ export default function Index({ aturanMahjongs, filters }) {
     const [deleting, setDeleting] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [editingAturan, setEditingAturan] = useState(null);
-    const [menyiapkanKode, setMenyiapkanKode] = useState(false);
     const kodeInputRef = useRef(null);
 
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         kode: '',
         nama_aturan: '',
+        sistem_penilaian: 'hk',
         is_active: false,
     });
 
@@ -62,7 +62,6 @@ export default function Index({ aturanMahjongs, filters }) {
 
             setFormOpen(false);
             setEditingAturan(null);
-            setMenyiapkanKode(false);
             setDeleteTarget(null);
         };
 
@@ -82,29 +81,15 @@ export default function Index({ aturanMahjongs, filters }) {
         router.get('/admin/aturan-mahjongs', {}, { preserveState: true, replace: true });
     };
 
-    const openCreateModal = () => {
-        reset();
-        clearErrors();
-        setEditingAturan(null);
-        setMenyiapkanKode(true);
-        setFormOpen(true);
-
-        fetch('/admin/aturan-mahjongs/kode-baru')
-            .then((response) => response.json())
-            .then((hasil) => setData('kode', hasil.kode ?? ''))
-            .catch(() => setData('kode', ''))
-            .finally(() => setMenyiapkanKode(false));
-    };
-
     const openEditModal = (aturan) => {
         clearErrors();
         setData({
             kode: aturan.kode,
             nama_aturan: aturan.nama_aturan,
+            sistem_penilaian: aturan.sistem_penilaian === 'chicken' ? 'chicken' : 'hk',
             is_active: Boolean(aturan.is_active),
         });
         setEditingAturan(aturan);
-        setMenyiapkanKode(false);
         setFormOpen(true);
     };
 
@@ -115,7 +100,6 @@ export default function Index({ aturanMahjongs, filters }) {
 
         setFormOpen(false);
         setEditingAturan(null);
-        setMenyiapkanKode(false);
         reset();
         clearErrors();
     };
@@ -123,16 +107,11 @@ export default function Index({ aturanMahjongs, filters }) {
     const submitForm = (event) => {
         event.preventDefault();
 
-        if (menyiapkanKode) {
-            return;
-        }
-
         const options = {
             preserveScroll: true,
             onSuccess: () => {
                 setFormOpen(false);
                 setEditingAturan(null);
-                setMenyiapkanKode(false);
                 reset();
             },
         };
@@ -191,16 +170,15 @@ export default function Index({ aturanMahjongs, filters }) {
                         <h1 className="text-xl font-bold text-slate-900">Aturan Mahjong</h1>
                         <p className="text-sm text-slate-500">Kelola daftar aturan mahjong.</p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
+                    <Link
+                        href="/admin/aturan-mahjongs/wizard"
                         className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
                         Tambah Aturan
-                    </button>
+                    </Link>
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
@@ -256,16 +234,15 @@ export default function Index({ aturanMahjongs, filters }) {
                                     : 'Tambahkan aturan pertama untuk mulai mengelola data aturan mahjong.'}
                             </p>
                             {!filters?.search && (
-                                <button
-                                    type="button"
-                                    onClick={openCreateModal}
+                                <Link
+                                    href="/admin/aturan-mahjongs/wizard"
                                     className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                                     </svg>
                                     Tambah Aturan
-                                </button>
+                                </Link>
                             )}
                         </div>
                     ) : (
@@ -277,6 +254,7 @@ export default function Index({ aturanMahjongs, filters }) {
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Kode</th>
                                             <th className="px-5 py-3 font-semibold">Nama Aturan</th>
+                                            <th className="px-5 py-3 font-semibold">Sistem</th>
                                             <th className="px-5 py-3 font-semibold">Status</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
                                         </tr>
@@ -293,6 +271,11 @@ export default function Index({ aturanMahjongs, filters }) {
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5 font-semibold text-slate-800">{aturan.nama_aturan}</td>
+                                                <td className="px-5 py-3.5">
+                                                    <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                                                        {aturan.sistem_penilaian === 'chicken' ? 'Chicken Hand' : 'HK Klasik'}
+                                                    </span>
+                                                </td>
                                                 <td className="px-5 py-3.5">
                                                     {aturan.is_active ? (
                                                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
@@ -416,7 +399,6 @@ export default function Index({ aturanMahjongs, filters }) {
                                 submitLabel={editingAturan ? 'Simpan Perubahan' : 'Simpan Aturan'}
                                 kodeInputRef={kodeInputRef}
                                 editing={Boolean(editingAturan)}
-                                menyiapkanKode={menyiapkanKode}
                             />
                         </div>
                     </div>

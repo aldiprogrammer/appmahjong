@@ -76,12 +76,13 @@ class MahjongCombinationService
      * point dengan batas minimal dan maksimal dari aturan aktif.
      *
      * Opsi manual HK: angin kursi, self-draw (自摸), kartu tertutup (門前清),
-     * tanpa bunga (無花), last tile, robbing kong, dan kong replacement.
+     * tanpa bunga (無花), last tile, robbing kong, ganti kong, kong dobel,
+     * ganti bunga, menang dari tangan awal, dan menang di giliran pertama.
      * All Chows, Own Flower, dan Dragon Pung dideteksi otomatis dari kartu.
      * Opsi lain diabaikan pada mode chicken.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool}  $opsi
+     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool, double_kong?: bool, bonus_replacement?: bool, heavenly?: bool, earthly?: bool}  $opsi
      * @return array{
      *     tiles: array<int, string>,
      *     flowers: array<int, string>,
@@ -92,7 +93,7 @@ class MahjongCombinationService
      *     message: string,
      *     scoring_mode: string,
      *     faan: int|null,
-     *     faan_details: array<int, array{label: string, faan: int}>
+     *     faan_details: array<int, array{label: string, faan: int, nama_faan?: string}>
      * }
      */
     public function analisa(array $tiles, string $mode = self::MODE_CHICKEN, array $opsi = []): array
@@ -157,24 +158,64 @@ class MahjongCombinationService
 
     /**
      * @param  array<string, mixed>  $opsi
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
      */
     private function normalisasiOpsiHk(array $opsi): array
     {
         $angin = ['z1', 'z2', 'z3', 'z4'];
         $seat = $opsi['seat_wind'] ?? null;
         $round = $opsi['round_wind'] ?? null;
+        $doubleKong = (bool) ($opsi['double_kong'] ?? false);
+        $bonusReplacement = (bool) ($opsi['bonus_replacement'] ?? false);
+        $kongReplacement = (bool) ($opsi['kong_replacement'] ?? false);
+        $heavenly = (bool) ($opsi['heavenly'] ?? false);
+        $earthly = (bool) ($opsi['earthly'] ?? false);
+
+        // Kong dobel dan ganti kong adalah satu kejadian yang sama, jadi tidak
+        // boleh dihitung dua kali. Ubin ganti selalu diambil dari dinding.
+        if ($doubleKong) {
+            $kongReplacement = false;
+        }
+
+        // Limit hand berdiri sendiri dan tidak digabung dengan ganti kartu.
+        if ($heavenly || $earthly) {
+            $kongReplacement = false;
+            $doubleKong = false;
+            $bonusReplacement = false;
+            $heavenly = $heavenly && ! $earthly;
+        }
+
+        $selfDraw = (bool) ($opsi['self_draw'] ?? false)
+            || $kongReplacement
+            || $doubleKong
+            || $bonusReplacement
+            || $heavenly;
+
+        if ($earthly) {
+            $selfDraw = false;
+        }
+
+        // Heavenly hanya untuk dealer Timur; Earthly untuk pemain bukan dealer.
+        if ($heavenly) {
+            $seat = 'z1';
+        } elseif ($earthly && (! in_array($seat, $angin, true) || $seat === 'z1')) {
+            $seat = 'z2';
+        }
 
         return [
             'seat_wind' => in_array($seat, $angin, true) ? $seat : null,
             'round_wind' => in_array($round, $angin, true) ? $round : null,
-            'self_draw' => (bool) ($opsi['self_draw'] ?? false),
+            'self_draw' => $selfDraw,
             'concealed' => (bool) ($opsi['concealed'] ?? false),
             'winning_tile' => $this->normalisasiKode((string) ($opsi['winning_tile'] ?? '')),
             'no_flowers' => (bool) ($opsi['no_flowers'] ?? false),
             'last_tile' => (bool) ($opsi['last_tile'] ?? false),
             'robbing_kong' => (bool) ($opsi['robbing_kong'] ?? false),
-            'kong_replacement' => (bool) ($opsi['kong_replacement'] ?? false),
+            'kong_replacement' => $kongReplacement,
+            'double_kong' => $doubleKong,
+            'bonus_replacement' => $bonusReplacement,
+            'heavenly' => $heavenly,
+            'earthly' => $earthly,
         ];
     }
 
@@ -256,7 +297,7 @@ class MahjongCombinationService
      * Faan yang dihitung menjadi point.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<string, mixed>
      */
@@ -281,11 +322,17 @@ class MahjongCombinationService
             );
         }
 
-        if ($this->tigaBelasYatim($counts)) {
+        if (
+            $this->tigaBelasYatim($counts)
+            && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_THIRTEEN_ORPHANS)
+        ) {
             $detailUtama = [
                 'label' => '十三么 (Thirteen Orphans)',
                 'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_THIRTEEN_ORPHANS),
             ];
+            if ($this->aturanFaan->namaFaan(AturanFaanService::KUNCI_THIRTEEN_ORPHANS) !== null) {
+                $detailUtama['nama_faan'] = $this->aturanFaan->namaFaan(AturanFaanService::KUNCI_THIRTEEN_ORPHANS);
+            }
             $details = $this->aturanFaan->adalahLimitHand(AturanFaanService::KUNCI_THIRTEEN_ORPHANS)
                 ? [$detailUtama]
                 : array_merge([$detailUtama], $kondisiTambahan);
@@ -319,11 +366,17 @@ class MahjongCombinationService
             );
         }
 
-        if ($this->sembilanGerbang($counts)) {
+        if (
+            $this->sembilanGerbang($counts)
+            && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_NINE_GATES)
+        ) {
             $detailUtama = [
                 'label' => '九子連環 (Nine Gates)',
                 'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_NINE_GATES),
             ];
+            if ($this->aturanFaan->namaFaan(AturanFaanService::KUNCI_NINE_GATES) !== null) {
+                $detailUtama['nama_faan'] = $this->aturanFaan->namaFaan(AturanFaanService::KUNCI_NINE_GATES);
+            }
             $details = $this->aturanFaan->adalahLimitHand(AturanFaanService::KUNCI_NINE_GATES)
                 ? [$detailUtama]
                 : array_merge([$detailUtama], $kondisiTambahan);
@@ -357,15 +410,24 @@ class MahjongCombinationService
             );
         }
 
-        if ($this->tujuhPasang($counts, $jumlah)) {
+        if (
+            $this->tujuhPasang($counts, $jumlah)
+            && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_SEVEN_PAIRS)
+        ) {
             $combinations = [];
 
             foreach ($this->urutanKartu($counts) as $tile) {
                 $combinations[] = $this->kombinasi('pair', [$tile, $tile]);
             }
 
+            $detailTujuhPasang = ['label' => '七對 (Seven Pairs)', 'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_SEVEN_PAIRS)];
+
+            if ($this->aturanFaan->namaFaan(AturanFaanService::KUNCI_SEVEN_PAIRS) !== null) {
+                $detailTujuhPasang['nama_faan'] = $this->aturanFaan->namaFaan(AturanFaanService::KUNCI_SEVEN_PAIRS);
+            }
+
             $details = array_merge(
-                [['label' => '七對 (Seven Pairs)', 'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_SEVEN_PAIRS)]],
+                [$detailTujuhPasang],
                 $kondisiTambahan,
             );
             $faan = array_sum(array_column($details, 'faan'));
@@ -462,20 +524,717 @@ class MahjongCombinationService
     }
 
     /**
+     * Cocokkan pola buatan admin dengan satu dekomposisi 4 meld + 1 pair.
+     * Urutan token tidak penting, tetapi setiap token butuh grup yang berbeda.
+     *
+     * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
+     */
+    private function cocokPolaKartu(string $pola, array $dekomposisi): bool
+    {
+        $tokens = array_values(array_filter(
+            explode(',', $pola),
+            fn (string $token): bool => $token !== '',
+        ));
+
+        if ($tokens === []) {
+            return false;
+        }
+
+        $tandaTangan = [];
+
+        foreach ($dekomposisi['melds'] as $meld) {
+            if (in_array($meld['type'], ['chow', 'pung', 'kong'], true)) {
+                $tandaTangan[] = $meld['type'].':'.$meld['tiles'][0];
+            }
+        }
+
+        $tandaTangan[] = 'pair:'.$dekomposisi['pair'];
+        $terpakai = [];
+
+        foreach ($tokens as $token) {
+            $ketemu = false;
+
+            foreach ($tandaTangan as $indeks => $tanda) {
+                if (in_array($indeks, $terpakai, true) || ! $this->tokenPolaCocok($token, $tanda)) {
+                    continue;
+                }
+
+                $terpakai[] = $indeks;
+                $ketemu = true;
+
+                break;
+            }
+
+            if (! $ketemu) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function tokenPolaCocok(string $token, string $tandaTangan): bool
+    {
+        $bagian = explode(':', $token, 2);
+        $prefiks = $bagian[0].':';
+
+        if (! str_starts_with($tandaTangan, $prefiks)) {
+            return false;
+        }
+
+        if (! isset($bagian[1])) {
+            return true;
+        }
+
+        return substr($tandaTangan, strlen($prefiks)) === $bagian[1];
+    }
+
+    /**
+     * Syarat combo buatan admin. Semua syarat harus terpenuhi.
+     *
+     * @param  array<int, array{grup: string, kunci: string, opsi: array<string, mixed>}>  $syarat
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $dekomposisi
+     * @param  array<string, mixed>  $opsi
+     * @param  array<int, string>  $flowers
+     */
+    public function cocokSyaratCustom(array $syarat, array $counts, array $dekomposisi, array $opsi, array $flowers = []): bool
+    {
+        foreach ($syarat as $syaratSatu) {
+            if (! $this->evaluasiSyaratCustom($syaratSatu, $counts, $dekomposisi, $opsi, $flowers)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Coba satu calon combo tanpa perlu menyimpannya ke aturan aktif.
+     *
+     * @param  array<int, mixed>  $tiles
+     * @param  array<int, array{grup: string, kunci: string, opsi: array<string, mixed>}>  $syarat
+     * @param  array<string, mixed>  $opsi
+     * @return array{cocok: bool, winning_hand: bool, message: string}
+     */
+    public function ujiKombinasi(array $tiles, string $pola, array $syarat, array $opsi = []): array
+    {
+        if ($pola === '' && $syarat === []) {
+            return [
+                'cocok' => false,
+                'winning_hand' => false,
+                'message' => 'Tambah minimal satu syarat atau susunan ubin dulu.',
+            ];
+        }
+
+        $semua = $this->normalisasi($tiles);
+        $flowers = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] === 'f'));
+        $hand = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] !== 'f'));
+        $counts = array_count_values($hand);
+        $opsiHk = $this->normalisasiOpsiHk($opsi);
+
+        if (count($hand) < 14 || count($hand) > 18) {
+            return [
+                'cocok' => false,
+                'winning_hand' => false,
+                'message' => 'Susun 14 ubin dulu (ditambah satu ubin untuk tiap kong).',
+            ];
+        }
+
+        $bentukKhusus = $this->susunanBentukKhusus($counts);
+
+        if ($bentukKhusus !== null) {
+            $cocok = $pola === ''
+                && ($syarat === [] || $this->cocokSyaratCustom($syarat, $counts, $bentukKhusus, $opsiHk, $flowers));
+
+            return [
+                'cocok' => $cocok,
+                'winning_hand' => true,
+                'message' => $cocok
+                    ? 'Combo kena dengan susunan ini.'
+                    : 'Tangan ini menang, tapi syarat combo belum terpenuhi.',
+            ];
+        }
+
+        $dekomposisi = $this->uraikanSemua($counts);
+
+        if ($dekomposisi === []) {
+            return [
+                'cocok' => false,
+                'winning_hand' => false,
+                'message' => 'Ini belum tangan menang 4 set + pasangan.',
+            ];
+        }
+
+        foreach ($dekomposisi as $kandidat) {
+            $polaCocok = $pola === '' || $this->cocokPolaKartu($pola, $kandidat);
+            $syaratCocok = $syarat === []
+                || $this->cocokSyaratCustom($syarat, $counts, $kandidat, $opsiHk, $flowers);
+
+            if ($polaCocok && $syaratCocok) {
+                return [
+                    'cocok' => true,
+                    'winning_hand' => true,
+                    'message' => 'Combo kena dengan susunan ini.',
+                ];
+            }
+        }
+
+        return [
+            'cocok' => false,
+            'winning_hand' => true,
+            'message' => 'Tangan ini menang, tapi syarat combo belum terpenuhi.',
+        ];
+    }
+
+    /**
+     * Susunan untuk tangan yang tidak berbentuk 4 set + pasangan.
+     *
+     * @param  array<string, int>  $counts
+     * @return array{shape: string, pair: string|null, melds: array<int, array{type: string, tiles: array<int, string>}>, pair_melds: array<int, array{type: string, tiles: array<int, string>}>}|null
+     */
+    private function susunanBentukKhusus(array $counts): ?array
+    {
+        if ($this->tigaBelasYatim($counts)) {
+            return [
+                'shape' => 'thirteen-orphans',
+                'pair' => null,
+                'melds' => [],
+                'pair_melds' => [],
+            ];
+        }
+
+        if ($this->tujuhPasang($counts, array_sum($counts))) {
+            $pairMelds = [];
+
+            foreach ($this->urutanKartu($counts) as $tile) {
+                $pairMelds[] = ['type' => 'pair', 'tiles' => [$tile, $tile]];
+            }
+
+            return [
+                'shape' => 'seven-pairs',
+                'pair' => null,
+                'melds' => [],
+                'pair_melds' => $pairMelds,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $syarat
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $dekomposisi
+     * @param  array<string, mixed>  $opsi
+     * @param  array<int, string>  $flowers
+     */
+    private function evaluasiSyaratCustom(array $syarat, array $counts, array $dekomposisi, array $opsi, array $flowers): bool
+    {
+        $kunci = (string) ($syarat['kunci'] ?? '');
+        $opsiSyarat = is_array($syarat['opsi'] ?? null) ? $syarat['opsi'] : [];
+        $tile = $this->normalisasiKode((string) ($opsiSyarat['tile'] ?? ''));
+        $melds = is_array($dekomposisi['melds'] ?? null) ? $dekomposisi['melds'] : [];
+        $pairMelds = is_array($dekomposisi['pair_melds'] ?? null)
+            ? $dekomposisi['pair_melds']
+            : (isset($dekomposisi['pair'])
+                ? [['type' => 'pair', 'tiles' => [$dekomposisi['pair'], $dekomposisi['pair']]]]
+                : []);
+        $chows = array_values(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'chow'));
+        $bentuk = (string) ($dekomposisi['shape'] ?? $this->bentukDariCounts($counts));
+        $dari = (string) ($opsiSyarat['of'] ?? 'any');
+        $set = (string) ($opsiSyarat['set'] ?? $opsiSyarat['kind'] ?? 'pung');
+        $concealedHanya = (bool) ($opsiSyarat['concealed'] ?? false);
+
+        return match ($kunci) {
+            'satu_jenis' => $this->satuSuitSyarat($counts, (string) ($opsiSyarat['suit'] ?? 'any')),
+            'satu_jenis_honor' => $this->satuSuitDenganHonorSyarat($counts, (string) ($opsiSyarat['suit'] ?? 'any')),
+            'semua_honor' => $this->semuaHonor($counts),
+            'tanpa_honor' => $this->tanpaHonor($counts),
+            'semua_tengah' => $this->semuaTengah($counts),
+            'ujung_honor' => $this->ujungAtauHonor($counts),
+            'jumlah_jenis' => $this->hitungSyarat($this->jumlahJenis($counts), $opsiSyarat),
+            'ada_ubin', 'tanpa_ubin' => $tile !== null
+                && $this->hitungSyarat($counts[$tile] ?? 0, $opsiSyarat),
+            'pung_dari' => $this->hitungSetSyarat($melds, $pairMelds, 'pung', $dari, $concealedHanya, $opsiSyarat, $opsi),
+            'semua_pung' => $chows === [] && count($melds) === 4,
+            'semua_chow' => count($chows) === 4,
+            'ada_kong' => count(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'kong')) > 0,
+            'pasangan_dari' => $this->hitungSetSyarat($melds, $pairMelds, 'pair', $dari, false, $opsiSyarat, $opsi),
+            'jenis_set' => $this->hitungSetSyarat($melds, $pairMelds, $set, $dari, $concealedHanya, $opsiSyarat, $opsi),
+            'chi_tertentu' => $this->adaChowRentang(
+                $chows,
+                $opsiSyarat['start'] ?? 'any',
+                (string) ($opsiSyarat['suit'] ?? 'any'),
+            ),
+            'straight' => $this->adaStraight($chows, (string) ($opsiSyarat['suit'] ?? 'same')),
+            'pung_berurutan' => $this->pungBerurutan(
+                $melds,
+                (string) ($opsiSyarat['shape'] ?? 'same-number'),
+                (int) ($opsiSyarat['n'] ?? 3),
+            ),
+            'bentuk' => $bentuk === (string) ($opsiSyarat['shape'] ?? 'standard'),
+            'tarik_sendiri' => $opsi['self_draw'],
+            'buangan' => ! $opsi['self_draw'],
+            'tertutup' => $opsi['concealed'],
+            'terbuka' => ! $opsi['concealed'],
+            'rebut_kong' => $opsi['robbing_kong'],
+            'ganti_kong' => $opsi['kong_replacement'],
+            'kong_ganda' => $opsi['double_kong'] || $opsi['kong_replacement'],
+            'ganti_bunga' => $opsi['bonus_replacement'],
+            'kartu_terakhir' => $opsi['last_tile'],
+            'menang_surga' => $opsi['heavenly'] && $opsi['seat_wind'] === 'z1' && $opsi['self_draw'],
+            'menang_bumi' => $opsi['earthly'] && ! $opsi['self_draw'] && $opsi['seat_wind'] !== null && $opsi['seat_wind'] !== 'z1',
+            'ubin_menang' => $opsi['winning_tile'] !== null
+                && $this->cocokGrupUbin($opsi['winning_tile'], $dari, $opsi),
+            'jumlah_bunga' => $this->hitungSyarat($this->hitungBonus($flowers, $dari, $opsi), $opsiSyarat),
+            'bunga_sendiri' => $this->hitungSyarat($this->hitungBonus($flowers, $dari, $opsi), $opsiSyarat),
+            'salah_satu' => $this->cocokSalahSatu($opsiSyarat, $counts, $dekomposisi, $opsi, $flowers),
+            default => false,
+        };
+    }
+
+    /**
+     * Hitungan dengan operator min/eq/max. Data lama yang memakai min/max
+     * tetap didukung bila belum memiliki operator baru.
+     *
+     * @param  array<string, mixed>  $opsi
+     */
+    private function hitungSyarat(int $nilai, array $opsi): bool
+    {
+        if (array_key_exists('min', $opsi) || array_key_exists('max', $opsi)) {
+            $min = (int) ($opsi['min'] ?? 0);
+            $max = (int) ($opsi['max'] ?? 20);
+
+            if ($nilai < $min || $nilai > max($min, $max)) {
+                return false;
+            }
+        }
+
+        if (array_key_exists('op', $opsi)) {
+            $target = (int) ($opsi['n'] ?? 0);
+
+            return match ($opsi['op']) {
+                'min' => $nilai >= $target,
+                'max' => $nilai <= $target,
+                'eq' => $nilai === $target,
+                default => false,
+            };
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function satuSuitSyarat(array $counts, string $suit): bool
+    {
+        $hasil = $this->satuSuit($counts);
+
+        if ($hasil === null) {
+            return false;
+        }
+
+        return in_array($suit, ['any', 'each'], true) || $hasil === $suit;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function satuSuitDenganHonorSyarat(array $counts, string $suit): bool
+    {
+        $hasil = $this->satuSuitDenganHonor($counts);
+
+        if ($hasil === null) {
+            return false;
+        }
+
+        return in_array($suit, ['any', 'each'], true) || $hasil === $suit;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function bentukDariCounts(array $counts): string
+    {
+        if ($this->tigaBelasYatim($counts)) {
+            return 'thirteen-orphans';
+        }
+
+        if ($this->tujuhPasang($counts, array_sum($counts))) {
+            return 'seven-pairs';
+        }
+
+        return 'standard';
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function tanpaHonor(array $counts): bool
+    {
+        foreach (array_keys($counts) as $tile) {
+            if ($tile[0] === 'z') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function semuaTengah(array $counts): bool
+    {
+        foreach (array_keys($counts) as $tile) {
+            if ($tile[0] === 'z' || in_array($tile[1], ['1', '9'], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function ujungAtauHonor(array $counts): bool
+    {
+        foreach (array_keys($counts) as $tile) {
+            if ($tile[0] !== 'z' && ! in_array($tile[1], ['1', '9'], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function jumlahJenis(array $counts): int
+    {
+        $suits = [];
+
+        foreach (array_keys($counts) as $tile) {
+            if (in_array($tile[0], ['w', 't', 'b'], true)) {
+                $suits[$tile[0]] = true;
+            }
+        }
+
+        return count($suits);
+    }
+
+    /**
+     * @param  array<string, mixed>  $opsi
+     */
+    private function cocokGrupUbin(string $tile, string $grup, array $opsi): bool
+    {
+        return match ($grup) {
+            'any' => true,
+            'dragon' => in_array($tile, ['z5', 'z6', 'z7'], true),
+            'wind' => in_array($tile, ['z1', 'z2', 'z3', 'z4'], true),
+            'seat-wind' => $opsi['seat_wind'] !== null && $tile === $opsi['seat_wind'],
+            'round-wind' => $opsi['round_wind'] !== null && $tile === $opsi['round_wind'],
+            'honour', 'honor' => $tile[0] === 'z',
+            'terminal' => $tile[0] !== 'z' && in_array(substr($tile, 1), ['1', '9'], true),
+            'simple' => $tile[0] !== 'z' && ! in_array(substr($tile, 1), ['1', '9'], true),
+            'suited' => in_array($tile[0], ['w', 't', 'b'], true),
+            'w', 't', 'b' => $tile[0] === $grup,
+            default => $tile === $grup,
+        };
+    }
+
+    /**
+     * @param  array{type: string, tiles: array<int, string>}  $meld
+     * @param  array<string, mixed>  $opsi
+     */
+    private function kelompokSetCocok(array $meld, string $grup, array $opsi): bool
+    {
+        $tiles = $meld['tiles'];
+
+        if ($meld['type'] === 'chow') {
+            if ($grup === 'terminal') {
+                return count(array_filter($tiles, fn (string $tile): bool => $this->cocokGrupUbin($tile, 'terminal', $opsi))) > 0;
+            }
+
+            if ($grup === 'simple') {
+                return count(array_filter($tiles, fn (string $tile): bool => ! $this->cocokGrupUbin($tile, 'terminal', $opsi))) === count($tiles);
+            }
+
+            if (in_array($grup, ['any', 'dragon', 'wind', 'seat-wind', 'round-wind', 'honour', 'honor'], true)) {
+                return count(array_filter($tiles, fn (string $tile): bool => $this->cocokGrupUbin($tile, $grup, $opsi))) === count($tiles);
+            }
+
+            return in_array($grup, $tiles, true);
+        }
+
+        return $this->cocokGrupUbin($tiles[0], $grup, $opsi);
+    }
+
+    /**
+     * @param  array{type: string, tiles: array<int, string>}  $meld
+     * @param  array<string, mixed>  $opsi
+     */
+    private function meldTertutup(array $meld, array $opsi): bool
+    {
+        if ($meld['type'] === 'pair') {
+            return true;
+        }
+
+        if (! $opsi['concealed']) {
+            return false;
+        }
+
+        return ! ($meld['type'] === 'pung'
+            && $opsi['winning_tile'] !== null
+            && in_array($opsi['winning_tile'], $meld['tiles'], true));
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $pairMelds
+     * @param  array<string, mixed>  $opsiSyarat
+     * @param  array<string, mixed>  $opsi
+     */
+    private function hitungSetSyarat(array $melds, array $pairMelds, string $set, string $grup, bool $concealedHanya, array $opsiSyarat, array $opsi): bool
+    {
+        $kandidat = $set === 'pair' ? $pairMelds : $melds;
+        $jumlah = count(array_filter($kandidat, function (array $meld) use ($set, $grup, $concealedHanya, $opsi): bool {
+            $jenisCocok = $set === 'pung'
+                ? in_array($meld['type'], ['pung', 'kong'], true)
+                : $meld['type'] === $set;
+
+            if (! $jenisCocok || ($concealedHanya && ! $this->meldTertutup($meld, $opsi))) {
+                return false;
+            }
+
+            return $this->kelompokSetCocok($meld, $grup, $opsi);
+        }));
+
+        return $this->hitungSyarat($jumlah, $opsiSyarat);
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function adaChowRentang(array $chows, mixed $start, string $suit): bool
+    {
+        $awk = [];
+
+        foreach ($chows as $chow) {
+            $tile = $chow['tiles'][0];
+            $angka = (int) substr($tile, 1);
+            $jenis = $tile[0];
+            $awk[$jenis][$angka] = true;
+        }
+
+        $cocokSatuJenis = function (string $jenis) use ($awk, $start): bool {
+            if ($start === 'any') {
+                return isset($awk[$jenis]);
+            }
+
+            return isset($awk[$jenis][(int) $start]);
+        };
+
+        if ($suit === 'each') {
+            return $cocokSatuJenis('w') && $cocokSatuJenis('t') && $cocokSatuJenis('b');
+        }
+
+        if (in_array($suit, ['w', 't', 'b'], true)) {
+            return $cocokSatuJenis($suit);
+        }
+
+        foreach (['w', 't', 'b'] as $jenis) {
+            if ($cocokSatuJenis($jenis)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function adaStraight(array $chows, string $suit): bool
+    {
+        $ada = function (int $start, string $jenis) use ($chows): bool {
+            foreach ($chows as $chow) {
+                $tile = $chow['tiles'][0];
+
+                if ($tile[0] === $jenis && (int) substr($tile, 1) === $start) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        $jenis = ['w', 't', 'b'];
+
+        if ($suit === 'mixed') {
+            foreach ($jenis as $pertama) {
+                foreach ($jenis as $kedua) {
+                    foreach ($jenis as $ketiga) {
+                        if ($pertama === $kedua || $pertama === $ketiga || $kedua === $ketiga) {
+                            continue;
+                        }
+
+                        if ($ada(1, $pertama) && $ada(4, $kedua) && $ada(7, $ketiga)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        foreach ($jenis as $satuJenis) {
+            if ($ada(1, $satuJenis) && $ada(4, $satuJenis) && $ada(7, $satuJenis)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function pungBerurutan(array $melds, string $shape, int $jumlah): bool
+    {
+        $pungs = array_values(array_filter(
+            $melds,
+            fn (array $meld): bool => in_array($meld['type'], ['pung', 'kong'], true)
+                && in_array($meld['tiles'][0][0], ['w', 't', 'b'], true),
+        ));
+        $ada = function (int $angka, string $jenis) use ($pungs): bool {
+            foreach ($pungs as $pung) {
+                $tile = $pung['tiles'][0];
+
+                if ($tile[0] === $jenis && (int) substr($tile, 1) === $angka) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        if ($shape === 'consecutive') {
+            foreach (['w', 't', 'b'] as $jenis) {
+                for ($mulai = 1; $mulai + $jumlah - 1 <= 9; $mulai++) {
+                    $lengkap = true;
+
+                    for ($angka = $mulai; $angka < $mulai + $jumlah; $angka++) {
+                        if (! $ada($angka, $jenis)) {
+                            $lengkap = false;
+
+                            break;
+                        }
+                    }
+
+                    if ($lengkap) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        for ($angka = 1; $angka <= 9; $angka++) {
+            $jenisBerbeda = 0;
+
+            foreach (['w', 't', 'b'] as $jenis) {
+                if ($ada($angka, $jenis)) {
+                    $jenisBerbeda++;
+                }
+            }
+
+            if ($jenisBerbeda >= $jumlah) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, string>  $flowers
+     * @param  array<string, mixed>  $opsi
+     */
+    private function hitungBonus(array $flowers, string $grup, array $opsi): int
+    {
+        $sendiri = $this->bungaSendiri($opsi['seat_wind'] ?? null, $flowers);
+
+        return count(array_filter($flowers, function (string $tile) use ($grup, $sendiri): bool {
+            $adalahBunga = in_array($tile, ['f5', 'f6', 'f7', 'f8'], true);
+            $adalahMusim = in_array($tile, ['f1', 'f2', 'f3', 'f4'], true);
+
+            return match ($grup) {
+                'any' => true,
+                'flower' => $adalahBunga,
+                'season' => $adalahMusim,
+                'own' => in_array($tile, $sendiri, true),
+                'own-flower' => $adalahBunga && in_array($tile, $sendiri, true),
+                'own-season' => $adalahMusim && in_array($tile, $sendiri, true),
+                default => false,
+            };
+        }));
+    }
+
+    /**
+     * @param  array<string, mixed>  $opsi
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $dekomposisi
+     * @param  array<string, mixed>  $opsiHk
+     * @param  array<int, string>  $flowers
+     */
+    private function cocokSalahSatu(array $opsi, array $counts, array $dekomposisi, array $opsiHk, array $flowers): bool
+    {
+        $anak = is_array($opsi['syarat'] ?? null) ? $opsi['syarat'] : [];
+
+        foreach ($anak as $syarat) {
+            if (is_array($syarat) && $this->evaluasiSyaratCustom($syarat, $counts, $dekomposisi, $opsiHk, $flowers)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Hitung faan dari satu dekomposisi 4 meld + 1 pair.
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
      * @param  array<int, string>  $flowers
-     * @return array{faan: int, details: array<int, array{label: string, faan: int}>}
+     * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
     private function skorHk(array $counts, array $dekomposisi, array $opsi, array $flowers = []): array
     {
         $details = [];
         $detailsLimit = [];
         $tambah = function (string $label, string $kunciFaan) use (&$details, &$detailsLimit): void {
-            $detail = ['label' => $label, 'faan' => $this->aturanFaan->faan($kunciFaan)];
+            // Faan yang tidak dipilih pada aturan aktif tidak boleh tampil
+            // sebagai 0, karena hanya menyesatkan di halaman hasil.
+            if (! $this->aturanFaan->punyaFaan($kunciFaan)) {
+                return;
+            }
+
+            $detail = [
+                'label' => $label,
+                'faan' => $this->aturanFaan->faan($kunciFaan),
+            ];
+            $namaFaan = $this->aturanFaan->namaFaan($kunciFaan);
+
+            if ($namaFaan !== null) {
+                $detail['nama_faan'] = $namaFaan;
+            }
 
             if ($this->aturanFaan->adalahLimitHand($kunciFaan)) {
                 $detailsLimit[] = $detail;
@@ -485,6 +1244,15 @@ class MahjongCombinationService
 
             $details[] = $detail;
         };
+
+        // Kejadian limit bergantung pada cara menang, bukan pada susunan ubin.
+        if ($opsi['heavenly'] && $opsi['seat_wind'] === 'z1' && $opsi['self_draw']) {
+            $tambah('天和 (Heavenly Hand)', AturanFaanService::KUNCI_HEAVENLY_HAND);
+        }
+
+        if ($opsi['earthly'] && ! $opsi['self_draw'] && $opsi['seat_wind'] !== null && $opsi['seat_wind'] !== 'z1') {
+            $tambah('地和 (Earthly Hand)', AturanFaanService::KUNCI_EARTHLY_HAND);
+        }
 
         $melds = $dekomposisi['melds'];
         $pair = $dekomposisi['pair'];
@@ -503,14 +1271,28 @@ class MahjongCombinationService
         $satuSuit = $this->satuSuit($counts);
         $satuSuitHonor = $this->satuSuitDenganHonor($counts);
 
+        // Naga Giok (Jade Dragon): Naga Hijau + 3 set Pong/Kong Bambu + pasangan
+        // Bambu, tanpa Chi. Menggantikan Satu warna / Satu warna campur bila
+        // aturan aktif memilih faan Naga Giok.
+        $nagaGiok = $this->nagaGiok($dekomposisi);
+        $nagaGiokAktif = $nagaGiok && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_JADE_DRAGON);
+
         if ($semuaHonor) {
             $tambah('字一色 (All Honors)', AturanFaanService::KUNCI_ALL_HONOURS);
         } elseif ($semuaTerminal) {
             $tambah('清么九 (All Terminals)', AturanFaanService::KUNCI_ALL_TERMINALS);
-        } elseif ($satuSuit !== null) {
+        } elseif ($satuSuit !== null && ! $nagaGiokAktif) {
             $tambah('清一色 (Full Flush)', AturanFaanService::KUNCI_PURE_ONE_SUIT);
-        } elseif ($satuSuitHonor !== null) {
+        } elseif ($satuSuitHonor !== null && ! $nagaGiokAktif) {
             $tambah('混一色 (Half Flush)', AturanFaanService::KUNCI_MIXED_ONE_SUIT);
+        }
+
+        if ($nagaGiokAktif) {
+            $tambah('Naga Giok (Jade Dragon)', AturanFaanService::KUNCI_JADE_DRAGON);
+        }
+
+        if ($this->pong1Dan9($dekomposisi)) {
+            $tambah('Pong 1 & 9 (Min-Max Pong)', AturanFaanService::KUNCI_PONG_1_9);
         }
 
         if (count($pungAngin) === 4) {
@@ -554,13 +1336,24 @@ class MahjongCombinationService
                 }
             }
 
-            if ($opsi['concealed'] && ! $pungDariBuangan && count($pungs) === 4) {
+            // Bila aturan aktif tidak memilih Empat Pong di tangan, jatuh ke
+            // Semua Pong agar bentuk tangan tetap mendapat nilai yang wajar.
+            if (
+                $opsi['concealed']
+                && ! $pungDariBuangan
+                && count($pungs) === 4
+                && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_FOUR_CONCEALED_PUNGS)
+            ) {
                 $tambah('四暗刻 (Four Concealed Pungs)', AturanFaanService::KUNCI_FOUR_CONCEALED_PUNGS);
             } else {
                 $tambah('對對胡 (All Pungs)', AturanFaanService::KUNCI_PUNG);
             }
         } elseif (count($chows) === 4) {
             $tambah('平胡 (All Chows)', AturanFaanService::KUNCI_CHOW);
+        }
+
+        if ($this->adalahPasangan258($pair)) {
+            $tambah('二五八將 (258 Pair)', AturanFaanService::KUNCI_PAIR_258);
         }
 
         foreach ($this->faanKondisiTambahan($opsi, $flowers) as $detail) {
@@ -591,6 +1384,29 @@ class MahjongCombinationService
             $tambah(self::LABEL_KARTU[$opsi['round_wind']].' (angin putaran)', AturanFaanService::KUNCI_PREVAILING_WIND_PUNG);
         }
 
+        // Kombinasi buatan admin memakai nama dan nilai faannya sendiri. Baris
+        // dengan pola tidak lagi memakai lookup kunci `inggris` bawaan.
+        foreach ($this->aturanFaan->kombinasiCustom() as $kombinasi) {
+            $polaCocok = $kombinasi['pola'] === ''
+                || $this->cocokPolaKartu($kombinasi['pola'], $dekomposisi);
+            $syaratCocok = $kombinasi['syarat'] === []
+                || $this->cocokSyaratCustom($kombinasi['syarat'], $counts, $dekomposisi, $opsi, $flowers);
+
+            if (! $polaCocok || ! $syaratCocok) {
+                continue;
+            }
+
+            $detail = ['label' => $kombinasi['nama'], 'faan' => $kombinasi['faan']];
+
+            if ($kombinasi['limit']) {
+                $detailsLimit[] = $detail;
+
+                continue;
+            }
+
+            $details[] = $detail;
+        }
+
         // Limit hand menggantikan semua faan biasa, seperti perilaku HK klasik
         // di Tilerank: daftar faan hanya memuat pola limit dan totalnya batas faan.
         if ($detailsLimit !== []) {
@@ -609,70 +1425,71 @@ class MahjongCombinationService
     /**
      * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand.
      *
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
      * @param  array<int, string>  $flowers
-     * @return array<int, array{label: string, faan: int}>
+     * @return array<int, array{label: string, faan: int, nama_faan?: string}>
      */
     private function faanKondisiTambahan(array $opsi, array $flowers): array
     {
         $details = [];
+        $tambah = function (string $label, string $kunciFaan) use (&$details): void {
+            if (! $this->aturanFaan->punyaFaan($kunciFaan)) {
+                return;
+            }
+
+            $detail = [
+                'label' => $label,
+                'faan' => $this->aturanFaan->faan($kunciFaan),
+            ];
+            $namaFaan = $this->aturanFaan->namaFaan($kunciFaan);
+
+            if ($namaFaan !== null) {
+                $detail['nama_faan'] = $namaFaan;
+            }
+
+            $details[] = $detail;
+        };
 
         if ($opsi['concealed']) {
-            $details[] = [
-                'label' => '門前清 (Concealed Hand)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_CONCEALED_HAND),
-            ];
+            $tambah('門前清 (Concealed Hand)', AturanFaanService::KUNCI_CONCEALED_HAND);
         }
 
         if ($opsi['self_draw']) {
-            $details[] = [
-                'label' => '自摸 (Self-draw)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_SELF_DRAW),
-            ];
+            $tambah('自摸 (Self-draw)', AturanFaanService::KUNCI_SELF_DRAW);
         }
 
         if ($opsi['no_flowers'] && $flowers === []) {
-            $details[] = [
-                'label' => '無花 (No Flowers)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_NO_FLOWERS),
-            ];
+            $tambah('無花 (No Flowers)', AturanFaanService::KUNCI_NO_FLOWERS);
         }
 
         $bagianBunga = $this->kategoriBungaSendiri($opsi['seat_wind'], $flowers);
 
         if ($bagianBunga['bunga'] !== []) {
-            $details[] = [
-                'label' => '正花 (Own Flowers)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_OWN_FLOWERS),
-            ];
+            $tambah('正花 (Own Flowers)', AturanFaanService::KUNCI_OWN_FLOWERS);
         }
 
         if ($bagianBunga['musim'] !== []) {
-            $details[] = [
-                'label' => '季節 (Own Season)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_OWN_SEASON),
-            ];
+            $tambah('季節 (Own Season)', AturanFaanService::KUNCI_OWN_SEASON);
         }
 
         if ($opsi['last_tile']) {
-            $details[] = [
-                'label' => '海底撈月 (Last Tile)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_LAST_TILE),
-            ];
+            $tambah('海底撈月 (Last Tile)', AturanFaanService::KUNCI_LAST_TILE);
         }
 
         if ($opsi['robbing_kong']) {
-            $details[] = [
-                'label' => '搶槓 (Robbing Kong)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_ROBBING_THE_KONG),
-            ];
+            $tambah('搶槓 (Robbing Kong)', AturanFaanService::KUNCI_ROBBING_THE_KONG);
         }
 
         if ($opsi['kong_replacement']) {
-            $details[] = [
-                'label' => '槓上開花 (Kong Replacement)',
-                'faan' => $this->aturanFaan->faan(AturanFaanService::KUNCI_WIN_ON_KONG_REPLACEMENT),
-            ];
+            $tambah('槓上開花 (Kong Replacement)', AturanFaanService::KUNCI_WIN_ON_KONG_REPLACEMENT);
+        }
+
+        if ($opsi['double_kong']) {
+            $tambah('槓上槓 (Double Kong)', AturanFaanService::KUNCI_WIN_ON_DOUBLE_KONG);
+        }
+
+        if ($opsi['bonus_replacement']) {
+            $tambah('花上開花 (Bonus Replacement)', AturanFaanService::KUNCI_WIN_ON_BONUS_REPLACEMENT);
         }
 
         return $details;
@@ -761,6 +1578,95 @@ class MahjongCombinationService
         }
 
         return ($counts[$suit.'1'] ?? 0) >= 3 && ($counts[$suit.'9'] ?? 0) >= 3;
+    }
+
+    /**
+     * Naga Giok / Jade Dragon: Pong atau Kong Naga Hijau (z6), tiga set sisanya
+     * Pong atau Kong Bambu (b1-b9), pasangan Bambu, tanpa Chi. Tidak ada honor
+     * lain. Bentuk ini menggantikan Satu warna dan Satu warna campur.
+     *
+     * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
+     */
+    private function nagaGiok(array $dekomposisi): bool
+    {
+        $melds = $dekomposisi['melds'];
+        $pair = $dekomposisi['pair'];
+
+        if (count($melds) !== 4 || $pair === '' || $pair[0] !== 'b') {
+            return false;
+        }
+
+        $nagaHijau = false;
+
+        foreach ($melds as $meld) {
+            if ($meld['type'] === 'chow') {
+                return false;
+            }
+
+            $tile = $meld['tiles'][0];
+
+            if ($tile === 'z6') {
+                $nagaHijau = true;
+
+                continue;
+            }
+
+            if ($tile[0] !== 'b') {
+                return false;
+            }
+        }
+
+        return $nagaHijau;
+    }
+
+    /**
+     * Pong 1 & 9 (Min-Max Pong 么九刻): ada Pong/Kong angka 1 dan Pong/Kong
+     * angka 9 dari jenis angka yang sama. Tidak mematikan faan lain.
+     *
+     * @param  array{melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
+     */
+    private function pong1Dan9(array $dekomposisi): bool
+    {
+        $pong1 = [];
+        $pong9 = [];
+
+        foreach ($dekomposisi['melds'] as $meld) {
+            if ($meld['type'] === 'chow') {
+                continue;
+            }
+
+            $tile = $meld['tiles'][0];
+            $suit = $tile[0];
+            $angka = substr($tile, 1);
+
+            if (! in_array($suit, ['w', 't', 'b'], true)) {
+                continue;
+            }
+
+            if ($angka === '1') {
+                $pong1[$suit] = true;
+            }
+
+            if ($angka === '9') {
+                $pong9[$suit] = true;
+            }
+        }
+
+        foreach ($pong1 as $suit => $_) {
+            if (isset($pong9[$suit])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Pasangan 2/5/8 hanya sah dari salah satu suit angka, bukan angin/naga.
+     */
+    private function adalahPasangan258(string $pair): bool
+    {
+        return preg_match('/^[wtb][258]$/', $pair) === 1;
     }
 
     /**
@@ -989,9 +1895,9 @@ class MahjongCombinationService
     }
 
     /**
-     * Ubah label deteksi AI menjadi kode kartu internal.
+     * Pastikan nilai yang ditulis admin benar-benar kode ubin yang dikenal mesin.
      */
-    public function normalisasiKode(string $tile): ?string
+    public static function validasiKodeUbin(string $tile): ?string
     {
         $tile = Str::lower(trim($tile));
 
@@ -1001,9 +1907,22 @@ class MahjongCombinationService
 
         $tile = str_replace(['_', '-', ' '], '', $tile);
 
-        if (isset(self::RANK[$tile])) {
-            return $tile;
+        return isset(self::RANK[$tile]) ? $tile : null;
+    }
+
+    /**
+     * Ubah label deteksi AI menjadi kode kartu internal.
+     */
+    public function normalisasiKode(string $tile): ?string
+    {
+        $tile = Str::lower(trim($tile));
+        $kodeLangsung = self::validasiKodeUbin($tile);
+
+        if ($kodeLangsung !== null) {
+            return $kodeLangsung;
         }
+
+        $tile = str_replace(['_', '-', ' '], '', $tile);
 
         $alias = [
             'east' => 'z1', 'south' => 'z2', 'west' => 'z3', 'north' => 'z4',
@@ -1228,7 +2147,7 @@ class MahjongCombinationService
      * @param  array<int, string>  $tiles
      * @param  array<int, array{type: string, label: string, tiles: array<int, string>}>  $combinations
      * @param  array<int, string>  $unmatched
-     * @param  array<int, array{label: string, faan: int}>  $faanDetails
+     * @param  array<int, array{label: string, faan: int, nama_faan?: string}>  $faanDetails
      * @return array{
      *     tiles: array<int, string>,
      *     flowers: array<int, string>,
@@ -1239,7 +2158,7 @@ class MahjongCombinationService
      *     message: string,
      *     scoring_mode: string,
      *     faan: int|null,
-     *     faan_details: array<int, array{label: string, faan: int}>
+     *     faan_details: array<int, array{label: string, faan: int, nama_faan?: string}>
      * }
      */
     private function hasil(
@@ -1256,8 +2175,12 @@ class MahjongCombinationService
         $points = 0;
 
         if ($winning) {
+            $faanDibatasi = min($this->aturanFaan->batasFaan(), (int) $faan);
+
             $points = $mode === self::MODE_HK
-                ? min($this->aturanFaan->batasFaan(), (int) $faan)
+                ? ($this->aturanFaan->hitungKelipatan()
+                    ? $this->poinHkKelipatan($faanDibatasi)
+                    : $faanDibatasi)
                 : $this->poinChicken($combinations) + $bonusChicken;
         }
 
@@ -1273,6 +2196,15 @@ class MahjongCombinationService
             'faan' => $mode === self::MODE_HK ? $faan : null,
             'faan_details' => $faanDetails,
         ];
+    }
+
+    /**
+     * Tabel harga HK klasik: 0 faan = 1, 1 faan = 2, 2 faan = 4, dan
+     * seterusnya berlipat dua. Eksponen dibatasi agar tidak overflow.
+     */
+    private function poinHkKelipatan(int $faan): int
+    {
+        return (int) (2 ** max(0, min($faan, 62)));
     }
 
     /**

@@ -239,6 +239,7 @@ const menuIcons = {
     'faan-hands': FaanHandIcon,
     'kategori-faans': KategoriFaanIcon,
     'aturan-dasar-faans': AturanDasarFaanIcon,
+    'aturan-pembayarans': AturanDasarFaanIcon,
     'aturan-mahjongs': AturanMahjongIcon,
     'aturan-points': AturanPointIcon,
     'mahjong-faan-rules': MahjongFaanRuleIcon,
@@ -265,6 +266,10 @@ const menuGroups = {
         icon: PeraturanIcon,
     },
     'aturan-dasar-faans': {
+        label: 'Pengaturan',
+        icon: PeraturanIcon,
+    },
+    'aturan-pembayarans': {
         label: 'Pengaturan',
         icon: PeraturanIcon,
     },

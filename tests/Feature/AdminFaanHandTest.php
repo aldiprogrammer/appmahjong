@@ -115,6 +115,7 @@ class AdminFaanHandTest extends TestCase
             'id_kategorifaan' => (string) $kategoriFaan->id,
             'nama_faan' => '清一色',
             'inggris' => 'Full Flush',
+            'pola_kartu' => null,
             'faan_asli' => '24',
             'faan' => '8',
         ]);
@@ -300,5 +301,417 @@ class AdminFaanHandTest extends TestCase
                 ->has('faanHands.data', 1)
                 ->where('faanHands.data.0.kategori_faan.nama', 'Suit Spesial')
             );
+    }
+
+    public function test_admin_bisa_membuat_kombinasi_kartu_dengan_nama_dan_faan_sendiri(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan('Kombinasi Custom');
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Naga Timur Plus Chow',
+                'inggris' => 'Custom Combo',
+                'pola_kartu' => 'pung:z1, chow:w7, pair:t2, chow:w1, chow:w4',
+                'faan_asli' => 9,
+                'faan' => 6,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('faanhands', [
+            'nama_faan' => 'Naga Timur Plus Chow',
+            'pola_kartu' => 'chow:w1,chow:w4,chow:w7,pair:t2,pung:z1',
+            'faan' => '6',
+        ]);
+
+        $this->admin()
+            ->get('/admin/faan-hands')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('faanHands.data.0.pola_kartu', 'chow:w1,chow:w4,chow:w7,pair:t2,pung:z1')
+            );
+    }
+
+    public function test_pola_kartu_yang_tidak_valid_ditolak(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan();
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Pola Salah',
+                'inggris' => 'Invalid Combo',
+                'pola_kartu' => 'pung:z9, pair:t2',
+                'faan_asli' => 9,
+                'faan' => 6,
+            ])
+            ->assertSessionHasErrors([
+                'pola_kartu' => 'Format pola kartu tidak valid. Gunakan chow/pung/kong/pair, misalnya pung:z1, chow:w3, pair:t2.',
+            ]);
+
+        $this->assertSame(0, Faanhand::query()->count());
+    }
+
+    public function test_admin_bisa_memperbarui_pola_kartu(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan();
+        $faanHand = $this->buatFaanHand($aturanMahjong);
+
+        $this->admin()
+            ->put("/admin/faan-hands/{$faanHand->id}", [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Kong Naga Hijau',
+                'inggris' => 'Green Kong Combo',
+                'pola_kartu' => 'pair:z5, kong:z6',
+                'faan_asli' => 16,
+                'faan' => 7,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('faanhands', [
+            'id' => $faanHand->id,
+            'nama_faan' => 'Kong Naga Hijau',
+            'pola_kartu' => 'kong:z6,pair:z5',
+            'faan' => '7',
+        ]);
+    }
+
+    public function test_pencarian_juga_mencari_pola_kartu(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $this->buatFaanHand($aturanMahjong, [
+            'nama_faan' => 'Pola Naga Merah',
+            'inggris' => 'Red Combo',
+            'pola_kartu' => 'pung:z5,pair:t1',
+        ]);
+        $this->buatFaanHand($aturanMahjong, [
+            'nama_faan' => 'Pola Naga Hijau',
+            'inggris' => 'Green Combo',
+            'pola_kartu' => 'pung:z6,pair:t2',
+        ]);
+
+        $this->admin()
+            ->get('/admin/faan-hands?search=z5')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('faanHands.data', 1)
+                ->where('faanHands.data.0.pola_kartu', 'pung:z5,pair:t1')
+            );
+    }
+
+    public function test_halaman_admin_menyediakan_picker_syarat_dan_daftar_ubin(): void
+    {
+        $this->buatAturanMahjong();
+
+        $this->admin()
+            ->get('/admin/faan-hands')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('presetSyarat', 5)
+                ->where('presetSyarat.0.kunci', 'ubin')
+                ->where('presetSyarat.0.daftar.0.kunci', 'satu_jenis')
+                ->where('presetSyarat.0.daftar.0.opsi.0.kunci', 'suit')
+                ->where('presetSyarat.0.daftar.0.opsi.0.default', 'any')
+                ->where('presetSyarat.1.daftar.0.kunci', 'pung_dari')
+                ->where('presetSyarat.1.daftar.0.opsi.0.kunci', 'of')
+                ->where('presetSyarat.1.daftar.0.opsi.0.tipe', 'tile')
+                ->where('presetSyarat.4.kunci', 'gabungan')
+                ->has('daftarKartu', 42)
+                ->where('daftarKartu.0.code', 'w1')
+            );
+    }
+
+    public function test_admin_bisa_menyimpan_syarat_combo(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan('Kombinasi Custom');
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Satu Suit Tertutup',
+                'inggris' => 'Concealed Flush',
+                'syarat' => [
+                    ['grup' => 'ubin', 'kunci' => 'satu_jenis', 'opsi' => ['suit' => 'b']],
+                    ['grup' => 'menang', 'kunci' => 'tertutup', 'opsi' => []],
+                ],
+                'faan_asli' => 24,
+                'faan' => 8,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('faanhands', [
+            'nama_faan' => 'Satu Suit Tertutup',
+            'syarat' => json_encode([
+                ['grup' => 'ubin', 'kunci' => 'satu_jenis', 'opsi' => ['suit' => 'b']],
+                ['grup' => 'menang', 'kunci' => 'tertutup', 'opsi' => []],
+            ]),
+            'faan' => '8',
+        ]);
+    }
+
+    public function test_syarat_combo_yang_tidak_dikenal_ditolak(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan();
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Syarat Salah',
+                'inggris' => 'Invalid Condition',
+                'syarat' => [
+                    ['grup' => 'ubin', 'kunci' => 'syarat_rahasia', 'opsi' => []],
+                ],
+                'faan_asli' => 24,
+                'faan' => 8,
+            ])
+            ->assertSessionHasErrors([
+                'syarat' => 'Syarat combo tidak lengkap atau tidak dikenal.',
+            ]);
+
+        $this->assertSame(0, Faanhand::query()->count());
+    }
+
+    public function test_admin_bisa_memperbarui_syarat_combo(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan();
+        $faanHand = $this->buatFaanHand($aturanMahjong);
+
+        $this->admin()
+            ->put("/admin/faan-hands/{$faanHand->id}", [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Bunga Sendiri',
+                'inggris' => 'Own Flower',
+                'syarat' => [
+                    ['grup' => 'bunga', 'kunci' => 'bunga_sendiri', 'opsi' => ['of' => 'own-flower', 'op' => 'eq', 'n' => 1]],
+                ],
+                'faan_asli' => 4,
+                'faan' => 1,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('faanhands', [
+            'id' => $faanHand->id,
+            'syarat' => json_encode([
+                ['grup' => 'bunga', 'kunci' => 'bunga_sendiri', 'opsi' => ['of' => 'own-flower', 'op' => 'eq', 'n' => 1]],
+            ]),
+        ]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_syarat_dan_konfigurasi_ubin(): void
+    {
+        $tiles = ['w1', 'w1', 'w1', 'w2', 'w2', 'w2', 'w3', 'w3', 'w3', 'w4', 'w4', 'w4', 'w5', 'w5'];
+        $syarat = [
+            ['grup' => 'ubin', 'kunci' => 'satu_jenis', 'opsi' => []],
+            ['grup' => 'menang', 'kunci' => 'tertutup', 'opsi' => []],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => $tiles,
+                'opsi' => ['concealed' => true, 'seat_wind' => 'z1'],
+            ])
+            ->assertOk()
+            ->assertJson([
+                'cocok' => true,
+                'winning_hand' => true,
+            ]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => $tiles,
+                'opsi' => ['concealed' => false, 'seat_wind' => 'z1'],
+            ])
+            ->assertOk()
+            ->assertJson([
+                'cocok' => false,
+                'winning_hand' => true,
+            ]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'ubin', 'kunci' => 'satu_jenis', 'opsi' => ['suit' => 'b']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson([
+                'cocok' => false,
+                'winning_hand' => true,
+            ]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menolak_ubin_yang_tidak_dikenal(): void
+    {
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'pola_kartu' => 'pair:z1',
+                'tiles' => ['z99', 'z1', 'z1'],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('tiles.0');
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_kelompok_dan_ubin_tertentu(): void
+    {
+        $tiles = ['z5', 'z5', 'z5', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'b1', 'b2', 'b3', 'w5', 'w5'];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'pung_dari', 'opsi' => ['of' => 'dragon', 'op' => 'min', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'pung_dari', 'opsi' => ['of' => 'wind', 'op' => 'min', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'pung_dari', 'opsi' => ['of' => 'z5', 'op' => 'eq', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_angka_chi_dan_straight(): void
+    {
+        $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z5', 'z5'];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'chi_tertentu', 'opsi' => ['start' => 1, 'suit' => 'w']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'chi_tertentu', 'opsi' => ['start' => 2, 'suit' => 'w']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'straight', 'opsi' => ['suit' => 'mixed']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'straight', 'opsi' => ['suit' => 'same']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_bentuk_tujuh_pasang(): void
+    {
+        $tiles = ['w1', 'w1', 'w2', 'w2', 'w3', 'w3', 'w4', 'w4', 't1', 't1', 't2', 't2', 't3', 't3'];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'seven-pairs']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'standard']],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_jumlah_dan_jenis_bunga(): void
+    {
+        $tiles = [
+            'w1', 'w1', 'w1', 'w2', 'w2', 'w2', 'w3', 'w3', 'w3',
+            'w4', 'w4', 'w4', 'w5', 'w5', 'f5', 'f2',
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'bunga', 'kunci' => 'bunga_sendiri', 'opsi' => ['of' => 'own-flower', 'op' => 'eq', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+                'opsi' => ['seat_wind' => 'z1'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'bunga', 'kunci' => 'bunga_sendiri', 'opsi' => ['of' => 'own-season', 'op' => 'min', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+                'opsi' => ['seat_wind' => 'z1'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'ubin', 'kunci' => 'jumlah_jenis', 'opsi' => ['op' => 'eq', 'n' => 1]],
+                ],
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
     }
 }

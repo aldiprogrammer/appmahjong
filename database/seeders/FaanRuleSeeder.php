@@ -22,6 +22,7 @@ class FaanRuleSeeder extends Seeder
             ['kode' => 'AM001'],
             [
                 'nama_aturan' => 'HK Klasik Tanpa Pangkat',
+                'sistem_penilaian' => 'hk',
                 'is_active' => true,
             ],
         );
@@ -68,7 +69,7 @@ class FaanRuleSeeder extends Seeder
             ['Cara Menang', 'Tarik Sendiri', 'Self-Draw', '1', '1'],
             ['Cara Menang', 'Rampok kong', 'Robbing The Kong', '1', '1'],
             ['Cara Menang', 'Menang dari ganti kong', 'Win on Kong Replacement', '1', '1'],
-            ['Cara Menang', 'Kong dobel', 'Wind on Double Kong', '1', '1'],
+            ['Cara Menang', 'Kong dobel', 'Win on Double Kong', '1', '1'],
             ['Cara Menang', 'Menang dari ganti bunga', 'Win on Bonus Replacement', '1', '1'],
             ['Cara Menang', 'Ubin terakhir dinding', 'Last tile', '1', '1'],
             ['Bunga & Musim', 'Tanpa bunga', 'No Flowers', '1', '1'],
@@ -88,6 +89,7 @@ class FaanRuleSeeder extends Seeder
             ['Limit hand', 'Menang di giliran pertama', 'Earthly Hand', '13', '13'],
             ['Aturan Rumah', 'Tujuh pasang', 'Seven Pairs', '4', '4'],
             ['Aturan Rumah', 'Semua Hijau', 'All Green', '10', '10'],
+            ['Aturan Rumah', 'Pong 1 & 9', 'Pong 1 & 9', '1', '1'],
             ['Aturan Rumah', 'Naga Giok', 'Jade Dragon', '13', '13'],
             ['Aturan Rumah', 'Naga Rubi', 'Ruby Dragon', '13', '13'],
             ['Aturan Rumah', 'Naga Mutiara', 'Pearl Dragon', '13', '13'],

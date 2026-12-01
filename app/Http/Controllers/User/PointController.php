@@ -3,105 +3,100 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
-use App\Models\Booking;
 use App\Models\MahjongScan;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use App\Services\AturanFaanService;
+use App\Services\BookingJadwalService;
 use App\Services\GeminiMahjongDetector;
 use App\Services\MahjongCombinationService;
 use App\Services\MahjongScanImageService;
 use App\Services\OpenAiMahjongDetector;
+use App\Services\PembayaranPointService;
+use App\Services\TemanBermainService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
 class PointController extends Controller
 {
-    /**
-     * Toleransi scan point setelah jam main berakhir.
-     */
-    private const TOLERANSI_SCAN_MENIT = 30;
+    private const SUMBER_TARIK_SENDIRI = 'tarik_sendiri';
 
-    /**
-     * Jadwal booking disimpan dalam waktu WIB.
-     */
-    private const ZONA_WAKTU = 'Asia/Jakarta';
+    private const SUMBER_MAKAN_BUANGAN = 'makan_buangan';
 
     public function __construct(
         private readonly MahjongScanImageService $gambarScan,
         private readonly MahjongCombinationService $kombinasi,
         private readonly AturanFaanService $aturanFaan,
+        private readonly BookingJadwalService $jadwalBooking,
         private readonly GeminiMahjongDetector $gemini,
         private readonly OpenAiMahjongDetector $openAi,
+        private readonly TemanBermainService $temanBermain,
+        private readonly PembayaranPointService $pembayaran,
     ) {}
 
     public function index(Request $request): Response
     {
         $pengguna = $this->currentPengguna($request);
-
-        $pendingScan = $pengguna
-            ? MahjongScan::query()
-                ->where('id_pengguna', (string) $pengguna->id)
-                ->where('status', 'pending')
-                ->latest()
-                ->first()
-            : null;
+        $pendingScan = $pengguna ? $this->pendingScan($pengguna) : null;
 
         $riwayat = $pengguna
             ? MahjongScan::query()
-                ->where('id_pengguna', (string) $pengguna->id)
                 ->where('status', 'confirmed')
+                ->where(function (Builder $query) use ($pengguna): void {
+                    $query->where('id_pemenang', (string) $pengguna->id)
+                        ->orWhere(function (Builder $queryLama) use ($pengguna): void {
+                            $queryLama->whereNull('id_pemenang')
+                                ->where('id_pengguna', (string) $pengguna->id);
+                        });
+                })
                 ->latest('confirmed_at')
                 ->limit(30)
                 ->get()
                 ->map(fn (MahjongScan $scan): array => $this->payloadRiwayat($scan))
             : collect();
 
-        $faan = $this->faanValues();
-        $minimalFaan = $this->aturanFaan->minimalFaan();
-        $batasFaan = $this->aturanFaan->batasFaan();
-
-        return Inertia::render('User/Point', [
+        return Inertia::render('User/Point', array_merge([
             'pengguna' => $pengguna,
             'points' => (int) ($pengguna?->points ?? 0),
             'pendingScan' => $pendingScan ? $this->payloadScan($pendingScan) : null,
             'riwayat' => $riwayat,
+            'temanBermain' => $this->temanBermain->payload($pengguna),
+            'daftarMain' => $this->temanBermain->daftarMain($pengguna),
+            'batasTeman' => TemanBermainService::BATAS_MAKSIMAL,
+            'kapasitasMeja' => TemanBermainService::KAPASITAS_MEJA,
+        ], $this->propsPenilaian()));
+    }
+
+    /**
+     * Halaman khusus untuk memeriksa, mengoreksi, dan mengonfirmasi hasil faan.
+     */
+    public function hasil(Request $request): Response|RedirectResponse
+    {
+        $pengguna = $this->currentPengguna($request);
+
+        if (! $pengguna) {
+            return redirect()->guest(route('login'));
+        }
+
+        $pendingScan = $this->pendingScan($pengguna);
+
+        if (! $pendingScan) {
+            return redirect()->route('point')->with('error', 'Belum ada susunan mahjong yang menunggu diperiksa.');
+        }
+
+        return Inertia::render('User/HasilPoint', array_merge([
+            'scan' => $this->payloadScan($pendingScan),
             'kartu' => $this->kombinasi->daftarKartu(),
-            'chickenScoring' => $this->ringkasanChicken($faan),
-            'scoringModes' => [
-                [
-                    'value' => MahjongCombinationService::MODE_CHICKEN,
-                    'label' => 'Chicken Hand',
-                    'description' => sprintf(
-                        'Chow %d point, Pung %d point, Kong %d point. Own Flowers +%d point, Own Season +%d point.',
-                        $faan['chow'],
-                        $faan['pung'],
-                        $faan['kong'],
-                        $faan['ownFlowers'],
-                        $faan['ownSeason'],
-                    ),
-                ],
-                [
-                    'value' => MahjongCombinationService::MODE_HK,
-                    'label' => 'HK Klasik',
-                    'description' => 'Penilaian Hong Kong klasik '.$minimalFaan.'-'.$batasFaan.' faan. Faan menjadi point.',
-                ],
-            ],
-            'hkMinFaan' => $minimalFaan,
-            'hkMaxFaan' => $batasFaan,
-            'faanValues' => $faan,
-            'aturanPoint' => [
-                'tersedia' => $this->aturanFaan->terkonfigurasi(),
-                'nama' => $this->aturanFaan->namaAturan(),
-            ],
-        ]);
+            'pemenang' => $this->infoPemenang($pendingScan, $pengguna),
+        ], $this->propsPenilaian()));
     }
 
     public function scan(Request $request): RedirectResponse
@@ -112,31 +107,9 @@ class PointController extends Controller
             return redirect()->guest(route('login'));
         }
 
-        $request->validate([
-            'kode_booking' => ['required', 'string', 'max:50'],
-            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp'],
-            'mode' => ['nullable', 'string', 'in:chicken,hk'],
-            'seat_wind' => ['required', 'string', 'in:z1,z2,z3,z4'],
-            'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
-            'self_draw' => ['nullable', 'boolean'],
-            'concealed' => ['nullable', 'boolean'],
-            'winning_tile' => $this->aturanWinningTile(),
-            'no_flowers' => ['nullable', 'boolean'],
-            'last_tile' => ['nullable', 'boolean'],
-            'robbing_kong' => ['nullable', 'boolean'],
-            'kong_replacement' => ['nullable', 'boolean'],
-        ], [
-            'kode_booking.required' => 'Kode booking wajib diisi sebelum scan point.',
-            'image.required' => 'Foto susunan mahjong wajib diambil.',
-            'image.image' => 'File harus berupa gambar.',
-            'image.mimes' => 'Foto harus berformat JPG, JPEG, PNG, atau WEBP.',
-            'mode.in' => 'Mode penilaian tidak dikenal.',
-            'seat_wind.required' => 'Pilih posisi duduk dulu sebelum scan susunan mahjong.',
-            'seat_wind.in' => 'Posisi duduk tidak dikenal.',
-            'round_wind.in' => 'Angin meja tidak dikenal.',
-        ]);
+        $validated = $this->validasiScan($request, $pengguna, true);
 
-        $pemeriksaanKode = $this->periksaKodeBooking((string) $request->input('kode_booking'));
+        $pemeriksaanKode = $this->jadwalBooking->periksaKodeBooking((string) $validated['kode_booking']);
 
         if (! $pemeriksaanKode['valid']) {
             return back()
@@ -150,11 +123,8 @@ class PointController extends Controller
                 ->with('error', $this->pesanAturanPoint());
         }
 
-        $mode = $request->input('mode') === MahjongCombinationService::MODE_HK
-            ? MahjongCombinationService::MODE_HK
-            : MahjongCombinationService::MODE_CHICKEN;
-
-        $opsi = $this->opsiHk($request);
+        $metadata = $this->metadataKemenangan($validated, $pengguna);
+        $opsi = $this->opsiHk($request, $metadata);
 
         try {
             $urlGambar = $this->gambarScan->simpan($request->file('image'));
@@ -164,10 +134,7 @@ class PointController extends Controller
                 ->with('error', 'Gagal mengunggah foto scan ke Cloudinary. Silakan coba lagi.');
         }
 
-        MahjongScan::query()
-            ->where('id_pengguna', (string) $pengguna->id)
-            ->where('status', 'pending')
-            ->update(['status' => 'discarded']);
+        $this->discardScanPending($pengguna);
 
         // Deteksi AI memakai file temporer hasil upload, bukan storage Laravel.
         // Deteksi bisa memakan waktu; jangan biarkan PHP memutus request lebih dulu.
@@ -175,9 +142,9 @@ class PointController extends Controller
 
         $detector = $this->detektor();
         $tiles = $detector->deteksi((string) $request->file('image')->getRealPath());
-        $analisa = $this->kombinasi->analisa($tiles, $mode, $opsi);
+        $analisa = $this->kombinasi->analisa($tiles, $this->aturanFaan->modePenilaian(), $opsi);
 
-        MahjongScan::create([
+        MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
             'image_path' => $urlGambar,
             'tiles' => $analisa['tiles'],
@@ -189,23 +156,68 @@ class PointController extends Controller
             'scoring_mode' => $analisa['scoring_mode'],
             'faan' => $analisa['faan'],
             'faan_details' => $analisa['faan_details'],
-            'seat_wind' => $opsi['seat_wind'],
-            'round_wind' => $opsi['round_wind'],
-            'is_self_draw' => $opsi['self_draw'],
-            'is_concealed' => $opsi['concealed'],
-            'winning_tile' => $opsi['winning_tile'],
-            'is_no_flowers' => $opsi['no_flowers'],
-            'is_last_tile' => $opsi['last_tile'],
-            'is_robbing_kong' => $opsi['robbing_kong'],
-            'is_kong_replacement' => $opsi['kong_replacement'],
             'status' => 'pending',
-        ]);
+        ], $this->kolomOpsi($opsi), $metadata));
 
         $pesan = $tiles === []
             ? ($detector->pesan ?? 'Foto berhasil diambil. Deteksi otomatis belum tersedia, silakan tambahkan kartu secara manual.')
             : 'Foto berhasil dipindai. Periksa hasil deteksi sebelum konfirmasi.';
 
-        return redirect()->route('point')->with('success', $pesan);
+        return redirect()->route('point.hasil')->with('success', $pesan);
+    }
+
+    /**
+     * Buat scan kosong untuk susunan ubin manual. Foto tidak diwajibkan, dan
+     * perhitungan faan tetap memakai aturan aktif setelah kartu disusun.
+     */
+    public function scanManual(Request $request): RedirectResponse
+    {
+        $pengguna = $this->currentPengguna($request);
+
+        if (! $pengguna) {
+            return redirect()->guest(route('login'));
+        }
+
+        $validated = $this->validasiScan($request, $pengguna, false);
+        $pemeriksaanKode = $this->jadwalBooking->periksaKodeBooking((string) $validated['kode_booking']);
+
+        if (! $pemeriksaanKode['valid']) {
+            return back()
+                ->withErrors(['kode_booking' => $pemeriksaanKode['message']])
+                ->withInput();
+        }
+
+        if (! $this->aturanFaan->terkonfigurasi()) {
+            return back()
+                ->withInput()
+                ->with('error', $this->pesanAturanPoint());
+        }
+
+        $metadata = $this->metadataKemenangan($validated, $pengguna);
+        $opsi = $this->opsiHk($request, $metadata);
+        $mode = $this->aturanFaan->modePenilaian();
+
+        $this->discardScanPending($pengguna);
+
+        MahjongScan::create(array_merge([
+            'id_pengguna' => (string) $pengguna->id,
+            'image_path' => null,
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => 'Susunan manual dibuat. Tambahkan kartu lalu hitung ulang faan.',
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => $mode,
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ], $this->kolomOpsi($opsi), $metadata));
+
+        return redirect()->route('point.hasil')->with(
+            'success',
+            'Susunan manual dibuat. Susun kartu, pilih Concealed/Exposed bila perlu, lalu lihat hasilnya.',
+        );
     }
 
     /**
@@ -228,98 +240,9 @@ class PointController extends Controller
             'kode_booking.required' => 'Kode booking wajib diisi sebelum scan point.',
         ]);
 
-        $hasil = $this->periksaKodeBooking($validated['kode_booking']);
+        $hasil = $this->jadwalBooking->periksaKodeBooking($validated['kode_booking']);
 
         return response()->json($hasil, $hasil['valid'] ? 200 : 422);
-    }
-
-    /**
-     * Kode booking harus ada, belum lewat harinya, sudah memasuki jam main
-     * pertama, dan masih dalam masa toleransi 30 menit setelah jam main
-     * berakhir. Kode boleh dimasukkan oleh pengguna lain (misalnya rekan satu
-     * meja) selama jadwalnya valid.
-     *
-     * @return array{valid: bool, message: string}
-     */
-    private function periksaKodeBooking(string $kodeBooking): array
-    {
-        $kodeBooking = trim($kodeBooking);
-
-        $bookings = Booking::query()
-            ->where('kode_booking', $kodeBooking)
-            ->where('status_hapus', '!=', '1')
-            ->get();
-
-        if ($bookings->isEmpty()) {
-            return [
-                'valid' => false,
-                'message' => 'Kode booking tidak ditemukan.',
-            ];
-        }
-
-        // Satu kode booking dipakai bersama oleh semua sesi (mis. 18-19 dan
-        // 19-20). Ambil sesi dengan waktu selesai paling akhir agar kode tetap
-        // valid selama seluruh rangkaian sesi main, bukan hanya sesi terakhir
-        // yang tersimpan.
-        $booking = $bookings
-            ->sortByDesc(fn (Booking $item): string => substr((string) $item->tgl_main, 0, 10).' '.substr((string) $item->jam_selesai, 0, 5))
-            ->first();
-
-        try {
-            $sekarang = Carbon::now(self::ZONA_WAKTU);
-            $tanggalMain = Carbon::parse((string) $booking->tgl_main, self::ZONA_WAKTU)->startOfDay();
-            $jamSelesai = substr((string) $booking->jam_selesai, 0, 5);
-            $batasScan = Carbon::parse($tanggalMain->toDateString().' '.$jamSelesai, self::ZONA_WAKTU)
-                ->addMinutes(self::TOLERANSI_SCAN_MENIT);
-
-            // Scan hanya boleh dimulai sejak sesi paling awal, bukan sebelum
-            // jam main dimulai.
-            $sesiAwal = $bookings
-                ->sortBy(fn (Booking $item): string => substr((string) $item->tgl_main, 0, 10).' '.substr((string) $item->jam_mulai, 0, 5))
-                ->first();
-            $jamMulai = substr((string) $sesiAwal->jam_mulai, 0, 5);
-            $mulaiScan = Carbon::parse($tanggalMain->toDateString().' '.$jamMulai, self::ZONA_WAKTU);
-        } catch (Throwable) {
-            return [
-                'valid' => false,
-                'message' => 'Jadwal booking tidak valid. Hubungi admin untuk bantuan.',
-            ];
-        }
-
-        $hariIni = $sekarang->copy()->startOfDay();
-
-        if ($tanggalMain->lt($hariIni)) {
-            return [
-                'valid' => false,
-                'message' => 'Tanggal booking sudah lewat, scan point tidak dapat dilakukan.',
-            ];
-        }
-
-        if ($tanggalMain->gt($hariIni)) {
-            return [
-                'valid' => false,
-                'message' => 'Scan point baru bisa dilakukan pada hari booking, yaitu '.$tanggalMain->translatedFormat('d F Y').' (WIB).',
-            ];
-        }
-
-        if ($sekarang->lessThan($mulaiScan)) {
-            return [
-                'valid' => false,
-                'message' => 'Scan point baru bisa dilakukan mulai jam '.$jamMulai.' WIB sesuai jadwal booking.',
-            ];
-        }
-
-        if ($sekarang->greaterThan($batasScan)) {
-            return [
-                'valid' => false,
-                'message' => 'Waktu main sudah lewat lebih dari '.self::TOLERANSI_SCAN_MENIT.' menit, scan point tidak dapat dilakukan.',
-            ];
-        }
-
-        return [
-            'valid' => true,
-            'message' => 'Kode booking valid. Silakan lanjutkan scan.',
-        ];
     }
 
     public function perbaruiKartu(Request $request, MahjongScan $scan): RedirectResponse
@@ -338,15 +261,12 @@ class PointController extends Controller
 
         $validated = $this->validasiPermintaanKartu($request);
 
-        $mode = $validated['mode']
-            ?? $scan->scoring_mode
-            ?? MahjongCombinationService::MODE_CHICKEN;
-
+        $mode = $this->aturanFaan->modePenilaian();
         $opsi = $this->opsiPermintaanKartu($validated, $scan);
 
         $analisa = $this->kombinasi->analisa($validated['tiles'] ?? [], $mode, $opsi);
 
-        $scan->update([
+        $dataScan = [
             'tiles' => $analisa['tiles'],
             'combinations' => $analisa['combinations'],
             'unmatched' => $analisa['unmatched'],
@@ -365,7 +285,18 @@ class PointController extends Controller
             'is_last_tile' => $opsi['last_tile'],
             'is_robbing_kong' => $opsi['robbing_kong'],
             'is_kong_replacement' => $opsi['kong_replacement'],
-        ]);
+            'is_double_kong' => $opsi['double_kong'],
+            'is_bonus_replacement' => $opsi['bonus_replacement'],
+            'is_heavenly' => $opsi['heavenly'],
+            'is_earthly' => $opsi['earthly'],
+        ];
+
+        if ($this->kejadianSelfDraw($opsi)) {
+            $dataScan['sumber_kemenangan'] = self::SUMBER_TARIK_SENDIRI;
+            $dataScan['id_pembuang'] = null;
+        }
+
+        $scan->update($dataScan);
 
         if (! $analisa['is_winning_hand']) {
             return back()->with('success', 'Kartu diperbarui. '.$analisa['message']);
@@ -400,9 +331,7 @@ class PointController extends Controller
 
         $validated = $this->validasiPermintaanKartu($request);
         $tiles = $validated['tiles'] ?? $scan->tiles ?? [];
-        $mode = $validated['mode']
-            ?? $scan->scoring_mode
-            ?? MahjongCombinationService::MODE_CHICKEN;
+        $mode = $this->aturanFaan->modePenilaian();
         $opsi = $this->opsiPermintaanKartu($validated, $scan);
         $tertutupDasar = $this->kombinasi->analisa($tiles, $mode, [...$opsi, 'concealed' => true]);
         $terbukaDasar = $this->kombinasi->analisa($tiles, $mode, [...$opsi, 'concealed' => false]);
@@ -455,7 +384,26 @@ class PointController extends Controller
 
         $this->pastikanMilik($pengguna, $scan);
 
-        $ditolak = DB::transaction(function () use ($scan, $pengguna): ?string {
+        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
+
+        if (! in_array($idPemenang, $anggotaMeja, true)) {
+            return back()->with('error', 'Pemenang tidak lagi terdaftar di meja ini. Point belum ditambahkan.');
+        }
+
+        $pemenang = Pengguna::query()->whereKey($idPemenang)->first();
+
+        if (! $pemenang) {
+            return back()->with('error', 'Data pemenang tidak ditemukan. Point belum ditambahkan.');
+        }
+
+        $hasilPembayaran = $this->pembayaran->hitung($scan, $anggotaMeja, $idPemenang);
+
+        if ($hasilPembayaran !== null && ! $hasilPembayaran['ok']) {
+            return back()->with('error', $hasilPembayaran['message']);
+        }
+
+        $ditolak = DB::transaction(function () use ($scan, $pemenang, $hasilPembayaran): ?string {
             $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
 
             if (! $fresh || $fresh->status !== 'pending') {
@@ -466,19 +414,60 @@ class PointController extends Controller
                 return 'Susunan belum membentuk winning hand, point tidak dapat diklaim.';
             }
 
+            $transfer = $hasilPembayaran['transfers'] ?? [];
+            $idTerlibat = collect(array_keys($transfer))
+                ->push((string) $pemenang->id)
+                ->unique()
+                ->values()
+                ->all();
+            $pemain = Pengguna::query()
+                ->whereIn('id', $idTerlibat)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(fn (Pengguna $item): string => (string) $item->id);
+
+            if (! $pemain->has((string) $pemenang->id)) {
+                return 'Data pemenang tidak ditemukan. Point belum ditambahkan.';
+            }
+
+            foreach ($transfer as $id => $jumlah) {
+                if (! $pemain->has((string) $id)) {
+                    return 'Salah satu pemain di meja tidak ditemukan. Point belum dibagikan.';
+                }
+            }
+
             $fresh->update([
                 'status' => 'confirmed',
                 'confirmed_at' => now(),
             ]);
 
-            Pengguna::query()
-                ->whereKey($pengguna->id)
-                ->increment('points', $fresh->points);
+            if ($hasilPembayaran === null) {
+                $pemain->get((string) $pemenang->id)->increment('points', (int) $fresh->points);
+                Rank::create([
+                    'kode_user' => $pemenang->kode_user,
+                    'point' => (string) $fresh->points,
+                ]);
 
-            Rank::create([
-                'kode_user' => $pengguna->kode_user,
-                'point' => (string) $fresh->points,
-            ]);
+                return null;
+            }
+
+            foreach ($transfer as $id => $jumlah) {
+                $penerimaTransfer = $pemain->get((string) $id);
+
+                $penerimaTransfer->decrement('points', $jumlah);
+                Rank::create([
+                    'kode_user' => $penerimaTransfer->kode_user,
+                    'point' => (string) (-$jumlah),
+                ]);
+            }
+
+            if ($hasilPembayaran['total'] > 0) {
+                $pemain->get((string) $pemenang->id)->increment('points', $hasilPembayaran['total']);
+                Rank::create([
+                    'kode_user' => $pemenang->kode_user,
+                    'point' => (string) $hasilPembayaran['total'],
+                ]);
+            }
 
             return null;
         });
@@ -487,9 +476,20 @@ class PointController extends Controller
             return back()->with('error', $ditolak);
         }
 
+        if ($hasilPembayaran === null) {
+            $tujuan = (string) $pemenang->id === (string) $pengguna->id
+                ? ''
+                : ' ke '.$this->namaPengguna($pemenang);
+
+            return redirect()->route('point')->with(
+                'success',
+                'Point berhasil ditambahkan'.$tujuan.': +'.$scan->points.' point.',
+            );
+        }
+
         return redirect()->route('point')->with(
             'success',
-            'Point berhasil ditambahkan: +'.$scan->points.' point.',
+            'Point berhasil dibagikan: '.$this->ringkasanTransfer($pemenang, $hasilPembayaran['transfers'], $hasilPembayaran['total']).'.',
         );
     }
 
@@ -503,7 +503,269 @@ class PointController extends Controller
             $scan->update(['status' => 'discarded']);
         }
 
-        return back()->with('success', 'Scan dibatalkan. Point tidak ditambahkan.');
+        return redirect()->route('point')->with('success', 'Scan dibatalkan. Point tidak ditambahkan.');
+    }
+
+    private function pendingScan(Pengguna $pengguna): ?MahjongScan
+    {
+        return MahjongScan::query()
+            ->where('id_pengguna', (string) $pengguna->id)
+            ->where('status', 'pending')
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, faanValues: array<string, int>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null}
+     */
+    private function propsPenilaian(): array
+    {
+        $faan = $this->faanValues();
+
+        return [
+            'chickenScoring' => $this->ringkasanChicken($faan),
+            'hkMinFaan' => $this->aturanFaan->minimalFaan(),
+            'hkMaxFaan' => $this->aturanFaan->batasFaan(),
+            'hkKelipatan' => $this->aturanFaan->hitungKelipatan(),
+            'faanValues' => $faan,
+            'aturanPoint' => [
+                'tersedia' => $this->aturanFaan->terkonfigurasi(),
+                'nama' => $this->aturanFaan->namaAturan(),
+                'mode' => $this->aturanFaan->modePenilaian(),
+            ],
+            'pembayaranPoint' => $this->pembayaran->ringkasan(),
+        ];
+    }
+
+    /**
+     * @return array{id: int|null, nama: string, kode_user: string|null, kamu: bool}
+     */
+    private function infoPemenang(MahjongScan $scan, Pengguna $pengguna): array
+    {
+        $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
+        $pemenang = Pengguna::query()->whereKey($idPemenang)->first();
+
+        if (! $pemenang) {
+            return [
+                'id' => null,
+                'nama' => 'Pemenang belum dipilih',
+                'kode_user' => null,
+                'kamu' => false,
+            ];
+        }
+
+        return [
+            'id' => (int) $pemenang->id,
+            'nama' => $this->namaPengguna($pemenang),
+            'kode_user' => (string) $pemenang->kode_user,
+            'kamu' => (string) $pemenang->id === (string) $pengguna->id,
+        ];
+    }
+
+    private function namaPengguna(Pengguna $pengguna): string
+    {
+        $nama = trim(($pengguna->nama_depan ?? '').' '.($pengguna->nama_balakang ?? ''));
+
+        return $nama !== '' ? $nama : (string) $pengguna->kode_user;
+    }
+
+    /**
+     * @param  array<string, int>  $transfer
+     */
+    private function ringkasanTransfer(Pengguna $pemenang, array $transfer, int $total): string
+    {
+        $pemain = Pengguna::query()
+            ->whereIn('id', array_keys($transfer))
+            ->get()
+            ->keyBy(fn (Pengguna $item): string => (string) $item->id);
+
+        $bagian = collect([$this->namaPengguna($pemenang).' +'.$total]);
+
+        foreach ($transfer as $id => $jumlah) {
+            $penerima = $pemain->get((string) $id);
+            $nama = $penerima ? $this->namaPengguna($penerima) : (string) $id;
+            $bagian->push($nama.' -'.$jumlah);
+        }
+
+        return $bagian->implode(', ');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validasiScan(Request $request, Pengguna $pengguna, bool $denganGambar): array
+    {
+        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $aturan = [
+            'kode_booking' => ['required', 'string', 'max:50'],
+            'seat_wind' => ['required', 'string', 'in:z1,z2,z3,z4'],
+            'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
+            'self_draw' => ['nullable', 'boolean'],
+            'concealed' => ['nullable', 'boolean'],
+            'winning_tile' => $this->aturanWinningTile(),
+            'no_flowers' => ['nullable', 'boolean'],
+            'last_tile' => ['nullable', 'boolean'],
+            'robbing_kong' => ['nullable', 'boolean'],
+            'kong_replacement' => ['nullable', 'boolean'],
+            'double_kong' => ['nullable', 'boolean'],
+            'bonus_replacement' => ['nullable', 'boolean'],
+            'heavenly' => ['nullable', 'boolean'],
+            'earthly' => ['nullable', 'boolean'],
+            'pemenang_id' => [
+                'nullable',
+                'string',
+                'required_with:sumber_kemenangan',
+                Rule::in($anggotaMeja),
+            ],
+            'sumber_kemenangan' => [
+                'nullable',
+                'string',
+                'required_with:pemenang_id',
+                Rule::in([self::SUMBER_TARIK_SENDIRI, self::SUMBER_MAKAN_BUANGAN]),
+            ],
+            'id_pembuang' => [
+                'nullable',
+                'string',
+                'exclude_unless:sumber_kemenangan,'.self::SUMBER_MAKAN_BUANGAN,
+                'required_if:sumber_kemenangan,'.self::SUMBER_MAKAN_BUANGAN,
+                Rule::in($anggotaMeja),
+            ],
+        ];
+
+        if ($denganGambar) {
+            $aturan['image'] = ['required', 'image', 'mimes:jpg,jpeg,png,webp'];
+        }
+
+        $validated = $request->validate($aturan, [
+            'kode_booking.required' => 'Kode booking wajib diisi sebelum scan point.',
+            'image.required' => 'Foto susunan mahjong wajib diambil.',
+            'image.image' => 'File harus berupa gambar.',
+            'image.mimes' => 'Foto harus berformat JPG, JPEG, PNG, atau WEBP.',
+            'seat_wind.required' => 'Pilih posisi duduk dulu sebelum scan susunan mahjong.',
+            'seat_wind.in' => 'Posisi duduk tidak dikenal.',
+            'round_wind.in' => 'Angin meja tidak dikenal.',
+            'pemenang_id.required_with' => 'Pilih siapa yang menang dulu.',
+            'pemenang_id.in' => 'Pemenang harus salah satu pemain di meja ini.',
+            'sumber_kemenangan.required_with' => 'Pilih sumber kemenangan dulu.',
+            'sumber_kemenangan.in' => 'Sumber kemenangan tidak dikenal.',
+            'id_pembuang.required_if' => 'Pilih pemain yang membuang ubin.',
+            'id_pembuang.in' => 'Pemain yang membuang harus salah satu pemain di meja ini.',
+        ]);
+
+        if (
+            ($validated['sumber_kemenangan'] ?? null) === self::SUMBER_MAKAN_BUANGAN
+            && (string) ($validated['pemenang_id'] ?? '') === (string) ($validated['id_pembuang'] ?? '')
+        ) {
+            throw ValidationException::withMessages([
+                'id_pembuang' => 'Pemain yang membuang tidak boleh sama dengan pemenang.',
+            ]);
+        }
+
+        return $validated;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array{id_pemenang: string, sumber_kemenangan: string, id_pembuang: string|null}
+     */
+    private function metadataKemenangan(array $validated, Pengguna $pengguna): array
+    {
+        $kejadian = $this->normalisasiKejadianKhusus($validated);
+        $sumber = $validated['sumber_kemenangan']
+            ?? ((bool) ($kejadian['self_draw'] ?? false)
+                ? self::SUMBER_TARIK_SENDIRI
+                : self::SUMBER_MAKAN_BUANGAN);
+
+        return [
+            'id_pemenang' => (string) ($validated['pemenang_id'] ?? $pengguna->id),
+            'sumber_kemenangan' => $sumber,
+            'id_pembuang' => $sumber === self::SUMBER_MAKAN_BUANGAN && isset($validated['id_pembuang'])
+                ? (string) $validated['id_pembuang']
+                : null,
+        ];
+    }
+
+    /**
+     * Kejadian ganti kartu selalu memakai ubin dari dinding, jadi sumber
+     * kemenangannya mengikuti tarik sendiri walaupun scanner awalnya menebak
+     * buangan.
+     *
+     * @param  array<string, mixed>  $opsi
+     */
+    private function kejadianSelfDraw(array $opsi): bool
+    {
+        return (bool) ($opsi['kong_replacement'] ?? false)
+            || (bool) ($opsi['double_kong'] ?? false)
+            || (bool) ($opsi['bonus_replacement'] ?? false)
+            || (bool) ($opsi['heavenly'] ?? false);
+    }
+
+    /**
+     * Samakan kejadian khusus sebelum disimpan atau dihitung ulang, supaya
+     * aturan Tilerank tetap berlaku walaupun payload tidak dinormalisasi UI.
+     *
+     * @param  array<string, mixed>  $opsi
+     * @return array<string, mixed>
+     */
+    private function normalisasiKejadianKhusus(array $opsi): array
+    {
+        if ($opsi['double_kong'] ?? false) {
+            $opsi['kong_replacement'] = false;
+        }
+
+        if (($opsi['heavenly'] ?? false) || ($opsi['earthly'] ?? false)) {
+            $opsi['kong_replacement'] = false;
+            $opsi['double_kong'] = false;
+            $opsi['bonus_replacement'] = false;
+            $opsi['heavenly'] = ($opsi['heavenly'] ?? false) && ! ($opsi['earthly'] ?? false);
+        }
+
+        if ($this->kejadianSelfDraw($opsi)) {
+            $opsi['self_draw'] = true;
+        }
+
+        if ($opsi['earthly'] ?? false) {
+            $opsi['self_draw'] = false;
+        }
+
+        if ($opsi['heavenly'] ?? false) {
+            $opsi['seat_wind'] = 'z1';
+        } elseif (($opsi['earthly'] ?? false) && (! ($opsi['seat_wind'] ?? null) || ($opsi['seat_wind'] ?? null) === 'z1')) {
+            $opsi['seat_wind'] = 'z2';
+        }
+
+        return $opsi;
+    }
+
+    /**
+     * @param  array<string, mixed>  $opsi
+     * @return array<string, mixed>
+     */
+    private function kolomOpsi(array $opsi): array
+    {
+        return [
+            'seat_wind' => $opsi['seat_wind'],
+            'round_wind' => $opsi['round_wind'],
+            'is_self_draw' => $opsi['self_draw'],
+            'is_concealed' => $opsi['concealed'],
+            'winning_tile' => $opsi['winning_tile'],
+            'is_no_flowers' => $opsi['no_flowers'],
+            'is_last_tile' => $opsi['last_tile'],
+            'is_robbing_kong' => $opsi['robbing_kong'],
+            'is_kong_replacement' => $opsi['kong_replacement'],
+            'is_double_kong' => $opsi['double_kong'],
+            'is_bonus_replacement' => $opsi['bonus_replacement'],
+            'is_heavenly' => $opsi['heavenly'],
+            'is_earthly' => $opsi['earthly'],
+        ];
+    }
+
+    private function discardScanPending(Pengguna $pengguna): void
+    {
+        MahjongScan::query()
+            ->where('id_pengguna', (string) $pengguna->id)
+            ->where('status', 'pending')
+            ->update(['status' => 'discarded']);
     }
 
     /**
@@ -533,7 +795,6 @@ class PointController extends Controller
         return $request->validate([
             'tiles' => ['array'],
             'tiles.*' => ['string'],
-            'mode' => ['nullable', 'string', 'in:chicken,hk'],
             'seat_wind' => ['required', 'string', 'in:z1,z2,z3,z4'],
             'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
             'self_draw' => ['nullable', 'boolean'],
@@ -543,16 +804,20 @@ class PointController extends Controller
             'last_tile' => ['nullable', 'boolean'],
             'robbing_kong' => ['nullable', 'boolean'],
             'kong_replacement' => ['nullable', 'boolean'],
+            'double_kong' => ['nullable', 'boolean'],
+            'bonus_replacement' => ['nullable', 'boolean'],
+            'heavenly' => ['nullable', 'boolean'],
+            'earthly' => ['nullable', 'boolean'],
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
      */
     private function opsiPermintaanKartu(array $validated, MahjongScan $scan): array
     {
-        return [
+        $opsi = [
             'seat_wind' => $validated['seat_wind'] ?? $scan->seat_wind,
             'round_wind' => $validated['round_wind'] ?? $scan->round_wind,
             'self_draw' => array_key_exists('self_draw', $validated)
@@ -576,7 +841,21 @@ class PointController extends Controller
             'kong_replacement' => array_key_exists('kong_replacement', $validated)
                 ? (bool) $validated['kong_replacement']
                 : (bool) $scan->is_kong_replacement,
+            'double_kong' => array_key_exists('double_kong', $validated)
+                ? (bool) $validated['double_kong']
+                : (bool) $scan->is_double_kong,
+            'bonus_replacement' => array_key_exists('bonus_replacement', $validated)
+                ? (bool) $validated['bonus_replacement']
+                : (bool) $scan->is_bonus_replacement,
+            'heavenly' => array_key_exists('heavenly', $validated)
+                ? (bool) $validated['heavenly']
+                : (bool) $scan->is_heavenly,
+            'earthly' => array_key_exists('earthly', $validated)
+                ? (bool) $validated['earthly']
+                : (bool) $scan->is_earthly,
         ];
+
+        return $this->normalisasiKejadianKhusus($opsi);
     }
 
     /**
@@ -627,21 +906,28 @@ class PointController extends Controller
     }
 
     /**
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool}
+     * @param  array{id_pemenang: string, sumber_kemenangan: string, id_pembuang: string|null}  $metadata
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
      */
-    private function opsiHk(Request $request): array
+    private function opsiHk(Request $request, array $metadata): array
     {
-        return [
+        $opsi = [
             'seat_wind' => $request->input('seat_wind') ?: null,
             'round_wind' => $request->input('round_wind') ?: null,
-            'self_draw' => $request->boolean('self_draw'),
+            'self_draw' => $metadata['sumber_kemenangan'] === self::SUMBER_TARIK_SENDIRI,
             'concealed' => $request->boolean('concealed'),
             'winning_tile' => $this->winningTile($request->input('winning_tile')),
             'no_flowers' => $request->boolean('no_flowers'),
             'last_tile' => $request->boolean('last_tile'),
             'robbing_kong' => $request->boolean('robbing_kong'),
             'kong_replacement' => $request->boolean('kong_replacement'),
+            'double_kong' => $request->boolean('double_kong'),
+            'bonus_replacement' => $request->boolean('bonus_replacement'),
+            'heavenly' => $request->boolean('heavenly'),
+            'earthly' => $request->boolean('earthly'),
         ];
+
+        return $this->normalisasiKejadianKhusus($opsi);
     }
 
     /**
@@ -672,6 +958,10 @@ class PointController extends Controller
             'lastTile' => $faan[AturanFaanService::KUNCI_LAST_TILE] ?? 0,
             'robbingKong' => $faan[AturanFaanService::KUNCI_ROBBING_THE_KONG] ?? 0,
             'kongReplacement' => $faan[AturanFaanService::KUNCI_WIN_ON_KONG_REPLACEMENT] ?? 0,
+            'doubleKong' => $faan[AturanFaanService::KUNCI_WIN_ON_DOUBLE_KONG] ?? 0,
+            'bonusReplacement' => $faan[AturanFaanService::KUNCI_WIN_ON_BONUS_REPLACEMENT] ?? 0,
+            'heavenly' => $faan[AturanFaanService::KUNCI_HEAVENLY_HAND] ?? 0,
+            'earthly' => $faan[AturanFaanService::KUNCI_EARTHLY_HAND] ?? 0,
             'seatWindPung' => $faan[AturanFaanService::KUNCI_SEAT_WIND_PUNG] ?? 0,
             'prevailingWindPung' => $faan[AturanFaanService::KUNCI_PREVAILING_WIND_PUNG] ?? 0,
         ];
@@ -698,6 +988,9 @@ class PointController extends Controller
     {
         return [
             'id' => $scan->id,
+            'id_pemenang' => $scan->id_pemenang,
+            'sumber_kemenangan' => $scan->sumber_kemenangan,
+            'id_pembuang' => $scan->id_pembuang,
             'image_url' => MahjongScan::imageUrl($scan->image_path),
             'tiles' => $scan->tiles ?? [],
             'flowers' => array_values(array_filter(
@@ -721,6 +1014,10 @@ class PointController extends Controller
             'is_last_tile' => (bool) $scan->is_last_tile,
             'is_robbing_kong' => (bool) $scan->is_robbing_kong,
             'is_kong_replacement' => (bool) $scan->is_kong_replacement,
+            'is_double_kong' => (bool) $scan->is_double_kong,
+            'is_bonus_replacement' => (bool) $scan->is_bonus_replacement,
+            'is_heavenly' => (bool) $scan->is_heavenly,
+            'is_earthly' => (bool) $scan->is_earthly,
             'status' => $scan->status,
         ];
     }

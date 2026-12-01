@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AturanDasarFaanController;
 use App\Http\Controllers\Admin\AturanMahjongController;
+use App\Http\Controllers\Admin\AturanPembayaranController;
 use App\Http\Controllers\Admin\AturanPointController;
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\BookingController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\User\PageController;
 use App\Http\Controllers\User\PesananController;
 use App\Http\Controllers\User\PointController;
 use App\Http\Controllers\User\RankingController;
+use App\Http\Controllers\User\TemanBermainController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PageController::class, 'landing'])->name('landing');
@@ -78,12 +80,16 @@ Route::middleware('pengguna.auth')->group(function () {
     Route::post('/notifikasi-pengguna/dibaca-semua', [NotifikasiPenggunaController::class, 'dibacaSemua'])->name('notifikasi.pengguna.dibaca-semua');
     Route::post('/notifikasi-pengguna/{notifikasi}/dibaca', [NotifikasiPenggunaController::class, 'dibaca'])->name('notifikasi.pengguna.dibaca');
     Route::get('/point', [PointController::class, 'index'])->name('point');
+    Route::get('/point/hasil', [PointController::class, 'hasil'])->name('point.hasil');
     Route::post('/point/scan', [PointController::class, 'scan'])->name('point.scan');
+    Route::post('/point/scan/manual', [PointController::class, 'scanManual'])->name('point.scan.manual');
     Route::post('/point/cek-booking', [PointController::class, 'cekBooking'])->name('point.cek-booking');
     Route::post('/point/scan/{scan}/kartu', [PointController::class, 'perbaruiKartu'])->name('point.kartu');
     Route::post('/point/scan/{scan}/bandingkan', [PointController::class, 'bandingkanBukaan'])->name('point.bandingkan');
     Route::post('/point/scan/{scan}/konfirmasi', [PointController::class, 'konfirmasi'])->name('point.konfirmasi');
     Route::delete('/point/scan/{scan}', [PointController::class, 'batalkan'])->name('point.batalkan');
+    Route::post('/point/teman', [TemanBermainController::class, 'store'])->name('point.teman.store');
+    Route::delete('/point/teman/{teman}', [TemanBermainController::class, 'destroy'])->name('point.teman.destroy');
 });
 
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -122,10 +128,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('bookings', BookingController::class)->only(['index', 'destroy']);
         Route::patch('penggunas/{pengguna}/status', [PenggunaController::class, 'updateStatus'])->name('penggunas.status');
         Route::resource('penggunas', PenggunaController::class)->only(['index', 'destroy']);
+        Route::post('faan-hands/coba-kombinasi', [FaanHandController::class, 'cobaKombinasi'])->name('faan-hands.coba-kombinasi');
         Route::resource('faan-hands', FaanHandController::class)->except(['create', 'edit', 'show']);
         Route::resource('kategori-faans', KategoriFaanController::class)->except(['create', 'edit', 'show']);
         Route::resource('aturan-dasar-faans', AturanDasarFaanController::class)->except(['create', 'edit', 'show']);
+        Route::patch('aturan-pembayarans/{aturan_pembayaran}/status', [AturanPembayaranController::class, 'toggleStatus'])->name('aturan-pembayarans.status');
+        Route::resource('aturan-pembayarans', AturanPembayaranController::class)->except(['create', 'edit', 'show']);
         Route::get('aturan-mahjongs/kode-baru', [AturanMahjongController::class, 'kodeBaru'])->name('aturan-mahjongs.kode');
+        Route::get('aturan-mahjongs/wizard', [AturanMahjongController::class, 'wizard'])->name('aturan-mahjongs.wizard');
+        Route::post('aturan-mahjongs/wizard', [AturanMahjongController::class, 'simpanWizard'])->name('aturan-mahjongs.wizard.simpan');
         Route::resource('aturan-mahjongs', AturanMahjongController::class)->except(['create', 'edit', 'show']);
         Route::resource('aturan-points', AturanPointController::class)->except(['create', 'edit', 'show']);
         Route::resource('mahjong-faan-rules', MahjongFaanRuleController::class)->except(['create', 'edit', 'show']);

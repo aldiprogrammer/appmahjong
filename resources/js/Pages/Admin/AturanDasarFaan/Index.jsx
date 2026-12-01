@@ -33,6 +33,7 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
         id_aturanmahjong: '',
         minimal_faan: '',
         batas_faan: '',
+        hitung_kelipatan: false,
     });
 
     useEffect(() => {
@@ -93,6 +94,7 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
             id_aturanmahjong: aturan.id_aturanmahjong,
             minimal_faan: aturan.minimal_faan,
             batas_faan: aturan.batas_faan,
+            hitung_kelipatan: Boolean(aturan.hitung_kelipatan),
         });
         setEditingAturan(aturan);
         setFormOpen(true);
@@ -255,13 +257,14 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
                     ) : (
                         <>
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[720px] text-left text-sm">
+                                <table className="w-full min-w-[840px] text-left text-sm">
                                     <thead className="bg-emerald-50/60 text-xs uppercase tracking-wide text-emerald-800">
                                         <tr>
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Aturan Mahjong</th>
                                             <th className="px-5 py-3 font-semibold">Minimal Faan</th>
                                             <th className="px-5 py-3 font-semibold">Batas Faan</th>
+                                            <th className="px-5 py-3 font-semibold">Harga Poin</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
                                         </tr>
                                     </thead>
@@ -290,6 +293,17 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
                                                     <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                                                         {aturan.batas_faan}
                                                     </span>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    {aturan.hitung_kelipatan ? (
+                                                        <span className="inline-flex items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                                                            Kelipatan
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                                                            Faan langsung
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="px-5 py-3.5">
                                                     <div className="flex items-center justify-end gap-2">

@@ -12,8 +12,17 @@ class Faanhand extends Model
         'id_kategorifaan',
         'nama_faan',
         'inggris',
+        'pola_kartu',
+        'syarat',
         'faan_asli',
         'faan',
+    ];
+
+    /**
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'syarat' => 'array',
     ];
 
     public function aturanMahjong(): BelongsTo

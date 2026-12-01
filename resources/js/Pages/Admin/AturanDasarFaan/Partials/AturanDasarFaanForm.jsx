@@ -86,6 +86,28 @@ export default function AturanDasarFaanForm({
                 </div>
             </div>
 
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-3 transition hover:bg-emerald-50">
+                <input
+                    id="hitung_kelipatan"
+                    type="checkbox"
+                    checked={Boolean(data.hitung_kelipatan)}
+                    onChange={(event) => setData('hitung_kelipatan', event.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
+                />
+                <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-slate-800">
+                        Hitung dengan kelipatan HK klasik
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
+                        Aktif: 3 faan = 8 poin, 4 faan = 16, 5 faan = 32, dan seterusnya berlipat dua.
+                        Nonaktif: poin sama dengan jumlah faan.
+                    </span>
+                </span>
+            </label>
+            {errors.hitung_kelipatan && (
+                <p className="text-xs font-medium text-rose-600">{errors.hitung_kelipatan}</p>
+            )}
+
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
                 <button
                     type="button"
