@@ -9,9 +9,9 @@ use Illuminate\Support\Str;
 /**
  * Membaca aturan faan yang dikelola dari admin panel.
  *
- * Kunci faan memakai kolom `inggris` pada tabel faanhands karena tabel
- * tersebut belum memiliki kolom kode. Nilai yang dipakai adalah kolom `faan`,
- * sedangkan `faan_asli` hanya informasi pendamping di admin.
+ * Sumber nilai faan berasal dari tabel `faanhands`, sedangkan definisi bawaan
+ * (`FaanRuleDefinition`) memberi syarat, label, dan metadata default untuk
+ * aturan yang dikenal. Scoring memakai `kode` kanonik, bukan teks `inggris`.
  */
 class AturanFaanService
 {
@@ -102,18 +102,22 @@ class AturanFaanService
         'pasangan 2 5 8' => self::KUNCI_PAIR_258,
         'naga giok' => self::KUNCI_JADE_DRAGON,
         'min max pong' => self::KUNCI_PONG_1_9,
+        'pong 1 & 9' => self::KUNCI_PONG_1_9,
+        'all green hand' => 'all green',
+        'big four wind' => self::KUNCI_BIG_FOUR_WINDS,
+        'small four wind' => self::KUNCI_SMALL_FOUR_WINDS,
     ];
 
     /**
      * Konfigurasi aturan aktif yang sudah dimuat, supaya satu kali analisa
      * hanya membutuhkan satu query.
      *
-     * @var array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array{nama: string, pola: string, syarat: array<int, array<string, mixed>>, faan: int, limit: bool}>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}|null
+     * @var array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}|null
      */
     private ?array $konfigurasi = null;
 
     /**
-     * @return array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array{nama: string, pola: string, syarat: array<int, array<string, mixed>>, faan: int, limit: bool}>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}
+     * @return array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}
      */
     private function konfigurasi(): array
     {
@@ -140,50 +144,79 @@ class AturanFaanService
             ? MahjongCombinationService::MODE_HK
             : MahjongCombinationService::MODE_CHICKEN;
         $faans = [];
-        $faanMentah = [];
         $limitHands = [];
-        $limitMentah = [];
         $kombinasiCustom = [];
-        $namaMentah = [];
         $namaFaans = [];
+        $daftarAturan = [];
 
         foreach ($aturan?->faanHands ?? [] as $faanHand) {
+            if ($faanHand->is_active === false) {
+                continue;
+            }
+
+            $kode = $this->kunci((string) ($faanHand->kode ?: $faanHand->inggris));
+            if ($kode === '') {
+                continue;
+            }
+
+            $definisi = FaanRuleDefinition::untukKode($kode);
             $pola = self::normalisasiPolaKartu((string) $faanHand->pola_kartu) ?? '';
             $syarat = is_array($faanHand->syarat)
                 ? (self::normalisasiSyaratKombinasi($faanHand->syarat) ?? [])
                 : [];
+            if ($syarat === [] && $definisi !== null) {
+                $syarat = is_array($definisi['syarat'] ?? null) ? $definisi['syarat'] : [];
+            }
+
             $adalahLimitHand = strtolower((string) $faanHand->kategoriFaan?->nama) === 'limit hand';
-
-            if ($pola !== '' || $syarat !== []) {
-                $kombinasiCustom[] = [
-                    'nama' => trim((string) $faanHand->nama_faan) !== ''
-                        ? trim((string) $faanHand->nama_faan)
-                        : 'Faan Hand #'.$faanHand->id,
-                    'pola' => $pola,
-                    'syarat' => $syarat,
-                    'faan' => (int) $faanHand->faan,
-                    'limit' => $adalahLimitHand,
-                ];
-
-                continue;
+            $nama = trim((string) $faanHand->nama_faan);
+            $nama = $nama !== '' ? $nama : (string) ($definisi['nama'] ?? 'Faan Hand #'.$faanHand->id);
+            $labelHasil = trim((string) ($faanHand->label_hasil ?? ''));
+            if ($labelHasil === '' && $definisi !== null) {
+                $labelHasil = (string) ($definisi['label_hasil'] ?? $nama);
             }
-
-            $kunci = $this->kunci((string) $faanHand->inggris);
-
-            if ($kunci !== '') {
-                $faanMentah[$kunci] = (int) $faanHand->faan;
-                $limitMentah[$kunci] = $adalahLimitHand;
-                $namaMentah[$kunci] = trim((string) $faanHand->nama_faan);
+            $labelHasil = $labelHasil !== '' ? $labelHasil : $nama;
+            $menggantikan = is_array($faanHand->menggantikan) ? $faanHand->menggantikan : ($definisi['menggantikan'] ?? []);
+            $menggantikan = array_values(array_filter(array_map(fn ($item): string => $this->kunci((string) $item), is_array($menggantikan) ? $menggantikan : [])));
+            $kelompokEksklusif = trim((string) ($faanHand->kelompok_eksklusif ?? ''));
+            if ($kelompokEksklusif === '' && $definisi !== null) {
+                $kelompokEksklusif = (string) ($definisi['kelompok_eksklusif'] ?? '');
             }
-        }
+            $perKejadian = $faanHand->per_kejadian;
+            if ($perKejadian === null && $definisi !== null && array_key_exists('per_kejadian', $definisi)) {
+                $perKejadian = (bool) $definisi['per_kejadian'];
+            }
+            $perKejadian = (bool) $perKejadian;
 
-        foreach ($faanMentah as $kunciMentah => $nilaiFaan) {
-            $kunci = self::ALIAS_KUNCI_FAAN[$kunciMentah] ?? $kunciMentah;
+            $aturanRow = [
+                'kode' => $kode,
+                'nama' => $nama,
+                'inggris' => trim((string) $faanHand->inggris),
+                'label_hasil' => $labelHasil,
+                'pola' => $pola,
+                'syarat' => $syarat,
+                'faan' => (int) $faanHand->faan,
+                'limit' => $adalahLimitHand,
+                'kategori' => trim((string) $faanHand->kategoriFaan?->nama),
+                'kelompok_eksklusif' => $kelompokEksklusif,
+                'menggantikan' => $menggantikan,
+                'per_kejadian' => $perKejadian,
+                'definisi' => $definisi !== null,
+            ];
 
-            if (! array_key_exists($kunci, $faans) || $kunci === $kunciMentah) {
-                $faans[$kunci] = $nilaiFaan;
-                $limitHands[$kunci] = $limitMentah[$kunciMentah];
-                $namaFaans[$kunci] = $namaMentah[$kunciMentah] ?? '';
+            $daftarAturan[$kode] = $aturanRow;
+
+            // Semua row aktif punya nilai faan; chicken mode dan UI butuh ini.
+            $faans[$kode] = (int) $faanHand->faan;
+            $limitHands[$kode] = $adalahLimitHand;
+            $namaFaans[$kode] = $nama;
+
+            // Custom rule: punya pola/syarat yang bukan definisi bawaan murni?
+            // Definisi bawaan dengan syarat/pola juga harus masuk sebagai aturan deklaratif,
+            // tetapi untuk kompatibilitas lama, custom/pola rows tetap dipertahankan sebagai kombinasiCustom.
+            $adalahCustom = $definisi === null && ($pola !== '' || $syarat !== [] || trim((string) $faanHand->pola_kartu) !== '' || is_array($faanHand->syarat));
+            if ($adalahCustom || (($pola !== '' || $syarat !== []) && $definisi === null)) {
+                $kombinasiCustom[] = $aturanRow;
             }
         }
 
@@ -194,11 +227,12 @@ class AturanFaanService
             'faans' => $faans,
             'limit_hands' => $limitHands,
             'kombinasi_custom' => $kombinasiCustom,
+            'aturan' => $daftarAturan,
             'nama_aturan' => $aturan?->nama_aturan,
             'sistem_penilaian' => $sistemPenilaian,
             'terkonfigurasi' => $aturan !== null
                 && $dasar !== null
-                && ($faans !== [] || $kombinasiCustom !== []),
+                && ($faans !== [] || $kombinasiCustom !== [] || $daftarAturan !== []),
             'nama_faans' => $namaFaans,
         ];
     }
@@ -282,9 +316,31 @@ class AturanFaanService
     }
 
     /**
+     * Semua aturan aktif yang sudah dinormalisasi, di-key dengan kode kanonik.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function daftarAturan(): array
+    {
+        return $this->konfigurasi()['aturan'];
+    }
+
+    /**
+     * Ambil satu aturan aktif berdasarkan kode kanonik atau alias.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function aturan(string $kode): ?array
+    {
+        $kode = $this->kunci($kode);
+
+        return $this->konfigurasi()['aturan'][$kode] ?? null;
+    }
+
+    /**
      * Kombinasi susunan kartu yang dibuat sendiri oleh admin.
      *
-     * @return array<int, array{nama: string, pola: string, faan: int, limit: bool}>
+     * @return array<int, array<string, mixed>>
      */
     public function kombinasiCustom(): array
     {
@@ -354,20 +410,21 @@ class AturanFaanService
      */
     private const SYARAT_DIPERBOLEHKAN = [
         'ubin' => [
-            'satu_jenis', 'satu_jenis_honor', 'semua_honor', 'ujung_honor',
+            'satu_jenis', 'satu_jenis_honor', 'semua_honor', 'semua_terminal', 'ujung_honor',
             'tanpa_honor', 'semua_tengah', 'jumlah_jenis', 'ada_ubin', 'tanpa_ubin',
         ],
         'set' => [
             'pung_dari', 'semua_pung', 'semua_chow', 'ada_kong', 'pasangan_dari',
             'jenis_set', 'chi_tertentu', 'straight', 'pung_berurutan', 'bentuk',
+            'pong_1_9', 'setiap_set_ujung',
         ],
         'menang' => [
             'tarik_sendiri', 'buangan', 'ubin_menang', 'tertutup', 'terbuka',
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
             'kartu_terakhir', 'menang_surga', 'menang_bumi',
         ],
-        'bunga' => ['jumlah_bunga', 'bunga_sendiri'],
-        'gabungan' => ['salah_satu'],
+        'bunga' => ['jumlah_bunga', 'bunga_sendiri', 'tanpa_bunga'],
+        'gabungan' => ['salah_satu', 'semua'],
     ];
 
     /**
@@ -400,6 +457,7 @@ class AturanFaanService
             ['nilai' => 'terminal', 'label' => 'Ujung (1 atau 9)'],
             ['nilai' => 'simple', 'label' => 'Tengah (2-8)'],
             ['nilai' => 'suited', 'label' => 'Angka'],
+            ['nilai' => 'pair258', 'label' => 'Pasangan 2/5/8'],
             ['nilai' => 'w', 'label' => 'Karakter'],
             ['nilai' => 't', 'label' => 'Bulat'],
             ['nilai' => 'b', 'label' => 'Bambu'],
@@ -467,6 +525,7 @@ class AturanFaanService
                     ['kunci' => 'satu_jenis', 'label' => 'Semua ubin satu jenis', 'deskripsi' => 'Pilih jenis angkanya, atau biarkan apa saja.', 'opsi' => $suit()],
                     ['kunci' => 'satu_jenis_honor', 'label' => 'Satu jenis + Angin & Naga', 'deskripsi' => 'Satu jenis angka boleh dicampur angin/naga.', 'opsi' => $suit()],
                     ['kunci' => 'semua_honor', 'label' => 'Semua ubin huruf', 'deskripsi' => 'Seluruh ubin adalah angin atau naga.', 'opsi' => []],
+                    ['kunci' => 'semua_terminal', 'label' => 'Semua ubin ujung', 'deskripsi' => 'Seluruh ubin adalah 1 atau 9.', 'opsi' => []],
                     ['kunci' => 'ujung_honor', 'label' => 'Hanya ujung & huruf', 'deskripsi' => 'Setiap ubin berupa 1, 9, angin, atau naga.', 'opsi' => []],
                     ['kunci' => 'tanpa_honor', 'label' => 'Tanpa ubin huruf', 'deskripsi' => 'Tidak ada angin atau naga.', 'opsi' => []],
                     ['kunci' => 'semua_tengah', 'label' => 'Semua tengah 2-8', 'deskripsi' => 'Setiap angka berada di antara 2 sampai 8.', 'opsi' => []],
@@ -484,6 +543,8 @@ class AturanFaanService
                     ['kunci' => 'semua_pung', 'label' => 'Semua Pong (4 Pong/Kong)', 'deskripsi' => 'Keempat set adalah pung atau kong.', 'opsi' => []],
                     ['kunci' => 'semua_chow', 'label' => 'Semua Chi', 'deskripsi' => 'Keempat set adalah chi.', 'opsi' => []],
                     ['kunci' => 'ada_kong', 'label' => 'Ada Kong', 'deskripsi' => 'Minimal satu set berupa kong.', 'opsi' => []],
+                    ['kunci' => 'pong_1_9', 'label' => 'Pong 1 & 9', 'deskripsi' => 'Ada pong 1 dan 9 dari jenis yang sama.', 'opsi' => []],
+                    ['kunci' => 'setiap_set_ujung', 'label' => 'Setiap set ada ujung/huruf', 'deskripsi' => 'Setiap meld dan pasangan mengandung 1, 9, angin, atau naga.', 'opsi' => []],
                     ['kunci' => 'pasangan_dari', 'label' => 'Pasangan dari...', 'deskripsi' => 'Pilih kelompok atau ubin tertentu untuk pasangan.', 'opsi' => [...$dari($grupUbin), ...$hitung('min', 1, 7)]],
                     [
                         'kunci' => 'jenis_set',
@@ -571,7 +632,7 @@ class AturanFaanService
                     [
                         'kunci' => 'bentuk',
                         'label' => 'Bentuk tangan',
-                        'deskripsi' => 'Bentuk biasa, tujuh pasang, atau tiga belas yatim.',
+                        'deskripsi' => 'Bentuk tangan khusus atau standar.',
                         'opsi' => [[
                             'kunci' => 'shape',
                             'label' => 'Bentuk',
@@ -581,6 +642,17 @@ class AturanFaanService
                                 ['nilai' => 'standard', 'label' => 'Bentuk biasa (4 set + pasangan)'],
                                 ['nilai' => 'seven-pairs', 'label' => 'Tujuh pasang'],
                                 ['nilai' => 'thirteen-orphans', 'label' => 'Tiga belas yatim'],
+                                ['nilai' => 'nine-gates', 'label' => 'Sembilan gerbang'],
+                                ['nilai' => 'four-concealed-pungs', 'label' => 'Empat pong tertutup'],
+                                ['nilai' => 'all-kongs', 'label' => 'Semua kong'],
+                                ['nilai' => 'jade-dragon', 'label' => 'Naga Giok'],
+                                ['nilai' => 'ruby-dragon', 'label' => 'Naga Rubi'],
+                                ['nilai' => 'pearl-dragon', 'label' => 'Naga Mutiara'],
+                                ['nilai' => 'great-three-dragons', 'label' => 'Tiga Naga Besar'],
+                                ['nilai' => 'small-three-dragons', 'label' => 'Tiga Naga Kecil'],
+                                ['nilai' => 'small-four-winds', 'label' => 'Empat Angin Kecil'],
+                                ['nilai' => 'great-four-winds', 'label' => 'Empat Angin Besar'],
+                                ['nilai' => 'all-green', 'label' => 'Semua Hijau'],
                             ],
                         ]],
                     ],
@@ -616,6 +688,7 @@ class AturanFaanService
                         ['nilai' => 'own-flower', 'label' => 'Bunga sendiri'],
                         ['nilai' => 'own-season', 'label' => 'Musim sendiri'],
                     ], 'Jenis', 'own'), ...$hitung('min', 1, 2)]],
+                    ['kunci' => 'tanpa_bunga', 'label' => 'Tanpa bunga/musim', 'deskripsi' => 'Tidak ada bunga atau musim.', 'opsi' => []],
                 ],
             ],
             [
@@ -627,6 +700,12 @@ class AturanFaanService
                         'kunci' => 'salah_satu',
                         'label' => 'Salah satu dari... (ATAU)',
                         'deskripsi' => 'Cukup salah satu dari syarat di bawah yang terpenuhi.',
+                        'opsi' => [['kunci' => 'syarat', 'label' => 'Syarat anak', 'tipe' => 'syarat']],
+                    ],
+                    [
+                        'kunci' => 'semua',
+                        'label' => 'Semua syarat ini (DAN)',
+                        'deskripsi' => 'Semua syarat di bawah harus terpenuhi.',
                         'opsi' => [['kunci' => 'syarat', 'label' => 'Syarat anak', 'tipe' => 'syarat']],
                     ],
                 ],
@@ -668,7 +747,7 @@ class AturanFaanService
                 return null;
             }
 
-            if ($kunci === 'salah_satu' && ! is_array($opsiBersih['syarat'] ?? null)) {
+            if (in_array($kunci, ['salah_satu', 'semua'], true) && ! is_array($opsiBersih['syarat'] ?? null)) {
                 return null;
             }
 
@@ -700,10 +779,11 @@ class AturanFaanService
             'satu_jenis', 'satu_jenis_honor' => [
                 'suit' => self::normalisasiSuitSyarat((string) ($opsi['suit'] ?? 'any')) ?? 'any',
             ],
-            'semua_honor', 'ujung_honor', 'tanpa_honor', 'semua_tengah',
+            'semua_honor', 'semua_terminal', 'ujung_honor', 'tanpa_honor', 'semua_tengah',
+            'semua_pung', 'semua_chow', 'ada_kong', 'pong_1_9', 'setiap_set_ujung',
             'tarik_sendiri', 'buangan', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
-            'menang_surga', 'menang_bumi' => [],
+            'menang_surga', 'menang_bumi', 'tanpa_bunga' => [],
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
                 'tile' => $kodeUbin($opsi['tile'] ?? ''),
@@ -719,7 +799,6 @@ class AturanFaanService
                 'concealed' => $tertutup(),
                 ...$hitung(4),
             ],
-            'semua_pung', 'semua_chow', 'ada_kong' => [],
             'pasangan_dari' => [
                 'of' => $grupUbin($opsi['of'] ?? $opsi['tile'] ?? 'any'),
                 ...$hitung(7),
@@ -748,7 +827,12 @@ class AturanFaanService
                 )),
             ],
             'bentuk' => [
-                'shape' => in_array($opsi['shape'] ?? '', ['standard', 'seven-pairs', 'thirteen-orphans'], true)
+                'shape' => in_array($opsi['shape'] ?? '', [
+                    'standard', 'seven-pairs', 'thirteen-orphans', 'nine-gates',
+                    'four-concealed-pungs', 'all-kongs', 'jade-dragon', 'ruby-dragon',
+                                ['nilai' => 'great-three-dragons', 'label' => 'Tiga Naga Besar'],
+                    'small-four-winds', 'great-four-winds', 'big-four-winds',
+                ], true)
                     ? (string) $opsi['shape']
                     : null,
             ],
@@ -763,7 +847,7 @@ class AturanFaanService
                 'of' => $grupBonus($opsi['of'] ?? 'own'),
                 ...$hitung(2, ['op' => 'min', 'n' => 1]),
             ],
-            'salah_satu' => [
+            'salah_satu', 'semua' => [
                 'syarat' => self::normalisasiSyaratKombinasi(
                     is_array($opsi['syarat'] ?? null) ? $opsi['syarat'] : [],
                     $kedalaman + 1,
@@ -858,16 +942,19 @@ class AturanFaanService
 
     private static function normalisasiGrupSyarat(string $grup): ?string
     {
-        return match (Str::of($grup)->lower()->ascii()->value()) {
+        $normal = (string) Str::of($grup)->lower()->ascii()->replaceMatches('/[^a-z0-9]+/', ' ')->trim();
+
+        return match ($normal) {
             'any' => 'any',
             'dragon', 'naga' => 'dragon',
             'wind', 'angin' => 'wind',
-            'seat-wind' => 'seat-wind',
-            'round-wind' => 'round-wind',
+            'seat wind' => 'seat-wind',
+            'round wind' => 'round-wind',
             'honour', 'honor', 'huruf' => 'honour',
             'terminal', 'ujung' => 'terminal',
             'simple', 'tengah' => 'simple',
             'suited', 'angka' => 'suited',
+            'pair258', 'pair 258', '258 pair' => 'pair258',
             'w', 'm', 'karakter' => 'w',
             't', 'p', 'bulat' => 't',
             'b', 's', 'bambu' => 'b',
@@ -900,13 +987,12 @@ class AturanFaanService
     }
 
     /**
-     * Samakan nama Inggris dari admin dengan kunci yang dipakai mesin hitung.
+     * Samakan nama Inggris/kode dari admin dengan kunci kanonik mesin hitung.
      */
-    private function kunci(string $nama): string
+    public function kunci(string $nama): string
     {
-        return trim((string) Str::of($nama)
-            ->lower()
-            ->ascii()
-            ->replaceMatches('/[^a-z0-9]+/', ' '));
+        $kode = FaanRuleDefinition::kode($nama);
+
+        return self::ALIAS_KUNCI_FAAN[$kode] ?? $kode;
     }
 }

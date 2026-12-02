@@ -206,6 +206,7 @@ export default function PolaKartuBuilder({
     kategoriFaans = [],
     presetSyarat = [],
     daftarKartu = [],
+    menggantikanPilihan = [],
 }) {
     const [langkahAktif, setLangkahAktif] = useState(0);
     const [kategoriAktif, setKategoriAktif] = useState(presetSyarat[0]?.kunci ?? 'ubin');
@@ -589,6 +590,130 @@ export default function PolaKartuBuilder({
                                 <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.faan_asli}</p>
                             )}
                         </div>
+                    </div>
+
+                    <div className="grid gap-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:grid-cols-2">
+                        <div>
+                            <label htmlFor="kode" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Kode Aturan
+                            </label>
+                            <input
+                                id="kode"
+                                type="text"
+                                value={data.kode ?? ''}
+                                onChange={(event) => setData('kode', event.target.value)}
+                                placeholder="Misal: full flush"
+                                autoComplete="off"
+                                className={inputClass('kode')}
+                            />
+                            {errors.kode && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.kode}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="label_hasil" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Label Hasil
+                            </label>
+                            <input
+                                id="label_hasil"
+                                type="text"
+                                value={data.label_hasil ?? ''}
+                                onChange={(event) => setData('label_hasil', event.target.value)}
+                                placeholder="Misal: 清一色 (Full Flush)"
+                                autoComplete="off"
+                                className={inputClass('label_hasil')}
+                            />
+                            {errors.label_hasil && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.label_hasil}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="kelompok_eksklusif" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Kelompok Eksklusif
+                            </label>
+                            <input
+                                id="kelompok_eksklusif"
+                                type="text"
+                                value={data.kelompok_eksklusif ?? ''}
+                                onChange={(event) => setData('kelompok_eksklusif', event.target.value)}
+                                placeholder="Misal: warna"
+                                autoComplete="off"
+                                className={inputClass('kelompok_eksklusif')}
+                            />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                            <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Menggantikan <span className="font-normal text-slate-400">(centang aturan lain yang tidak boleh dihitung lagi kalau aturan ini match)</span>
+                            </label>
+                            {menggantikanPilihan.length === 0 ? (
+                                <p className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-2 text-xs text-slate-400">
+                                    Belum ada aturan lain untuk dipilih.
+                                </p>
+                            ) : (
+                                <div className="grid max-h-44 gap-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 sm:grid-cols-2">
+                                    {menggantikanPilihan
+                                        .filter((pilihan) =>
+                                            pilihan.id_aturanmahjong === String(data.id_aturanmahjong ?? '') &&
+                                            pilihan.kode !== (data.kode ?? '')
+                                        )
+                                        .map((pilihan) => {
+                                            const terpilih = (Array.isArray(data.menggantikan) ? data.menggantikan : []).includes(pilihan.kode);
+
+                                            return (
+                                                <label
+                                                    key={pilihan.kode}
+                                                    className={`flex items-start gap-2 rounded-md px-2 py-1.5 text-xs transition ${terpilih ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600 hover:bg-slate-50'}`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={terpilih}
+                                                        onChange={(event) => {
+                                                            const sekarang = Array.isArray(data.menggantikan) ? data.menggantikan : [];
+                                                            const nilai = event.target.checked
+                                                                ? [...sekarang, pilihan.kode]
+                                                                : sekarang.filter((kode) => kode !== pilihan.kode);
+
+                                                            setData('menggantikan', nilai);
+                                                        }}
+                                                        className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                                    />
+                                                    <span className="min-w-0">
+                                                        <span className="block font-medium">{pilihan.nama}</span>
+                                                        <span className="block truncate text-[10px] text-slate-400">{pilihan.kode}</span>
+                                                    </span>
+                                                </label>
+                                            );
+                                        })}
+                                </div>
+                            )}
+                            {errors.menggantikan && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.menggantikan}</p>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(data.is_active ?? true)}
+                                onChange={(event) => setData('is_active', event.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            Aturan aktif
+                        </label>
+                        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(data.per_kejadian ?? false)}
+                                onChange={(event) => setData('per_kejadian', event.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            Per kejadian
+                        </label>
                     </div>
 
                     <div className="flex justify-end">

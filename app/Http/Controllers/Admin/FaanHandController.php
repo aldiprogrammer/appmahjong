@@ -8,11 +8,13 @@ use App\Models\Faanhand;
 use App\Models\Kategorifaan;
 use App\Services\AturanFaanService;
 use App\Services\MahjongCombinationService;
+use App\Services\FaanRuleDefinition;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -56,10 +58,35 @@ class FaanHandController extends Controller
                 ->get(['id', 'nama']),
             'daftarKartu' => $kombinasi->daftarKartu(),
             'presetSyarat' => AturanFaanService::daftarSyaratKombinasi(),
+            'menggantikanPilihan' => $this->menggantikanPilihan(),
             'filters' => [
                 'search' => $search,
             ],
         ]);
+    }
+
+    /**
+     * Daftar aturan dari tabel faanhands sesuai id aturan mahjong,
+     * yang bisa dipilih di field `menggantikan`.
+     *
+     * @return array<int, array{id_aturanmahjong: string, kode: string, nama: string}>
+     */
+    private function menggantikanPilihan(): array
+    {
+        $aturanFaan = app(AturanFaanService::class);
+
+        return Faanhand::query()
+            ->orderBy('id_aturanmahjong')
+            ->orderBy('nama_faan')
+            ->get(['id_aturanmahjong', 'kode', 'inggris', 'nama_faan'])
+            ->map(fn (Faanhand $faanHand): array => [
+                'id_aturanmahjong' => (string) $faanHand->id_aturanmahjong,
+                'kode' => $aturanFaan->kunci((string) ($faanHand->kode ?: $faanHand->inggris)),
+                'nama' => trim((string) $faanHand->nama_faan) !== '' ? (string) $faanHand->nama_faan : (string) $faanHand->inggris,
+            ])
+            ->filter(fn (array $item): bool => $item['kode'] !== '' && $item['id_aturanmahjong'] !== '')
+            ->values()
+            ->all();
     }
 
     public function cobaKombinasi(Request $request, MahjongCombinationService $kombinasi): JsonResponse
@@ -123,6 +150,10 @@ class FaanHandController extends Controller
         $validated['pola_kartu'] = $this->polaKartu($validated['pola_kartu'] ?? null);
         $validated['syarat'] = $this->syarat($validated['syarat'] ?? []);
 
+        $this->pastikanAturanTidakInert($validated);
+
+        $this->isiAturanDeklaratif($validated);
+
         Faanhand::create($validated);
 
         return redirect()
@@ -135,6 +166,9 @@ class FaanHandController extends Controller
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
         $validated['pola_kartu'] = $this->polaKartu($validated['pola_kartu'] ?? null);
         $validated['syarat'] = $this->syarat($validated['syarat'] ?? []);
+
+        $this->pastikanAturanTidakInert($validated);
+        $this->isiAturanDeklaratif($validated);
 
         $faanHand->update($validated);
 
@@ -162,8 +196,15 @@ class FaanHandController extends Controller
             'id_kategorifaan' => ['required', 'integer', Rule::exists('kategorifaans', 'id')],
             'nama_faan' => ['required', 'string', 'max:50'],
             'inggris' => ['required', 'string', 'max:50'],
+            'kode' => ['nullable', 'string', 'max:50'],
+            'label_hasil' => ['nullable', 'string', 'max:100'],
             'pola_kartu' => $this->aturanPolaValidasi(),
             'syarat' => $this->aturanSyaratValidasi(),
+            'is_active' => ['nullable', 'boolean'],
+            'kelompok_eksklusif' => ['nullable', 'string', 'max:50'],
+            'menggantikan' => ['nullable', 'array'],
+            'menggantikan.*' => ['nullable', 'string', 'max:50'],
+            'per_kejadian' => ['nullable', 'boolean'],
             'faan_asli' => ['required', 'integer', 'min:0'],
             'faan' => ['required', 'integer', 'min:0'],
         ];
@@ -216,6 +257,71 @@ class FaanHandController extends Controller
 
         return AturanFaanService::normalisasiPolaKartu($pola);
     }
+
+    /**
+     * Aturan yang tidak dikenal wajib punya pola atau syarat, supaya admin
+     * tidak bisa membuat aturan yang sama sekali tidak pernah dihitung.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function pastikanAturanTidakInert(array $data): void
+    {
+        if (FaanRuleDefinition::untuk((string) ($data['inggris'] ?? '')) !== null) {
+            return;
+        }
+
+        if ($this->polaKartu($data['pola_kartu'] ?? null) !== null) {
+            return;
+        }
+
+        if (count($data['syarat'] ?? []) > 0) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'inggris' => 'Aturan harus punya pola kartu atau syarat. Aturan dengan nama yang tidak dikenal tidak boleh dibuat tanpa syarat.',
+        ]);
+    }
+
+    /**
+     * Isi field deklaratif dari definisi bawaan saat admin tidak mengirimkannya,
+     * misalnya kode kanonik, label hasil, atau metadata pola khusus.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function isiAturanDeklaratif(array $data): array
+    {
+        $definisi = FaanRuleDefinition::untuk((string) ($data['inggris'] ?? ''));
+        $aturanFaan = app(AturanFaanService::class);
+
+        $data['kode'] = trim((string) ($data['kode'] ?? '')) !== ''
+            ? (string) $data['kode']
+            : $aturanFaan->kunci((string) ($data['inggris'] ?? ''));
+
+        if (($data['syarat'] ?? []) === []) {
+            $data['syarat'] = is_array($definisi['syarat'] ?? null) ? $definisi['syarat'] : [];
+        }
+
+        if ((string) ($data['label_hasil'] ?? '') === '') {
+            $data['label_hasil'] = (string) ($definisi['label_hasil'] ?? $data['nama_faan']);
+        }
+
+        if (trim((string) ($data['kelompok_eksklusif'] ?? '')) === '') {
+            $data['kelompok_eksklusif'] = (string) ($definisi['kelompok_eksklusif'] ?? '');
+        }
+
+        if (! is_array($data['menggantikan'] ?? null)) {
+            $data['menggantikan'] = is_array($definisi['menggantikan'] ?? null) ? $definisi['menggantikan'] : [];
+        }
+
+        if (($data['per_kejadian'] ?? null) === null) {
+            $data['per_kejadian'] = (bool) ($definisi['per_kejadian'] ?? false);
+        }
+
+        return $data;
+    }
+
 
     /**
      * @param  array<int, mixed>  $syarat

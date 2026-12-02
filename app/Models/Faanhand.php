@@ -10,10 +10,16 @@ class Faanhand extends Model
     protected $fillable = [
         'id_aturanmahjong',
         'id_kategorifaan',
+        'kode',
         'nama_faan',
         'inggris',
+        'label_hasil',
         'pola_kartu',
         'syarat',
+        'is_active',
+        'kelompok_eksklusif',
+        'menggantikan',
+        'per_kejadian',
         'faan_asli',
         'faan',
     ];
@@ -23,6 +29,9 @@ class Faanhand extends Model
      */
     protected $casts = [
         'syarat' => 'array',
+        'menggantikan' => 'array',
+        'is_active' => 'boolean',
+        'per_kejadian' => 'boolean',
     ];
 
     public function aturanMahjong(): BelongsTo

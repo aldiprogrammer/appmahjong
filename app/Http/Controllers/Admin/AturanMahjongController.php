@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Aturandasarfaan;
 use App\Models\Aturanmahjong;
 use App\Models\Faanhand;
+use App\Services\AturanFaanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -143,10 +144,16 @@ class AturanMahjongController extends Controller
                 Faanhand::create([
                     'id_aturanmahjong' => (string) $aturan->id,
                     'id_kategorifaan' => $sumber->id_kategorifaan,
+                    'kode' => $sumber->kode ?? $this->kunciFaan((string) $sumber->inggris),
                     'nama_faan' => $sumber->nama_faan,
                     'inggris' => $sumber->inggris,
+                    'label_hasil' => $sumber->label_hasil,
                     'pola_kartu' => $sumber->pola_kartu,
                     'syarat' => $sumber->syarat,
+                    'is_active' => true,
+                    'kelompok_eksklusif' => $sumber->kelompok_eksklusif,
+                    'menggantikan' => $sumber->menggantikan,
+                    'per_kejadian' => $sumber->per_kejadian,
                     'faan_asli' => $sumber->faan_asli,
                     'faan' => (string) $item['faan'],
                 ]);
@@ -222,6 +229,15 @@ class AturanMahjongController extends Controller
         } while (Aturanmahjong::query()->where('kode', $kode)->exists());
 
         return $kode;
+    }
+
+    /**
+     * Kunci kanonik faan dari nama Inggris sumber, dipakai bila metadata
+     * deklaratif belum tersedia pada baris sumber.
+     */
+    private function kunciFaan(string $inggris): string
+    {
+        return app(AturanFaanService::class)->kunci($inggris);
     }
 
     /**

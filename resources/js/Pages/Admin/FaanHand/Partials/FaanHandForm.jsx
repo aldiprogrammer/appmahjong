@@ -13,6 +13,7 @@ export default function FaanHandForm({
     kategoriFaans = [],
     presetSyarat = [],
     daftarKartu = [],
+    menggantikanPilihan = [],
 }) {
     return (
         <form onSubmit={onSubmit} className="space-y-5">
@@ -25,6 +26,7 @@ export default function FaanHandForm({
                 kategoriFaans={kategoriFaans}
                 presetSyarat={presetSyarat}
                 daftarKartu={daftarKartu}
+                menggantikanPilihan={menggantikanPilihan}
             />
 
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">

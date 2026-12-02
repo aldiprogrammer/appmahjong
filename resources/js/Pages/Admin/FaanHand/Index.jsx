@@ -19,7 +19,7 @@ function CloseIcon() {
     );
 }
 
-export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, daftarKartu, filters }) {
+export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, daftarKartu, menggantikanPilihan, filters }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters?.search ?? '');
     const [successMessage, setSuccessMessage] = useState(flash?.success ?? null);
@@ -71,8 +71,14 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
         id_kategorifaan: '',
         nama_faan: '',
         inggris: '',
+        kode: '',
+        label_hasil: '',
         pola_kartu: '',
         syarat: [],
+        is_active: true,
+        kelompok_eksklusif: '',
+        menggantikan: [],
+        per_kejadian: false,
         faan_asli: '',
         faan: '',
     });
@@ -162,8 +168,14 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
             id_kategorifaan: faan.id_kategorifaan,
             nama_faan: faan.nama_faan,
             inggris: faan.inggris,
+            kode: faan.kode ?? '',
+            label_hasil: faan.label_hasil ?? '',
             pola_kartu: faan.pola_kartu ?? '',
             syarat: faan.syarat ?? [],
+            is_active: faan.is_active ?? true,
+            kelompok_eksklusif: faan.kelompok_eksklusif ?? '',
+            menggantikan: faan.menggantikan ?? [],
+            per_kejadian: faan.per_kejadian ?? false,
             faan_asli: faan.faan_asli,
             faan: faan.faan,
         });
@@ -361,7 +373,8 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                             <th className="px-5 py-3 font-semibold">Combo</th>
                                             <th className="px-5 py-3 font-semibold">Faan Asli</th>
                                             <th className="px-5 py-3 font-semibold">Faan</th>
-                                            <th className="px-5 py-3 text-right font-semibold">Aksi</th>
+                                            <th className="px-5 py-3 font-semibold">Status</th>
+                                            <th className="px-5 py-3 font-semibold text-right">Aksi</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-emerald-50">
@@ -412,6 +425,11 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                                 <td className="px-5 py-3.5">
                                                     <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                                                         {faan.faan}
+                                                    </span>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <span className={`inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold ${faan.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                                        {faan.is_active ? 'Aktif' : 'Tidak aktif'}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5">
@@ -528,6 +546,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                 kategoriFaans={kategoriFaans ?? []}
                                 presetSyarat={presetSyarat ?? []}
                                 daftarKartu={daftarKartu ?? []}
+                                menggantikanPilihan={menggantikanPilihan ?? []}
                             />
                         </div>
                     </div>
