@@ -1038,6 +1038,45 @@ class PointScanTest extends TestCase
         $this->assertNotContains('二五八將 (258 Pair)', array_column($hasil['faan_details'], 'label'));
     }
 
+    public function test_lima_jenis_bisa_ditumpuk_pada_tujuh_pasang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+
+        Faanhand::query()->firstOrCreate(
+            [
+                'id_aturanmahjong' => (string) $aturan->id,
+                'kode' => 'lima-jenis-uji',
+            ],
+            [
+                'id_kategorifaan' => (string) $kategori->id,
+                'nama_faan' => 'Lima Jenis Uji',
+                'inggris' => 'All Types',
+                'label_hasil' => 'Lima Jenis Uji',
+                'syarat' => [['grup' => 'ubin', 'kunci' => 'lima_jenis', 'opsi' => []]],
+                'is_active' => true,
+                'faan_asli' => '1',
+                'faan' => '1',
+            ],
+        );
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 't2', 't2', 'b3', 'b3', 'w4', 'w4', 't5', 't5', 'z1', 'z1', 'z5', 'z5',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertContains('Lima Jenis Uji', array_column($hasil['faan_details'], 'label'));
+
+        $tanpaNaga = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w1', 't2', 't2', 'b3', 'b3', 'w4', 'w4', 't5', 't5', 'b6', 'b6', 'z1', 'z1',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($tanpaNaga['is_winning_hand']);
+        $this->assertNotContains('Lima Jenis Uji', array_column($tanpaNaga['faan_details'], 'label'));
+    }
+
     public function test_hk_new_18_tidak_menghitung_258_pada_tujuh_pasang(): void
     {
         $this->seed(FaanRuleSeeder::class);

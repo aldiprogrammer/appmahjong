@@ -411,15 +411,15 @@ class AturanFaanService
     private const SYARAT_DIPERBOLEHKAN = [
         'ubin' => [
             'satu_jenis', 'satu_jenis_honor', 'semua_honor', 'semua_terminal', 'ujung_honor',
-            'tanpa_honor', 'semua_tengah', 'jumlah_jenis', 'ada_ubin', 'tanpa_ubin',
+            'tanpa_honor', 'semua_tengah', 'jumlah_jenis', 'lima_jenis', 'ada_ubin', 'tanpa_ubin',
         ],
         'set' => [
             'pung_dari', 'semua_pung', 'semua_chow', 'ada_kong', 'pasangan_dari',
-            'jenis_set', 'chi_tertentu', 'straight', 'pung_berurutan', 'bentuk',
+            'jenis_set', 'chi_tertentu', 'chi_kembar', 'chi_ujung', 'straight', 'pung_berurutan', 'bentuk',
             'pong_1_9', 'setiap_set_ujung',
         ],
         'menang' => [
-            'tarik_sendiri', 'buangan', 'ubin_menang', 'tertutup', 'terbuka',
+            'tarik_sendiri', 'buangan', 'ubin_menang', 'tunggu_satu', 'tertutup', 'terbuka',
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
             'kartu_terakhir', 'menang_surga', 'menang_bumi',
         ],
@@ -530,6 +530,7 @@ class AturanFaanService
                     ['kunci' => 'tanpa_honor', 'label' => 'Tanpa ubin huruf', 'deskripsi' => 'Tidak ada angin atau naga.', 'opsi' => []],
                     ['kunci' => 'semua_tengah', 'label' => 'Semua tengah 2-8', 'deskripsi' => 'Setiap angka berada di antara 2 sampai 8.', 'opsi' => []],
                     ['kunci' => 'jumlah_jenis', 'label' => 'Jumlah jenis angka', 'deskripsi' => 'Tentukan minimal, tepat, atau maksimal suit.', 'opsi' => $hitung('eq', 2, 3)],
+                    ['kunci' => 'lima_jenis', 'label' => 'Lima jenis lengkap', 'deskripsi' => 'Ada karakter, bambu, bulat, angin, dan naga. Pasangan dan pong sama-sama boleh.', 'opsi' => []],
                     ['kunci' => 'ada_ubin', 'label' => 'Ada ubin tertentu', 'deskripsi' => 'Tentukan ubinnya dan berapa kali muncul.', 'opsi' => [...$tile(), ...$hitung('min', 1, 4)]],
                     ['kunci' => 'tanpa_ubin', 'label' => 'Tanpa ubin tertentu', 'deskripsi' => 'Tentukan ubin yang tidak boleh muncul.', 'opsi' => [...$tile(), ...$hitung('max', 0, 4)]],
                 ],
@@ -575,6 +576,7 @@ class AturanFaanService
                                 'default' => 1,
                                 'pilihan' => [
                                     ['nilai' => 'any', 'label' => 'Angka mana saja'],
+                                    ['nilai' => 'same', 'label' => 'Angka sama (apa saja)'],
                                     ['nilai' => 1, 'label' => '1-2-3'],
                                     ['nilai' => 2, 'label' => '2-3-4'],
                                     ['nilai' => 3, 'label' => '3-4-5'],
@@ -595,6 +597,18 @@ class AturanFaanService
                                 ],
                             ],
                         ],
+                    ],
+                    [
+                        'kunci' => 'chi_kembar',
+                        'label' => 'Ada Chi Kembar',
+                        'deskripsi' => 'Dua chi yang sama jenis dan sama susunannya, misalnya dua chi 567 bambu.',
+                        'opsi' => $hitung('min', 1, 2),
+                    ],
+                    [
+                        'kunci' => 'chi_ujung',
+                        'label' => 'Chi 1-2-3 & 7-8-9',
+                        'deskripsi' => 'Ada chi 123 dan chi 789 dari jenis yang sama.',
+                        'opsi' => $hitung('min', 1, 2),
                     ],
                     [
                         'kunci' => 'straight',
@@ -666,6 +680,7 @@ class AturanFaanService
                     ['kunci' => 'tarik_sendiri', 'label' => 'Tarik sendiri', 'deskripsi' => 'Pemain menang dari ubin yang ditarik sendiri.', 'opsi' => []],
                     ['kunci' => 'buangan', 'label' => 'Makan buangan', 'deskripsi' => 'Pemain menang dari buangan lawan.', 'opsi' => []],
                     ['kunci' => 'ubin_menang', 'label' => 'Ubin menang adalah...', 'deskripsi' => 'Pilih kelompok atau ubin kemenangannya.', 'opsi' => [$dari($grupUbinTanpaAny, 'Dari ubin', 'terminal')]],
+                    ['kunci' => 'tunggu_satu', 'label' => 'Tunggu satu ubin (pasangan)', 'deskripsi' => 'Ubin menang menggenapkan pasangan (tanki/single wait).', 'opsi' => []],
                     ['kunci' => 'tertutup', 'label' => 'Tangan tertutup', 'deskripsi' => 'Tidak ada set yang dibuka.', 'opsi' => []],
                     ['kunci' => 'terbuka', 'label' => 'Ada set terbuka', 'deskripsi' => 'Tangan memiliki set yang dibuka.', 'opsi' => []],
                     ['kunci' => 'rebut_kong', 'label' => 'Rebut Kong', 'deskripsi' => 'Menang dengan mengambil ubin kong.', 'opsi' => []],
@@ -779,9 +794,9 @@ class AturanFaanService
             'satu_jenis', 'satu_jenis_honor' => [
                 'suit' => self::normalisasiSuitSyarat((string) ($opsi['suit'] ?? 'any')) ?? 'any',
             ],
-            'semua_honor', 'semua_terminal', 'ujung_honor', 'tanpa_honor', 'semua_tengah',
+            'semua_honor', 'semua_terminal', 'ujung_honor', 'tanpa_honor', 'semua_tengah', 'lima_jenis',
             'semua_pung', 'semua_chow', 'ada_kong', 'pong_1_9', 'setiap_set_ujung',
-            'tarik_sendiri', 'buangan', 'tertutup', 'terbuka', 'rebut_kong',
+            'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
             'menang_surga', 'menang_bumi', 'tanpa_bunga' => [],
             'jumlah_jenis' => $hitung(3),
@@ -810,6 +825,8 @@ class AturanFaanService
                 ...$hitung(7),
             ],
             'chi_tertentu' => self::normalisasiChowSyarat($opsi),
+            'chi_kembar' => $hitung(2, ['op' => 'min', 'n' => 1]),
+            'chi_ujung' => $hitung(2, ['op' => 'min', 'n' => 1]),
             'straight' => [
                 'suit' => match ((string) ($opsi['suit'] ?? 'same')) {
                     'mixed' => 'mixed',
@@ -878,10 +895,15 @@ class AturanFaanService
             $suit = (string) ($opsi['suit'] ?? 'any');
         }
 
+        // "Angka sama" hanya masuk akal bila dibandingkan di ketiga jenis.
+        if ($start === 'same') {
+            $suit = 'each';
+        }
+
         return [
-            'start' => $start === 'any' || (is_numeric($start) && (int) $start >= 1 && (int) $start <= 7)
-                ? ($start === 'any' ? 'any' : (int) $start)
-                : null,
+            'start' => in_array($start, ['any', 'same'], true)
+                ? $start
+                : ((is_numeric($start) && (int) $start >= 1 && (int) $start <= 7) ? (int) $start : null),
             'suit' => in_array($suit, ['any', 'each', 'w', 't', 'b'], true) ? $suit : null,
         ];
     }

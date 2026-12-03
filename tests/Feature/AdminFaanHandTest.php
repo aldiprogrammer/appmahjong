@@ -605,6 +605,53 @@ class AdminFaanHandTest extends TestCase
             ->assertJson(['cocok' => true, 'winning_hand' => true]);
     }
 
+    public function test_endpoint_coba_kombinasi_menilai_lima_jenis(): void
+    {
+        $syarat = [
+            ['grup' => 'ubin', 'kunci' => 'lima_jenis', 'opsi' => []],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z1', 'z1', 'z1', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w1', 't2', 't2', 'b3', 'b3', 'w4', 'w4', 't5', 't5', 'z1', 'z1', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w1', 't2', 't2', 'b3', 'b3', 'w4', 'w4', 't5', 't5', 'b6', 'b6', 'z1', 'z1'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't4', 't5', 't6', 'w7', 'w8', 'w9', 'z1', 'z1', 'z1', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't4', 't5', 't6', 't7', 't8', 't9', 'z1', 'z1', 'z1', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+    }
+
     public function test_endpoint_coba_kombinasi_menilai_angka_chi_dan_straight(): void
     {
         $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z5', 'z5'];
@@ -648,6 +695,145 @@ class AdminFaanHandTest extends TestCase
             ])
             ->assertOk()
             ->assertJson(['cocok' => false, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_chi_angka_sama_tiga_jenis(): void
+    {
+        $syarat = [
+            ['grup' => 'set', 'kunci' => 'chi_tertentu', 'opsi' => ['start' => 'same', 'suit' => 'each']],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't1', 't2', 't3', 'b1', 'b2', 'b3', 'w7', 'w8', 'w9', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w4', 'w5', 'w6', 't4', 't5', 't6', 'b4', 'b5', 'b6', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't1', 't2', 't3', 'b7', 'b8', 'b9', 'w7', 'w8', 'w9', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['w1', 'w2', 'w3', 't2', 't3', 't4', 'b3', 'b4', 'b5', 'w7', 'w8', 'w9', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'chi_tertentu', 'opsi' => ['start' => 'same', 'suit' => 'w']],
+                ],
+                'tiles' => ['w1', 'w2', 'w3', 't1', 't2', 't3', 'b7', 'b8', 'b9', 'w7', 'w8', 'w9', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_chi_kembar(): void
+    {
+        $syarat = [
+            ['grup' => 'set', 'kunci' => 'chi_kembar', 'opsi' => ['op' => 'min', 'n' => 1]],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b5', 'b6', 'b7', 'b5', 'b6', 'b7', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b5', 'b6', 'b7', 'b6', 'b7', 'b8', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b5', 'b6', 'b7', 't5', 't6', 't7', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b5', 'b6', 'b7', 'b1', 'b2', 'b3', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'chi_kembar', 'opsi' => ['op' => 'eq', 'n' => 2]],
+                ],
+                'tiles' => ['b5', 'b6', 'b7', 'b5', 'b6', 'b7', 'b5', 'b6', 'b7', 'b5', 'b6', 'b7', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_chi_ujung(): void
+    {
+        $syarat = [
+            ['grup' => 'set', 'kunci' => 'chi_ujung', 'opsi' => ['op' => 'min', 'n' => 1]],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b1', 'b2', 'b3', 'b7', 'b8', 'b9', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b1', 'b2', 'b3', 'w7', 'w8', 'w9', 't1', 't2', 't3', 't4', 't5', 't6', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'w1', 'w2', 'w3', 't1', 't2', 't3', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'chi_ujung', 'opsi' => ['op' => 'eq', 'n' => 2]],
+                ],
+                'tiles' => ['b1', 'b2', 'b3', 'b7', 'b8', 'b9', 'w1', 'w2', 'w3', 'w7', 'w8', 'w9', 'z5', 'z5'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
     }
 
     public function test_endpoint_coba_kombinasi_menilai_bentuk_tujuh_pasang(): void
@@ -764,5 +950,37 @@ class AdminFaanHandTest extends TestCase
             ])
             ->assertOk()
             ->assertJson(['cocok' => true, 'winning_hand' => true]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_tunggu_satu(): void
+    {
+        $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 't1', 't2', 't3', 't7', 't8', 't9', 'w9', 'w9'];
+        $syarat = [['grup' => 'menang', 'kunci' => 'tunggu_satu', 'opsi' => []]];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => $tiles,
+                'opsi' => ['winning_tile' => 'w9'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => $tiles,
+                'opsi' => ['winning_tile' => 'w1'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => $tiles,
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
     }
 }
