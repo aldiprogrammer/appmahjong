@@ -830,8 +830,8 @@ class AturanFaanService
                 'shape' => in_array($opsi['shape'] ?? '', [
                     'standard', 'seven-pairs', 'thirteen-orphans', 'nine-gates',
                     'four-concealed-pungs', 'all-kongs', 'jade-dragon', 'ruby-dragon',
-                                ['nilai' => 'great-three-dragons', 'label' => 'Tiga Naga Besar'],
-                    'small-four-winds', 'great-four-winds', 'big-four-winds',
+                    'pearl-dragon', 'small-three-dragons', 'great-three-dragons',
+                    'small-four-winds', 'great-four-winds', 'big-four-winds', 'all-green',
                 ], true)
                     ? (string) $opsi['shape']
                     : null,

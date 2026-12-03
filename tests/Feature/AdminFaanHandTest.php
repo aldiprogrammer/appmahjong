@@ -675,6 +675,57 @@ class AdminFaanHandTest extends TestCase
             ->assertJson(['cocok' => false, 'winning_hand' => true]);
     }
 
+    public function test_admin_bisa_menyimpan_syarat_bentuk_semua_hijau(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan('Aturan Rumah');
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Semua Hijau Custom',
+                'inggris' => 'Custom All Green',
+                'syarat' => [
+                    ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'all-green']],
+                ],
+                'faan_asli' => 10,
+                'faan' => 10,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('faanhands', [
+            'nama_faan' => 'Semua Hijau Custom',
+            'syarat' => json_encode([
+                ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'all-green']],
+            ]),
+        ]);
+    }
+
+    public function test_endpoint_coba_kombinasi_menilai_bentuk_semua_hijau(): void
+    {
+        $syarat = [
+            ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'all-green']],
+        ];
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b2', 'b2', 'b2', 'b3', 'b4', 'b5', 'b6', 'b6', 'b6', 'b8', 'b8', 'b8', 'z6', 'z6'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => false, 'winning_hand' => true]);
+
+        $this->admin()
+            ->postJson('/admin/faan-hands/coba-kombinasi', [
+                'syarat' => $syarat,
+                'tiles' => ['b2', 'b3', 'b4', 'b2', 'b3', 'b4', 'b6', 'b6', 'b6', 'z6', 'z6', 'z6', 'b8', 'b8'],
+            ])
+            ->assertOk()
+            ->assertJson(['cocok' => true, 'winning_hand' => true]);
+    }
+
     public function test_endpoint_coba_kombinasi_menilai_jumlah_dan_jenis_bunga(): void
     {
         $tiles = [
