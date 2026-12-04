@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Aturanmahjong;
+use App\Models\Faanhand;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Str;
 
@@ -89,6 +90,8 @@ class AturanFaanService
 
     public const KUNCI_EARTHLY_HAND = 'earthly hand';
 
+    public const KUNCI_BLESSING_OF_MAN = 'blessing of man';
+
     /**
      * Ejaan lama di database tetap dikenali supaya aturan yang sudah tersimpan
      * tidak perlu di-seed ulang ketika nama Inggrisnya diperbaiki.
@@ -154,7 +157,7 @@ class AturanFaanService
                 continue;
             }
 
-            $kode = $this->kunci((string) ($faanHand->kode ?: $faanHand->inggris));
+            $kode = $this->kunciBaris($faanHand);
             if ($kode === '') {
                 continue;
             }
@@ -235,6 +238,46 @@ class AturanFaanService
                 && ($faans !== [] || $kombinasiCustom !== [] || $daftarAturan !== []),
             'nama_faans' => $namaFaans,
         ];
+    }
+
+    /**
+     * Tentukan kunci kanonik sebuah baris Faan Hand.
+     *
+     * Admin tidak perlu hafal kode internal: kode, nama Inggris, lalu nama
+     * combo dicoba berurutan. Baris yang kodenya salah ejaan tetapi namanya
+     * cocok dengan definisi bawaan tetap dikenali.
+     */
+    private function kunciBaris(Faanhand $faanHand): string
+    {
+        $kandidat = [
+            (string) $faanHand->kode,
+            (string) $faanHand->inggris,
+            (string) $faanHand->nama_faan,
+        ];
+
+        $kunciPertama = '';
+
+        foreach ($kandidat as $nilai) {
+            $kunci = $this->kunci($nilai);
+            if ($kunci === '') {
+                continue;
+            }
+
+            if ($kunciPertama === '') {
+                $kunciPertama = $kunci;
+            }
+
+            if (FaanRuleDefinition::untukKode($kunci) !== null) {
+                return $kunci;
+            }
+
+            $kanonik = FaanRuleDefinition::kunciDariNama($nilai);
+            if ($kanonik !== null) {
+                return $kanonik;
+            }
+        }
+
+        return $kunciPertama;
     }
 
     public function terkonfigurasi(): bool
@@ -421,7 +464,7 @@ class AturanFaanService
         'menang' => [
             'tarik_sendiri', 'buangan', 'ubin_menang', 'tunggu_satu', 'tertutup', 'terbuka',
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
-            'kartu_terakhir', 'menang_surga', 'menang_bumi',
+            'kartu_terakhir', 'menang_surga', 'menang_bumi', 'menang_buangan_pertama',
         ],
         'bunga' => ['jumlah_bunga', 'bunga_sendiri', 'tanpa_bunga'],
         'gabungan' => ['salah_satu', 'semua'],
@@ -689,7 +732,8 @@ class AturanFaanService
                     ['kunci' => 'ganti_bunga', 'label' => 'Menang dari ganti bunga', 'deskripsi' => 'Menang dari ubin pengganti bunga.', 'opsi' => []],
                     ['kunci' => 'kartu_terakhir', 'label' => 'Kartu terakhir', 'deskripsi' => 'Menang dari kartu terakhir dinding.', 'opsi' => []],
                     ['kunci' => 'menang_surga', 'label' => 'Menang dari tangan awal', 'deskripsi' => 'Menang sebagai Timur dengan tangan awal.', 'opsi' => []],
-                    ['kunci' => 'menang_bumi', 'label' => 'Menang di giliran pertama', 'deskripsi' => 'Menang bukan Timur di giliran pertama.', 'opsi' => []],
+                    ['kunci' => 'menang_bumi', 'label' => 'Menang di giliran pertama (tarik sendiri)', 'deskripsi' => 'Menang tarik sendiri sebagai bukan Timur di giliran pertama (Earthly Hand).', 'opsi' => []],
+                    ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertama', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
                 ],
             ],
             [
@@ -798,7 +842,7 @@ class AturanFaanService
             'semua_pung', 'semua_chow', 'ada_kong', 'pong_1_9', 'setiap_set_ujung',
             'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
-            'menang_surga', 'menang_bumi', 'tanpa_bunga' => [],
+            'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga' => [],
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
                 'tile' => $kodeUbin($opsi['tile'] ?? ''),

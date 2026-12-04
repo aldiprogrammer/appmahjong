@@ -205,6 +205,7 @@ export default function PolaKartuBuilder({
     aturanSelectRef,
     kategoriFaans = [],
     presetSyarat = [],
+    presetFaan = [],
     daftarKartu = [],
     menggantikanPilihan = [],
 }) {
@@ -225,6 +226,7 @@ export default function PolaKartuBuilder({
         bonus_replacement: false,
         heavenly: false,
         earthly: false,
+        blessing: false,
     });
 
     const uji = useHttp({
@@ -239,6 +241,30 @@ export default function PolaKartuBuilder({
     const kategoriTerpilih = kategoriFaans.find((item) => String(item.id) === String(data.id_kategorifaan));
     const adalahLimit = String(kategoriTerpilih?.nama ?? '').toLowerCase().includes('limit');
     const labelKartu = Object.fromEntries(daftarKartu.map((kartu) => [kartu.code, kartu.label]));
+
+    const pilihPresetFaan = (kode) => {
+        const preset = presetFaan.find((item) => item.kode === kode);
+        if (! preset) {
+            return;
+        }
+
+        const kategoriCocok = kategoriFaans.find(
+            (item) => String(item.nama ?? '').toLowerCase() === String(preset.kategori ?? '').toLowerCase(),
+        );
+
+        setData('nama_faan', preset.nama);
+        setData('inggris', preset.inggris);
+        setData('kode', preset.kode);
+        setData('label_hasil', preset.label_hasil);
+        setData('faan', preset.faan);
+        setData('faan_asli', preset.faan);
+        setData('pola_kartu', '');
+        setData('syarat', preset.syarat ?? []);
+
+        if (kategoriCocok) {
+            setData('id_kategorifaan', String(kategoriCocok.id));
+        }
+    };
 
     const tambahSyarat = (item, induk = null) => {
         const preset = cariPreset(presetSyarat, item.kunci);
@@ -421,6 +447,30 @@ export default function PolaKartuBuilder({
                         {daftarSyarat.length} syarat aktif
                     </span>
                 </div>
+
+                {presetFaan.length > 0 && (
+                    <div className="mt-4">
+                        <label htmlFor="preset_faan" className="mb-1.5 block text-xs font-semibold text-emerald-900">
+                            Isi otomatis dari daftar standar
+                        </label>
+                        <select
+                            id="preset_faan"
+                            value=""
+                            onChange={(event) => pilihPresetFaan(event.target.value)}
+                            className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-sm text-emerald-900 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                        >
+                            <option value="">Pilih kondisi tangan — nama, kode, faan, dan syarat terisi otomatis</option>
+                            {presetFaan.map((item) => (
+                                <option key={item.kode} value={item.kode}>
+                                    {item.nama} — {item.inggris}
+                                </option>
+                            ))}
+                        </select>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-800/70">
+                            Tidak perlu mengetik kode. Pilih dari daftar, lalu sesuaikan bila perlu.
+                        </p>
+                    </div>
+                )}
 
                 <div className="mt-4 grid gap-2 sm:grid-cols-3">
                     {LANGKAH.map((langkah, indeks) => (
@@ -957,6 +1007,7 @@ export default function PolaKartuBuilder({
                             ['bonus_replacement', 'Ganti bunga'],
                             ['heavenly', 'Menang dari tangan awal'],
                             ['earthly', 'Menang di giliran pertama'],
+                            ['blessing', 'Menang buangan putaran pertama'],
                         ].map(([kunci, label]) => (
                             <label key={kunci} className="flex items-center gap-2 text-xs font-medium text-slate-700">
                                 <input

@@ -462,7 +462,7 @@ class FaanRuleDefinition
                 'faan_asli' => '10',
                 'faan' => '10',
                 'label_hasil' => 'Blessing Of Man',
-                'syarat' => [self::syarat('menang', 'menang_bumi')],
+                'syarat' => [self::syarat('menang', 'menang_buangan_pertama')],
             ],
             '258 pair' => [
                 'kategori' => 'Combo Tangan',
@@ -494,6 +494,36 @@ class FaanRuleDefinition
         $kode = self::kode($kode);
 
         return self::semua()[$kode] ?? null;
+    }
+
+    /**
+     * Cari kode kanonik dari nama tampilan (Indonesia), nama Inggris, atau
+     * kodenya. Dipakai supaya baris Faan Hand tetap dikenali walaupun kolom
+     * kode diisi dengan ejaan yang berbeda.
+     */
+    public static function kunciDariNama(string $nama): ?string
+    {
+        $kode = self::kode($nama);
+        if ($kode === '') {
+            return null;
+        }
+
+        $semua = self::semua();
+        if (isset($semua[$kode])) {
+            return $kode;
+        }
+
+        foreach ($semua as $kunci => $definisi) {
+            if ($kode === self::kode((string) ($definisi['nama'] ?? ''))) {
+                return (string) $kunci;
+            }
+
+            if ($kode === self::kode((string) ($definisi['inggris'] ?? ''))) {
+                return (string) $kunci;
+            }
+        }
+
+        return null;
     }
 
     public static function kode(string $nama): string

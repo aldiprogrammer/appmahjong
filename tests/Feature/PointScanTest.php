@@ -422,6 +422,38 @@ class PointScanTest extends TestCase
         $this->assertSame(['地和 (Earthly Hand)'], array_column($keduanya['faan_details'], 'label'));
     }
 
+    public function test_hk_membedakan_earthly_tarik_sendiri_dan_blessing_buangan_pertama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = [
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1',
+        ];
+        $kombinasi = app(MahjongCombinationService::class);
+
+        $earthly = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z2',
+            'self_draw' => true,
+            'earthly' => true,
+        ]);
+        $labelEarthly = array_column($earthly['faan_details'], 'label');
+        $this->assertContains('地和 (Earthly Hand)', $labelEarthly);
+        $this->assertNotContains('Blessing Of Man', $labelEarthly);
+
+        $blessing = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z2',
+            'self_draw' => false,
+            'blessing' => true,
+        ]);
+        $labelBlessing = array_column($blessing['faan_details'], 'label');
+        $this->assertContains('Blessing Of Man', $labelBlessing);
+        $this->assertNotContains('地和 (Earthly Hand)', $labelBlessing);
+        $this->assertSame(
+            10,
+            collect($blessing['faan_details'])->firstWhere('label', 'Blessing Of Man')['faan'],
+        );
+    }
+
     public function test_hk_klasik_mendeteksi_own_flower_dari_bunga_pada_foto(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -773,6 +805,35 @@ class PointScanTest extends TestCase
                 ->where('faanValues.heavenly', 13)
                 ->where('faanValues.earthly', 13)
             );
+    }
+
+    public function test_kartu_menyimpan_blessing_of_man_terpisah_dari_earthly(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1'];
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, $tiles, MahjongCombinationService::MODE_HK);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z1',
+                'blessing' => 1,
+                'earthly' => 1,
+                'heavenly' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+
+        $this->assertTrue($scan->is_blessing);
+        $this->assertFalse($scan->is_earthly);
+        $this->assertFalse($scan->is_heavenly);
+        $this->assertFalse($scan->is_self_draw);
+        $this->assertSame('z2', $scan->seat_wind);
+        $this->assertContains('Blessing Of Man', array_column($scan->faan_details ?? [], 'label'));
+        $this->assertNotContains('地和 (Earthly Hand)', array_column($scan->faan_details ?? [], 'label'));
     }
 
     public function test_kartu_dapat_menonaktifkan_concealed_hand(): void
@@ -2836,6 +2897,97 @@ class PointScanTest extends TestCase
                 ->component('User/Point')
                 ->where('aturanPoint.tersedia', true)
                 ->where('aturanPoint.mode', MahjongCombinationService::MODE_CHICKEN)
+            );
+    }
+
+    public function test_halaman_hasil_mengirim_kondisi_tangan_dari_aturan_aktif(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScan($pengguna, self::WINNING_TILES);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->has('kondisiTangan', 11)
+                ->where('kondisiTangan.0.key', 'selfDraw')
+                ->where('kondisiTangan.0.label', 'Tarik Sendiri')
+                ->where('kondisiTangan.0.faan', 1)
+                ->where('kondisiTangan.9.key', 'earthly')
+                ->where('kondisiTangan.9.label', 'Menang di giliran pertama')
+                ->where('kondisiTangan.9.faan', 13)
+                ->where('kondisiTangan.10.key', 'blessing')
+                ->where('kondisiTangan.10.label', 'Menang buangan putaran pertama')
+                ->where('kondisiTangan.10.faan', 10)
+            );
+    }
+
+    public function test_halaman_hasil_menyembunyikan_kondisi_yang_tidak_aktif_atau_bernilai_nol(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Faanhand::query()
+            ->whereIn('kode', [
+                'last tile',
+                'robbing the kong',
+                'win on kong replacement',
+                'win on double kong',
+                'win on bonus replacement',
+                'heavenly hand',
+            ])
+            ->update(['is_active' => false]);
+
+        Faanhand::query()
+            ->where('kode', 'earthly hand')
+            ->update(['faan' => '0']);
+
+        Faanhand::query()
+            ->whereIn('kode', ['Blessing Of Man', 'blessing of man'])
+            ->update(['faan' => '0']);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScan($pengguna, self::WINNING_TILES);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->has('kondisiTangan', 3)
+                ->where('kondisiTangan.0.key', 'selfDraw')
+                ->where('kondisiTangan.1.key', 'concealed')
+                ->where('kondisiTangan.2.key', 'noFlowers')
+            );
+    }
+
+    public function test_kondisi_tangan_tetap_dikenali_walau_kode_baris_berbeda_ejaan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Faanhand::query()
+            ->where('kode', 'last tile')
+            ->update([
+                'kode' => 'Moon Under The Sea',
+                'inggris' => 'Moon Under The Sea',
+                'nama_faan' => 'Ubin terakhir dinding',
+                'faan' => '1',
+            ]);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScan($pengguna, self::WINNING_TILES);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('faanValues.lastTile', 1)
+                ->has('kondisiTangan', 11)
+                ->where('kondisiTangan.3.key', 'lastTile')
+                ->where('kondisiTangan.3.label', 'Ubin terakhir dinding')
             );
     }
 

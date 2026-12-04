@@ -7,8 +7,8 @@ use App\Models\Aturanmahjong;
 use App\Models\Faanhand;
 use App\Models\Kategorifaan;
 use App\Services\AturanFaanService;
-use App\Services\MahjongCombinationService;
 use App\Services\FaanRuleDefinition;
+use App\Services\MahjongCombinationService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,11 +58,35 @@ class FaanHandController extends Controller
                 ->get(['id', 'nama']),
             'daftarKartu' => $kombinasi->daftarKartu(),
             'presetSyarat' => AturanFaanService::daftarSyaratKombinasi(),
+            'presetFaan' => $this->presetFaan(),
             'menggantikanPilihan' => $this->menggantikanPilihan(),
             'filters' => [
                 'search' => $search,
             ],
         ]);
+    }
+
+    /**
+     * Daftar faan bawaan untuk mengisi form otomatis, supaya admin tidak perlu
+     * mengetik kode internal saat menambah kondisi tangan.
+     *
+     * @return array<int, array{kode: string, nama: string, inggris: string, kategori: string, faan: string, label_hasil: string, syarat: array<int, array<string, mixed>>}>
+     */
+    private function presetFaan(): array
+    {
+        return collect(FaanRuleDefinition::semua())
+            ->map(fn (array $definisi, string $kode): array => [
+                'kode' => $kode,
+                'nama' => (string) ($definisi['nama'] ?? $kode),
+                'inggris' => (string) ($definisi['inggris'] ?? $definisi['nama'] ?? $kode),
+                'kategori' => (string) ($definisi['kategori'] ?? ''),
+                'faan' => (string) ($definisi['faan'] ?? '1'),
+                'label_hasil' => (string) ($definisi['label_hasil'] ?? ''),
+                'syarat' => is_array($definisi['syarat'] ?? null) ? $definisi['syarat'] : [],
+            ])
+            ->sortBy('nama')
+            ->values()
+            ->all();
     }
 
     /**
@@ -125,6 +149,7 @@ class FaanHandController extends Controller
             'opsi.bonus_replacement' => ['nullable', 'boolean'],
             'opsi.heavenly' => ['nullable', 'boolean'],
             'opsi.earthly' => ['nullable', 'boolean'],
+            'opsi.blessing' => ['nullable', 'boolean'],
         ], [
             'tiles.required' => 'Pilih ubin untuk dicoba dulu.',
             'tiles.array' => 'Daftar ubin tidak valid.',
@@ -321,7 +346,6 @@ class FaanHandController extends Controller
 
         return $data;
     }
-
 
     /**
      * @param  array<int, mixed>  $syarat

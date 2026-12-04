@@ -34,6 +34,7 @@ class MahjongScan extends Model
         'is_bonus_replacement',
         'is_heavenly',
         'is_earthly',
+        'is_blessing',
         'status',
         'confirmed_at',
     ];
@@ -58,6 +59,7 @@ class MahjongScan extends Model
             'is_bonus_replacement' => 'boolean',
             'is_heavenly' => 'boolean',
             'is_earthly' => 'boolean',
+            'is_blessing' => 'boolean',
             'confirmed_at' => 'datetime',
         ];
     }

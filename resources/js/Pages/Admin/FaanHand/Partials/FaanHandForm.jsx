@@ -12,6 +12,7 @@ export default function FaanHandForm({
     aturanSelectRef,
     kategoriFaans = [],
     presetSyarat = [],
+    presetFaan = [],
     daftarKartu = [],
     menggantikanPilihan = [],
 }) {
@@ -25,6 +26,7 @@ export default function FaanHandForm({
                 aturanSelectRef={aturanSelectRef}
                 kategoriFaans={kategoriFaans}
                 presetSyarat={presetSyarat}
+                presetFaan={presetFaan}
                 daftarKartu={daftarKartu}
                 menggantikanPilihan={menggantikanPilihan}
             />

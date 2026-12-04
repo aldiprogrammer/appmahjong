@@ -19,7 +19,7 @@ function CloseIcon() {
     );
 }
 
-export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, daftarKartu, menggantikanPilihan, filters }) {
+export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, presetFaan, daftarKartu, menggantikanPilihan, filters }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters?.search ?? '');
     const [successMessage, setSuccessMessage] = useState(flash?.success ?? null);
@@ -545,6 +545,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                 aturanSelectRef={aturanSelectRef}
                                 kategoriFaans={kategoriFaans ?? []}
                                 presetSyarat={presetSyarat ?? []}
+                                presetFaan={presetFaan ?? []}
                                 daftarKartu={daftarKartu ?? []}
                                 menggantikanPilihan={menggantikanPilihan ?? []}
                             />

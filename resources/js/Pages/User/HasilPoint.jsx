@@ -56,16 +56,17 @@ const POSISI_DUDUK = [
 ];
 
 const KONDISI_HK = [
-    { key: 'selfDraw', label: 'Menang sendiri', hanzi: '', hint: 'Self Draw', faanKey: 'selfDraw' },
-    { key: 'concealed', label: 'Kartu tertutup', hanzi: '', hint: 'Concealed Hand', faanKey: 'concealed' },
-    { key: 'noFlowers', label: 'Tanpa bunga', hanzi: '', hint: 'No Flowers', faanKey: 'noFlowers' },
-    { key: 'lastTile', label: 'Kartu terakhir', hanzi: '', hint: 'Last Tile', faanKey: 'lastTile' },
-    { key: 'robbingKong', label: 'Merebut kong', hanzi: '', hint: 'Robbing Kong', faanKey: 'robbingKong' },
-    { key: 'kongReplacement', label: 'Kartu pengganti kong', hanzi: '', hint: 'Kong Replacement', faanKey: 'kongReplacement' },
-    { key: 'doubleKong', label: 'Kong dobel', hanzi: '', hint: 'Double Kong — tidak digabung ganti kong', faanKey: 'doubleKong' },
-    { key: 'bonusReplacement', label: 'Kartu pengganti bunga', hanzi: '', hint: 'Bonus Replacement', faanKey: 'bonusReplacement' },
-    { key: 'heavenly', label: 'Menang dari tangan awal', hanzi: '', hint: 'Heavenly Hand · dealer Timur', faanKey: 'heavenly' },
-    { key: 'earthly', label: 'Menang giliran pertama', hanzi: '', hint: 'Earthly Hand · bukan dealer', faanKey: 'earthly' },
+    { key: 'selfDraw', label: 'Menang sendiri', hint: 'Self Draw' },
+    { key: 'concealed', label: 'Kartu tertutup', hint: 'Concealed Hand' },
+    { key: 'noFlowers', label: 'Tanpa bunga', hint: 'No Flowers' },
+    { key: 'lastTile', label: 'Kartu terakhir', hint: 'Last Tile' },
+    { key: 'robbingKong', label: 'Merebut kong', hint: 'Robbing Kong' },
+    { key: 'kongReplacement', label: 'Kartu pengganti kong', hint: 'Kong Replacement' },
+    { key: 'doubleKong', label: 'Kong dobel', hint: 'Double Kong — tidak digabung ganti kong' },
+    { key: 'bonusReplacement', label: 'Kartu pengganti bunga', hint: 'Bonus Replacement' },
+    { key: 'heavenly', label: 'Menang dari tangan awal', hint: 'Heavenly Hand · dealer Timur' },
+    { key: 'earthly', label: 'Menang giliran pertama', hint: 'Earthly Hand · tarik sendiri · bukan dealer' },
+    { key: 'blessing', label: 'Menang buangan putaran pertama', hint: 'Blessing Of Man · buangan non-dealer' },
 ];
 
 const normalisasiKondisi = (kondisi) => {
@@ -75,19 +76,21 @@ const normalisasiKondisi = (kondisi) => {
         hasil.kongReplacement = false;
     }
 
-    // Kejadian limit berdiri sendiri: tidak bisa digabung dengan ganti kartu.
-    if (hasil.heavenly || hasil.earthly) {
+    // Kejadian putaran pertama berdiri sendiri: tidak bisa digabung dengan
+    // ganti kartu. Earthly (tarik sendiri) dan Blessing (buangan) eksklusif.
+    if (hasil.heavenly || hasil.earthly || hasil.blessing) {
         hasil.kongReplacement = false;
         hasil.doubleKong = false;
         hasil.bonusReplacement = false;
-        hasil.heavenly = hasil.heavenly && ! hasil.earthly;
+        hasil.earthly = hasil.earthly && ! hasil.blessing;
+        hasil.heavenly = hasil.heavenly && ! hasil.earthly && ! hasil.blessing;
     }
 
-    if (hasil.kongReplacement || hasil.doubleKong || hasil.bonusReplacement || hasil.heavenly) {
+    if (hasil.kongReplacement || hasil.doubleKong || hasil.bonusReplacement || hasil.heavenly || hasil.earthly) {
         hasil.selfDraw = true;
     }
 
-    if (hasil.earthly) {
+    if (hasil.blessing) {
         hasil.selfDraw = false;
     }
 
@@ -99,7 +102,7 @@ const normalisasiAngin = (kondisi, angin) => {
         return 'z1';
     }
 
-    if (kondisi.earthly && (!angin || angin === 'z1')) {
+    if ((kondisi.earthly || kondisi.blessing) && (!angin || angin === 'z1')) {
         return 'z2';
     }
 
@@ -336,11 +339,15 @@ export default function HasilPoint({
     hkMaxFaan = 13,
     hkKelipatan = false,
     faanValues = {},
+    kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     pembayaranPoint = null,
 }) {
     const { flash } = usePage().props;
     const modePenilaian = aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
+    const daftarKondisi = Array.isArray(kondisiTangan)
+        ? kondisiTangan
+        : KONDISI_HK.filter((item) => (faanValues[item.key] ?? 0) > 0);
 
     const [tiles, setTiles] = useState(scan.tiles ?? []);
     const [seatWind, setSeatWind] = useState(scan.seat_wind ?? '');
@@ -355,6 +362,7 @@ export default function HasilPoint({
         bonusReplacement: Boolean(scan.is_bonus_replacement),
         heavenly: Boolean(scan.is_heavenly),
         earthly: Boolean(scan.is_earthly),
+        blessing: Boolean(scan.is_blessing),
     });
     const [winningTile, setWinningTile] = useState(scan.winning_tile ?? null);
     const [jenisBukaan, setJenisBukaan] = useState(null);
@@ -414,6 +422,7 @@ export default function HasilPoint({
             bonusReplacement: Boolean(sumber?.is_bonus_replacement),
             heavenly: Boolean(sumber?.is_heavenly),
             earthly: Boolean(sumber?.is_earthly),
+            blessing: Boolean(sumber?.is_blessing),
         },
     });
 
@@ -432,6 +441,7 @@ export default function HasilPoint({
             bonus_replacement: flags.bonusReplacement ? 1 : 0,
             heavenly: flags.heavenly ? 1 : 0,
             earthly: flags.earthly ? 1 : 0,
+            blessing: flags.blessing ? 1 : 0,
         };
     };
 
@@ -450,10 +460,22 @@ export default function HasilPoint({
     };
 
     const ubahOpsi = (override) => {
-        const kondisiBaru = normalisasiKondisi({
+        const kondisiDipilih = {
             ...kondisi,
             ...(override.kondisi ?? {}),
-        });
+        };
+
+        // Earthly (tarik sendiri) dan Blessing (buangan) saling eksklusif;
+        // memilih satu membatalkan pilihan kondisi lainnya.
+        if (override.kondisi?.earthly) {
+            kondisiDipilih.blessing = false;
+        }
+
+        if (override.kondisi?.blessing) {
+            kondisiDipilih.earthly = false;
+        }
+
+        const kondisiBaru = normalisasiKondisi(kondisiDipilih);
         const anginBaru = normalisasiAngin(
             kondisiBaru,
             'seatWind' in override ? override.seatWind : seatWind,
@@ -583,6 +605,7 @@ export default function HasilPoint({
             bonusReplacement: Boolean(scan.is_bonus_replacement),
             heavenly: Boolean(scan.is_heavenly),
             earthly: Boolean(scan.is_earthly),
+            blessing: Boolean(scan.is_blessing),
         });
         setWinningTile(scan.winning_tile ?? null);
     }, [
@@ -594,6 +617,7 @@ export default function HasilPoint({
         scan.is_bonus_replacement,
         scan.is_heavenly,
         scan.is_earthly,
+        scan.is_blessing,
     ]);
 
     useEffect(() => {
@@ -997,7 +1021,12 @@ export default function HasilPoint({
                                         <div className="mt-4">
                                             <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">Kondisi tangan</p>
                                             <div className="mt-2 grid gap-2">
-                                                {KONDISI_HK.map((item) => {
+                                                {daftarKondisi.length === 0 && (
+                                                    <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-[11px] text-slate-500">
+                                                        Tidak ada kondisi tangan yang dikonfigurasi pada aturan aktif.
+                                                    </p>
+                                                )}
+                                                {daftarKondisi.map((item) => {
                                                     const aktif = Boolean(kondisi[item.key]);
 
                                                     return (
@@ -1026,7 +1055,7 @@ export default function HasilPoint({
                                                                 <span className="block text-[10px] text-slate-400">{item.hint}</span>
                                                             </span>
                                                             <span className="shrink-0 text-[10px] font-black text-fuchsia-700">
-                                                                +{faanValues[item.faanKey] ?? 0}
+                                                                +{item.faan ?? faanValues[item.key] ?? 0}
                                                             </span>
                                                         </label>
                                                     );

@@ -82,7 +82,7 @@ class MahjongCombinationService
      * Opsi lain diabaikan pada mode chicken.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool, double_kong?: bool, bonus_replacement?: bool, heavenly?: bool, earthly?: bool}  $opsi
+     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool, double_kong?: bool, bonus_replacement?: bool, heavenly?: bool, earthly?: bool, blessing?: bool}  $opsi
      * @return array{
      *     tiles: array<int, string>,
      *     flowers: array<int, string>,
@@ -158,7 +158,7 @@ class MahjongCombinationService
 
     /**
      * @param  array<string, mixed>  $opsi
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function normalisasiOpsiHk(array $opsi): array
     {
@@ -170,6 +170,7 @@ class MahjongCombinationService
         $kongReplacement = (bool) ($opsi['kong_replacement'] ?? false);
         $heavenly = (bool) ($opsi['heavenly'] ?? false);
         $earthly = (bool) ($opsi['earthly'] ?? false);
+        $blessing = (bool) ($opsi['blessing'] ?? false);
 
         // Kong dobel dan ganti kong adalah satu kejadian yang sama, jadi tidak
         // boleh dihitung dua kali. Ubin ganti selalu diambil dari dinding.
@@ -177,28 +178,32 @@ class MahjongCombinationService
             $kongReplacement = false;
         }
 
-        // Limit hand berdiri sendiri dan tidak digabung dengan ganti kartu.
-        if ($heavenly || $earthly) {
+        // Kejadian putaran pertama berdiri sendiri dan tidak digabung dengan
+        // ganti kartu. Blessing of Man (menang buangan) tidak sama dengan
+        // Earthly Hand (menang tarik sendiri), jadi keduanya saling eksklusif.
+        if ($heavenly || $earthly || $blessing) {
             $kongReplacement = false;
             $doubleKong = false;
             $bonusReplacement = false;
-            $heavenly = $heavenly && ! $earthly;
+            $earthly = $earthly && ! $blessing;
+            $heavenly = $heavenly && ! $earthly && ! $blessing;
         }
 
         $selfDraw = (bool) ($opsi['self_draw'] ?? false)
             || $kongReplacement
             || $doubleKong
             || $bonusReplacement
-            || $heavenly;
+            || $heavenly
+            || $earthly;
 
-        if ($earthly) {
+        if ($blessing) {
             $selfDraw = false;
         }
 
-        // Heavenly hanya untuk dealer Timur; Earthly untuk pemain bukan dealer.
+        // Heavenly untuk dealer Timur; Earthly dan Blessing untuk bukan dealer.
         if ($heavenly) {
             $seat = 'z1';
-        } elseif ($earthly && (! in_array($seat, $angin, true) || $seat === 'z1')) {
+        } elseif (($earthly || $blessing) && (! in_array($seat, $angin, true) || $seat === 'z1')) {
             $seat = 'z2';
         }
 
@@ -216,6 +221,7 @@ class MahjongCombinationService
             'bonus_replacement' => $bonusReplacement,
             'heavenly' => $heavenly,
             'earthly' => $earthly,
+            'blessing' => $blessing,
         ];
     }
 
@@ -297,7 +303,7 @@ class MahjongCombinationService
      * Faan yang dihitung menjadi point.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<string, mixed>
      */
@@ -786,7 +792,8 @@ class MahjongCombinationService
             'ganti_bunga' => $opsi['bonus_replacement'],
             'kartu_terakhir' => $opsi['last_tile'],
             'menang_surga' => $opsi['heavenly'] && $opsi['seat_wind'] === 'z1' && $opsi['self_draw'],
-            'menang_bumi' => $opsi['earthly'] && ! $opsi['self_draw'] && $opsi['seat_wind'] !== null && $opsi['seat_wind'] !== 'z1',
+            'menang_bumi' => $opsi['earthly'] && $opsi['self_draw'] && $opsi['seat_wind'] !== null && $opsi['seat_wind'] !== 'z1',
+            'menang_buangan_pertama' => ($opsi['blessing'] ?? false) && ! $opsi['self_draw'] && $opsi['seat_wind'] !== null && $opsi['seat_wind'] !== 'z1',
             'ubin_menang' => $opsi['winning_tile'] !== null
                 && $this->cocokGrupUbin($opsi['winning_tile'], $dari, $opsi),
             'tunggu_satu' => $this->tungguSatuUbin($dekomposisi, $opsi),
@@ -1535,6 +1542,7 @@ class MahjongCombinationService
     {
         return $this->nagaWarna($dekomposisi, 'z5', 'w', ['1', '5', '7', '9']);
     }
+
     /**
      * Naga Mutiara / Pearl Dragon: Naga Putih + 3 set Pong/Kong Tong ganjil (1,5,7,9)
      * + pasangan Tong.
@@ -1586,7 +1594,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1601,7 +1609,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1678,6 +1686,7 @@ class MahjongCombinationService
                 'details' => $detailLimit,
             ];
         }
+
         return [
             'faan' => array_sum(array_column($detailBiasa, 'faan')),
             'details' => $details,
@@ -1688,7 +1697,7 @@ class MahjongCombinationService
      * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand.
      *
      * @param  array<string, int>  $counts
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<int, array{label: string, faan: int, nama_faan?: string}>
      */
@@ -1710,8 +1719,10 @@ class MahjongCombinationService
                 $details[] = $detail;
             }
         }
+
         return array_map(fn (array $detail): array => $this->bersihDetail($detail), $details);
     }
+
     /**
      * Syarat apa pun yang hanya memakai jumlah ubin, angin/naga, menang, atau bunga
      * boleh ditumpuk pada bentuk khusus seperti tujuh pasang. Syarat berbasis set
@@ -1726,8 +1737,10 @@ class MahjongCombinationService
                 return false;
             }
         }
+
         return true;
     }
+
     /**
      * Detail satu aturan dari daftar aturan aktif.
      *
@@ -1749,12 +1762,15 @@ class MahjongCombinationService
             }
             $pakaiPlaceholder = str_contains($label, '{ubin}');
             $tile = (string) ($ubin[0] ?? '');
+
             return [
                 $this->buatDetail($pakaiPlaceholder ? str_replace('{ubin}', self::LABEL_KARTU[$tile] ?? $tile, $label) : $label, $aturan),
             ];
         }
+
         return [$this->buatDetail($label, $aturan)];
     }
+
     /**
      * @param  array<string, mixed>  $aturan
      * @return array{label: string, faan: int, nama_faan?: string}
@@ -1768,8 +1784,10 @@ class MahjongCombinationService
         if ($aturan['definisi']) {
             $detail['nama_faan'] = (string) ($aturan['nama'] ?? '');
         }
+
         return $detail;
     }
+
     /**
      * @param  array<string, mixed>  $detail
      * @return array{label: string, faan: int, nama_faan?: string}
@@ -1783,8 +1801,10 @@ class MahjongCombinationService
         if (($detail['nama_faan'] ?? null) !== null) {
             $hasil['nama_faan'] = (string) $detail['nama_faan'];
         }
+
         return $hasil;
     }
+
     /**
      * @param  array<string, mixed>  $aturan
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
@@ -1803,6 +1823,7 @@ class MahjongCombinationService
                         $tileHasil[] = (string) ($meld['tiles'][0] ?? '');
                     }
                 }
+
                 continue;
             }
             if ($kunci !== 'pung_dari' && $kunci !== 'jenis_set') {
@@ -1828,6 +1849,7 @@ class MahjongCombinationService
                 $tileHasil[] = (string) ($meld['tiles'][0] ?? '');
             }
         }
+
         return array_values(array_unique(array_filter($tileHasil)));
     }
 

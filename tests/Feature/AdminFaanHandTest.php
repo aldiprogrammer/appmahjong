@@ -90,6 +90,8 @@ class AdminFaanHandTest extends TestCase
                 ->where('faanHands.data.0.kategori_faan.nama', 'Hand Khusus')
                 ->has('aturanMahjongs', 1)
                 ->has('kategoriFaans', 1)
+                ->has('presetFaan')
+                ->where('presetFaan', fn ($items): bool => collect($items)->contains('kode', 'robbing the kong'))
             );
     }
 

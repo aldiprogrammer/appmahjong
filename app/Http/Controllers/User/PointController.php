@@ -31,6 +31,23 @@ class PointController extends Controller
 
     private const SUMBER_MAKAN_BUANGAN = 'makan_buangan';
 
+    /**
+     * @var array<string, array{key: string, label: string, hint: string}>
+     */
+    private const KONDISI_TANGAN = [
+        AturanFaanService::KUNCI_SELF_DRAW => ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'Self Draw'],
+        AturanFaanService::KUNCI_CONCEALED_HAND => ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Concealed Hand'],
+        AturanFaanService::KUNCI_NO_FLOWERS => ['key' => 'noFlowers', 'label' => 'Tanpa bunga', 'hint' => 'No Flowers'],
+        AturanFaanService::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Kartu terakhir', 'hint' => 'Last Tile'],
+        AturanFaanService::KUNCI_ROBBING_THE_KONG => ['key' => 'robbingKong', 'label' => 'Merebut kong', 'hint' => 'Robbing Kong'],
+        AturanFaanService::KUNCI_WIN_ON_KONG_REPLACEMENT => ['key' => 'kongReplacement', 'label' => 'Kartu pengganti kong', 'hint' => 'Kong Replacement'],
+        AturanFaanService::KUNCI_WIN_ON_DOUBLE_KONG => ['key' => 'doubleKong', 'label' => 'Kong dobel', 'hint' => 'Double Kong — tidak digabung ganti kong'],
+        AturanFaanService::KUNCI_WIN_ON_BONUS_REPLACEMENT => ['key' => 'bonusReplacement', 'label' => 'Kartu pengganti bunga', 'hint' => 'Bonus Replacement'],
+        AturanFaanService::KUNCI_HEAVENLY_HAND => ['key' => 'heavenly', 'label' => 'Menang dari tangan awal', 'hint' => 'Heavenly Hand · dealer Timur'],
+        AturanFaanService::KUNCI_EARTHLY_HAND => ['key' => 'earthly', 'label' => 'Menang giliran pertama', 'hint' => 'Earthly Hand · tarik sendiri · bukan dealer'],
+        AturanFaanService::KUNCI_BLESSING_OF_MAN => ['key' => 'blessing', 'label' => 'Menang buangan putaran pertama', 'hint' => 'Blessing Of Man · buangan non-dealer · tanpa Chi/Pong/Kong'],
+    ];
+
     public function __construct(
         private readonly MahjongScanImageService $gambarScan,
         private readonly MahjongCombinationService $kombinasi,
@@ -289,6 +306,7 @@ class PointController extends Controller
             'is_bonus_replacement' => $opsi['bonus_replacement'],
             'is_heavenly' => $opsi['heavenly'],
             'is_earthly' => $opsi['earthly'],
+            'is_blessing' => $opsi['blessing'],
         ];
 
         if ($this->kejadianSelfDraw($opsi)) {
@@ -516,7 +534,7 @@ class PointController extends Controller
     }
 
     /**
-     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, faanValues: array<string, int>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null}
+     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, faanValues: array<string, int>, kondisiTangan: array<int, array{key: string, label: string, hint: string, faan: int}>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null}
      */
     private function propsPenilaian(): array
     {
@@ -528,6 +546,7 @@ class PointController extends Controller
             'hkMaxFaan' => $this->aturanFaan->batasFaan(),
             'hkKelipatan' => $this->aturanFaan->hitungKelipatan(),
             'faanValues' => $faan,
+            'kondisiTangan' => $this->kondisiTangan(),
             'aturanPoint' => [
                 'tersedia' => $this->aturanFaan->terkonfigurasi(),
                 'nama' => $this->aturanFaan->namaAturan(),
@@ -611,6 +630,7 @@ class PointController extends Controller
             'bonus_replacement' => ['nullable', 'boolean'],
             'heavenly' => ['nullable', 'boolean'],
             'earthly' => ['nullable', 'boolean'],
+            'blessing' => ['nullable', 'boolean'],
             'pemenang_id' => [
                 'nullable',
                 'string',
@@ -697,7 +717,8 @@ class PointController extends Controller
         return (bool) ($opsi['kong_replacement'] ?? false)
             || (bool) ($opsi['double_kong'] ?? false)
             || (bool) ($opsi['bonus_replacement'] ?? false)
-            || (bool) ($opsi['heavenly'] ?? false);
+            || (bool) ($opsi['heavenly'] ?? false)
+            || (bool) ($opsi['earthly'] ?? false);
     }
 
     /**
@@ -713,11 +734,14 @@ class PointController extends Controller
             $opsi['kong_replacement'] = false;
         }
 
-        if (($opsi['heavenly'] ?? false) || ($opsi['earthly'] ?? false)) {
+        if (($opsi['heavenly'] ?? false) || ($opsi['earthly'] ?? false) || ($opsi['blessing'] ?? false)) {
             $opsi['kong_replacement'] = false;
             $opsi['double_kong'] = false;
             $opsi['bonus_replacement'] = false;
-            $opsi['heavenly'] = ($opsi['heavenly'] ?? false) && ! ($opsi['earthly'] ?? false);
+            $opsi['earthly'] = ($opsi['earthly'] ?? false) && ! ($opsi['blessing'] ?? false);
+            $opsi['heavenly'] = ($opsi['heavenly'] ?? false)
+                && ! ($opsi['earthly'] ?? false)
+                && ! ($opsi['blessing'] ?? false);
         }
 
         if ($this->kejadianSelfDraw($opsi)) {
@@ -725,12 +749,19 @@ class PointController extends Controller
         }
 
         if ($opsi['earthly'] ?? false) {
+            $opsi['self_draw'] = true;
+        }
+
+        if ($opsi['blessing'] ?? false) {
             $opsi['self_draw'] = false;
         }
 
         if ($opsi['heavenly'] ?? false) {
             $opsi['seat_wind'] = 'z1';
-        } elseif (($opsi['earthly'] ?? false) && (! ($opsi['seat_wind'] ?? null) || ($opsi['seat_wind'] ?? null) === 'z1')) {
+        } elseif (
+            (($opsi['earthly'] ?? false) || ($opsi['blessing'] ?? false))
+            && (! ($opsi['seat_wind'] ?? null) || ($opsi['seat_wind'] ?? null) === 'z1')
+        ) {
             $opsi['seat_wind'] = 'z2';
         }
 
@@ -757,6 +788,7 @@ class PointController extends Controller
             'is_bonus_replacement' => $opsi['bonus_replacement'],
             'is_heavenly' => $opsi['heavenly'],
             'is_earthly' => $opsi['earthly'],
+            'is_blessing' => $opsi['blessing'],
         ];
     }
 
@@ -808,12 +840,13 @@ class PointController extends Controller
             'bonus_replacement' => ['nullable', 'boolean'],
             'heavenly' => ['nullable', 'boolean'],
             'earthly' => ['nullable', 'boolean'],
+            'blessing' => ['nullable', 'boolean'],
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function opsiPermintaanKartu(array $validated, MahjongScan $scan): array
     {
@@ -853,6 +886,9 @@ class PointController extends Controller
             'earthly' => array_key_exists('earthly', $validated)
                 ? (bool) $validated['earthly']
                 : (bool) $scan->is_earthly,
+            'blessing' => array_key_exists('blessing', $validated)
+                ? (bool) $validated['blessing']
+                : (bool) $scan->is_blessing,
         ];
 
         return $this->normalisasiKejadianKhusus($opsi);
@@ -907,7 +943,7 @@ class PointController extends Controller
 
     /**
      * @param  array{id_pemenang: string, sumber_kemenangan: string, id_pembuang: string|null}  $metadata
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function opsiHk(Request $request, array $metadata): array
     {
@@ -925,6 +961,7 @@ class PointController extends Controller
             'bonus_replacement' => $request->boolean('bonus_replacement'),
             'heavenly' => $request->boolean('heavenly'),
             'earthly' => $request->boolean('earthly'),
+            'blessing' => $request->boolean('blessing'),
         ];
 
         return $this->normalisasiKejadianKhusus($opsi);
@@ -962,9 +999,40 @@ class PointController extends Controller
             'bonusReplacement' => $faan[AturanFaanService::KUNCI_WIN_ON_BONUS_REPLACEMENT] ?? 0,
             'heavenly' => $faan[AturanFaanService::KUNCI_HEAVENLY_HAND] ?? 0,
             'earthly' => $faan[AturanFaanService::KUNCI_EARTHLY_HAND] ?? 0,
+            'blessing' => $faan[AturanFaanService::KUNCI_BLESSING_OF_MAN] ?? 0,
             'seatWindPung' => $faan[AturanFaanService::KUNCI_SEAT_WIND_PUNG] ?? 0,
             'prevailingWindPung' => $faan[AturanFaanService::KUNCI_PREVAILING_WIND_PUNG] ?? 0,
         ];
+    }
+
+    /**
+     * Daftar kondisi tangan yang benar-benar dikonfigurasi pada aturan aktif.
+     * Checkbox tanpa faan sengaja disembunyikan.
+     *
+     * @return array<int, array{key: string, label: string, hint: string, faan: int}>
+     */
+    private function kondisiTangan(): array
+    {
+        $daftar = [];
+
+        foreach (self::KONDISI_TANGAN as $kunciFaan => $metadata) {
+            if (! $this->aturanFaan->punyaFaan($kunciFaan)) {
+                continue;
+            }
+
+            $faan = $this->aturanFaan->faan($kunciFaan);
+            if ($faan <= 0) {
+                continue;
+            }
+
+            $daftar[] = [
+                ...$metadata,
+                'label' => $this->aturanFaan->namaFaan($kunciFaan) ?? $metadata['label'],
+                'faan' => $faan,
+            ];
+        }
+
+        return $daftar;
     }
 
     /**
@@ -1018,6 +1086,7 @@ class PointController extends Controller
             'is_bonus_replacement' => (bool) $scan->is_bonus_replacement,
             'is_heavenly' => (bool) $scan->is_heavenly,
             'is_earthly' => (bool) $scan->is_earthly,
+            'is_blessing' => (bool) $scan->is_blessing,
             'status' => $scan->status,
         ];
     }
