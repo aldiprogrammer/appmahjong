@@ -180,7 +180,7 @@ class AturanFaanService
             }
             $labelHasil = $labelHasil !== '' ? $labelHasil : $nama;
             $menggantikan = is_array($faanHand->menggantikan) ? $faanHand->menggantikan : ($definisi['menggantikan'] ?? []);
-            $menggantikan = array_values(array_filter(array_map(fn ($item): string => $this->kunci((string) $item), is_array($menggantikan) ? $menggantikan : [])));
+            $menggantikan = array_values(array_filter(array_map(fn ($item): string => $this->kunciAturan((string) $item), is_array($menggantikan) ? $menggantikan : [])));
             $kelompokEksklusif = trim((string) ($faanHand->kelompok_eksklusif ?? ''));
             if ($kelompokEksklusif === '' && $definisi !== null) {
                 $kelompokEksklusif = (string) ($definisi['kelompok_eksklusif'] ?? '');
@@ -247,7 +247,7 @@ class AturanFaanService
      * combo dicoba berurutan. Baris yang kodenya salah ejaan tetapi namanya
      * cocok dengan definisi bawaan tetap dikenali.
      */
-    private function kunciBaris(Faanhand $faanHand): string
+    public function kunciBaris(Faanhand $faanHand): string
     {
         $kandidat = [
             (string) $faanHand->kode,
@@ -1060,5 +1060,25 @@ class AturanFaanService
         $kode = FaanRuleDefinition::kode($nama);
 
         return self::ALIAS_KUNCI_FAAN[$kode] ?? $kode;
+    }
+
+    /**
+     * Kode kanonik untuk field `menggantikan`. Menerima kode, nama Inggris,
+     * nama tampilan, maupun ejaan lama, lalu memetakannya ke kode kanonik
+     * aturan supaya penghapusan aturan yang digantikan benar-benar cocok.
+     */
+    public function kunciAturan(string $nama): string
+    {
+        $kunci = $this->kunci($nama);
+
+        if ($kunci === '') {
+            return '';
+        }
+
+        if (FaanRuleDefinition::untukKode($kunci) !== null) {
+            return $kunci;
+        }
+
+        return FaanRuleDefinition::kunciDariNama($nama) ?? $kunci;
     }
 }

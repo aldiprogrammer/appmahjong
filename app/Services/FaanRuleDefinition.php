@@ -54,6 +54,12 @@ class FaanRuleDefinition
         'small four wind' => 'small four winds',
         'all eight flowers seasons' => 'all 8 flowers seasons',
         'all 8 flowers seasons' => 'all 8 flowers seasons',
+        // Naga pung: nama singkat di data lama diperlakukan sama dengan kode kanonik.
+        'red dragon' => 'red dragon pung',
+        'green dragon' => 'green dragon pung',
+        'white dragon' => 'white dragon pung',
+        // 'Naga Rubi' adalah nama tampilan aturan, kode kanoniknya 'ruby dragon'.
+        'naga rubi' => 'ruby dragon',
     ];
 
     /**

@@ -105,7 +105,7 @@ class FaanHandController extends Controller
             ->get(['id_aturanmahjong', 'kode', 'inggris', 'nama_faan'])
             ->map(fn (Faanhand $faanHand): array => [
                 'id_aturanmahjong' => (string) $faanHand->id_aturanmahjong,
-                'kode' => $aturanFaan->kunci((string) ($faanHand->kode ?: $faanHand->inggris)),
+                'kode' => $aturanFaan->kunciBaris($faanHand),
                 'nama' => trim((string) $faanHand->nama_faan) !== '' ? (string) $faanHand->nama_faan : (string) $faanHand->inggris,
             ])
             ->filter(fn (array $item): bool => $item['kode'] !== '' && $item['id_aturanmahjong'] !== '')

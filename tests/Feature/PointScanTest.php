@@ -230,7 +230,8 @@ class PointScanTest extends TestCase
         ], MahjongCombinationService::MODE_HK);
 
         $this->assertTrue($hasil['is_winning_hand']);
-        $this->assertSame(3, $hasil['faan']);
+        // Kong +1, pung naga +1 masing-masing, pasangan 2/5/8 (b2) +1 (258 Pair aktif).
+        $this->assertSame(4, $hasil['faan']);
         $this->assertContains('槓 (Kong) 1 Wan', array_column($hasil['faan_details'], 'label'));
     }
 
@@ -1037,11 +1038,36 @@ class PointScanTest extends TestCase
         ], MahjongCombinationService::MODE_HK);
 
         $this->assertTrue($hasil['is_winning_hand']);
-        $this->assertSame(8, $hasil['faan']);
-        $this->assertSame(8, $hasil['points']);
+        // 3 Naga Besar +8; pung naga individual digantikan; pasangan 2/5/8 (b8) +1 (258 Pair aktif).
+        $this->assertSame(9, $hasil['faan']);
+        $this->assertSame(9, $hasil['points']);
 
         $label = array_column($hasil['faan_details'], 'label');
 
+        $this->assertContains('大三元 (Great Three Dragons)', $label);
+        $this->assertNotContains('Naga Merah', $label);
+        $this->assertNotContains('Naga Hijau', $label);
+        $this->assertNotContains('Naga Putih', $label);
+    }
+
+    public function test_menggantikan_kode_lama_naga_pung_tetap_menggantikan_faan_individu(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        // Data lama memakai kode singkat; menggantikan harus tetap menghapus faan pung naga.
+        $aturan = Aturanmahjong::query()->firstWhere('kode', 'AM001');
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('kode', 'big three dragons')
+            ->update(['menggantikan' => ['red dragon', 'green dragon', 'white dragon']]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w2', 'w3', 'w4', 'b1', 'b1', 'z5', 'z5', 'z5', 'z6', 'z6', 'z6', 'z7', 'z7', 'z7',
+        ], MahjongCombinationService::MODE_HK);
+
+        $label = array_column($hasil['faan_details'], 'label');
+
+        $this->assertTrue($hasil['is_winning_hand']);
         $this->assertContains('大三元 (Great Three Dragons)', $label);
         $this->assertNotContains('Naga Merah', $label);
         $this->assertNotContains('Naga Hijau', $label);
