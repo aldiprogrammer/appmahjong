@@ -82,7 +82,7 @@ class MahjongCombinationService
      * Opsi lain diabaikan pada mode chicken.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool, double_kong?: bool, bonus_replacement?: bool, heavenly?: bool, earthly?: bool, blessing?: bool}  $opsi
+     * @param  array{seat_wind?: string|null, round_wind?: string|null, self_draw?: bool, concealed?: bool, three_concealed_pungs?: bool, winning_tile?: string|null, no_flowers?: bool, last_tile?: bool, robbing_kong?: bool, kong_replacement?: bool, double_kong?: bool, bonus_replacement?: bool, heavenly?: bool, earthly?: bool, blessing?: bool}  $opsi
      * @return array{
      *     tiles: array<int, string>,
      *     flowers: array<int, string>,
@@ -158,7 +158,7 @@ class MahjongCombinationService
 
     /**
      * @param  array<string, mixed>  $opsi
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function normalisasiOpsiHk(array $opsi): array
     {
@@ -212,6 +212,7 @@ class MahjongCombinationService
             'round_wind' => in_array($round, $angin, true) ? $round : null,
             'self_draw' => $selfDraw,
             'concealed' => (bool) ($opsi['concealed'] ?? false),
+            'three_concealed_pungs' => (bool) ($opsi['three_concealed_pungs'] ?? false),
             'winning_tile' => $this->normalisasiKode((string) ($opsi['winning_tile'] ?? '')),
             'no_flowers' => (bool) ($opsi['no_flowers'] ?? false),
             'last_tile' => (bool) ($opsi['last_tile'] ?? false),
@@ -303,7 +304,7 @@ class MahjongCombinationService
      * Faan yang dihitung menjadi point.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<string, mixed>
      */
@@ -862,6 +863,7 @@ class MahjongCombinationService
             'buangan' => ! $opsi['self_draw'],
             'tertutup' => $opsi['concealed'],
             'terbuka' => ! $opsi['concealed'],
+            'tiga_pong_tertutup' => (bool) ($opsi['three_concealed_pungs'] ?? false),
             'rebut_kong' => $opsi['robbing_kong'],
             'ganti_kong' => $opsi['kong_replacement'],
             'kong_ganda' => $opsi['double_kong'],
@@ -1680,7 +1682,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1695,7 +1697,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1783,7 +1785,7 @@ class MahjongCombinationService
      * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand.
      *
      * @param  array<string, int>  $counts
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<int, array{label: string, faan: int, nama_faan?: string}>
      */

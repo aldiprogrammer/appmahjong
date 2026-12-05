@@ -58,6 +58,8 @@ class AturanFaanService
 
     public const KUNCI_PONG_1_9 = 'pong 1 9';
 
+    public const KUNCI_THREE_CONCEALED_PUNGS = 'three concealed pungs';
+
     public const KUNCI_FOUR_CONCEALED_PUNGS = 'four concealed pungs';
 
     public const KUNCI_SEVEN_PAIRS = 'seven pairs';
@@ -465,6 +467,7 @@ class AturanFaanService
             'tarik_sendiri', 'buangan', 'ubin_menang', 'tunggu_satu', 'tertutup', 'terbuka',
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
             'kartu_terakhir', 'menang_surga', 'menang_bumi', 'menang_buangan_pertama',
+            'tiga_pong_tertutup',
         ],
         'bunga' => ['jumlah_bunga', 'bunga_sendiri', 'tanpa_bunga'],
         'gabungan' => ['salah_satu', 'semua'],
@@ -733,7 +736,8 @@ class AturanFaanService
                     ['kunci' => 'kartu_terakhir', 'label' => 'Kartu terakhir', 'deskripsi' => 'Menang dari kartu terakhir dinding.', 'opsi' => []],
                     ['kunci' => 'menang_surga', 'label' => 'Menang dari tangan awal', 'deskripsi' => 'Menang sebagai Timur dengan tangan awal.', 'opsi' => []],
                     ['kunci' => 'menang_bumi', 'label' => 'Menang di giliran pertama (tarik sendiri)', 'deskripsi' => 'Menang tarik sendiri sebagai bukan Timur di giliran pertama (Earthly Hand).', 'opsi' => []],
-                    ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertama', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
+                    ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertaTiga pong tertutupma', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
+                    ['kunci' => 'tiga_pong_tertutup', 'label' => '', 'deskripsi' => '', 'opsi' => []],
                 ],
             ],
             [
@@ -842,7 +846,8 @@ class AturanFaanService
             'semua_pung', 'semua_chow', 'ada_kong', 'pong_1_9', 'setiap_set_ujung',
             'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
-            'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga' => [],
+            'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga',
+            'tiga_pong_tertutup' => [],
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
                 'tile' => $kodeUbin($opsi['tile'] ?? ''),

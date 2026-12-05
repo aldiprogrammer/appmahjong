@@ -712,6 +712,7 @@ class PointScanTest extends TestCase
 
         $this->assertSame(11, $dariPung['faan']);
         $this->assertContains('對對胡 (All Pungs)', array_column($dariPung['faan_details'], 'label'));
+        $this->assertNotContains('三暗刻 (Three Concealed Pungs)', array_column($dariPung['faan_details'], 'label'));
         $this->assertNotContains('四暗刻 (Four Concealed Pungs)', array_column($dariPung['faan_details'], 'label'));
 
         $this->assertSame(13, $dariPasangan['faan']);
@@ -741,6 +742,7 @@ class PointScanTest extends TestCase
         $this->assertTrue($scan->is_concealed);
         $this->assertSame(11, $scan->faan);
         $this->assertSame(11, $scan->points);
+        $this->assertNotContains('三暗刻 (Three Concealed Pungs)', array_column($scan->faan_details ?? [], 'label'));
         $this->assertNotContains('四暗刻 (Four Concealed Pungs)', array_column($scan->faan_details ?? [], 'label'));
     }
 
@@ -2938,16 +2940,18 @@ class PointScanTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('User/HasilPoint')
-                ->has('kondisiTangan', 11)
+                ->has('kondisiTangan', 12)
                 ->where('kondisiTangan.0.key', 'selfDraw')
                 ->where('kondisiTangan.0.label', 'Tarik Sendiri')
                 ->where('kondisiTangan.0.faan', 1)
-                ->where('kondisiTangan.9.key', 'earthly')
-                ->where('kondisiTangan.9.label', 'Menang di giliran pertama')
-                ->where('kondisiTangan.9.faan', 13)
-                ->where('kondisiTangan.10.key', 'blessing')
-                ->where('kondisiTangan.10.label', 'Menang buangan putaran pertama')
-                ->where('kondisiTangan.10.faan', 10)
+                ->where('kondisiTangan.2.key', 'threeConcealedPungs')
+                ->where('kondisiTangan.2.faan', 6)
+                ->where('kondisiTangan.10.key', 'earthly')
+                ->where('kondisiTangan.10.label', 'Menang di giliran pertama')
+                ->where('kondisiTangan.10.faan', 13)
+                ->where('kondisiTangan.11.key', 'blessing')
+                ->where('kondisiTangan.11.label', 'Menang buangan putaran pertama')
+                ->where('kondisiTangan.11.faan', 10)
             );
     }
 
@@ -2982,10 +2986,11 @@ class PointScanTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('User/HasilPoint')
-                ->has('kondisiTangan', 3)
+                ->has('kondisiTangan', 4)
                 ->where('kondisiTangan.0.key', 'selfDraw')
                 ->where('kondisiTangan.1.key', 'concealed')
-                ->where('kondisiTangan.2.key', 'noFlowers')
+                ->where('kondisiTangan.2.key', 'threeConcealedPungs')
+                ->where('kondisiTangan.3.key', 'noFlowers')
             );
     }
 
@@ -3011,9 +3016,9 @@ class PointScanTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('User/HasilPoint')
                 ->where('faanValues.lastTile', 1)
-                ->has('kondisiTangan', 11)
-                ->where('kondisiTangan.3.key', 'lastTile')
-                ->where('kondisiTangan.3.label', 'Ubin terakhir dinding')
+                ->has('kondisiTangan', 12)
+                ->where('kondisiTangan.4.key', 'lastTile')
+                ->where('kondisiTangan.4.label', 'Ubin terakhir dinding')
             );
     }
 

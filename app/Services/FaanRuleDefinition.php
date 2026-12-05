@@ -42,6 +42,7 @@ class FaanRuleDefinition
         'concealed pung hand' => 'all pungs',
         'no flower' => 'no flowers',
         'four concealed pung' => 'four concealed pungs',
+        'three concealed pung' => 'three concealed pungs',
         'pair 2 5 8' => '258 pair',
         'pasangan 2 5 8' => '258 pair',
         'naga giok' => 'jade dragon',
@@ -430,6 +431,17 @@ class FaanRuleDefinition
                 'faan' => '1',
                 'label_hasil' => 'Pong 1 & 9 (Min-Max Pong)',
                 'syarat' => [self::syarat('set', 'pong_1_9')],
+            ],
+            'three concealed pungs' => [
+                'kategori' => 'Aturan Rumah',
+                'nama' => 'Tiga Pong Tertutup',
+                'inggris' => 'Three Concealed Pungs',
+                'faan_asli' => '6',
+                'faan' => '6',
+                'label_hasil' => 'Three Concealed Pungs',
+                // Dicentang manual oleh pemain karena susunan ubin saja tidak
+                // bisa membedakan Pong mana yang tertutup dan mana yang terbuka.
+                'syarat' => [self::syarat('menang', 'tiga_pong_tertutup')],
             ],
             'jade dragon' => [
                 'kategori' => 'Aturan Rumah',

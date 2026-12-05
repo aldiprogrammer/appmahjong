@@ -37,6 +37,7 @@ class PointController extends Controller
     private const KONDISI_TANGAN = [
         AturanFaanService::KUNCI_SELF_DRAW => ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'Self Draw'],
         AturanFaanService::KUNCI_CONCEALED_HAND => ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Concealed Hand'],
+        AturanFaanService::KUNCI_THREE_CONCEALED_PUNGS => ['key' => 'threeConcealedPungs', 'label' => 'Tiga pong tertutup', 'hint' => 'Three Concealed Pungs'],
         AturanFaanService::KUNCI_NO_FLOWERS => ['key' => 'noFlowers', 'label' => 'Tanpa bunga', 'hint' => 'No Flowers'],
         AturanFaanService::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Kartu terakhir', 'hint' => 'Last Tile'],
         AturanFaanService::KUNCI_ROBBING_THE_KONG => ['key' => 'robbingKong', 'label' => 'Merebut kong', 'hint' => 'Robbing Kong'],
@@ -297,6 +298,7 @@ class PointController extends Controller
             'round_wind' => $opsi['round_wind'],
             'is_self_draw' => $opsi['self_draw'],
             'is_concealed' => $opsi['concealed'],
+            'is_three_concealed_pungs' => $opsi['three_concealed_pungs'],
             'winning_tile' => $opsi['winning_tile'],
             'is_no_flowers' => $opsi['no_flowers'],
             'is_last_tile' => $opsi['last_tile'],
@@ -621,6 +623,7 @@ class PointController extends Controller
             'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
             'self_draw' => ['nullable', 'boolean'],
             'concealed' => ['nullable', 'boolean'],
+            'three_concealed_pungs' => ['nullable', 'boolean'],
             'winning_tile' => $this->aturanWinningTile(),
             'no_flowers' => ['nullable', 'boolean'],
             'last_tile' => ['nullable', 'boolean'],
@@ -779,6 +782,7 @@ class PointController extends Controller
             'round_wind' => $opsi['round_wind'],
             'is_self_draw' => $opsi['self_draw'],
             'is_concealed' => $opsi['concealed'],
+            'is_three_concealed_pungs' => $opsi['three_concealed_pungs'],
             'winning_tile' => $opsi['winning_tile'],
             'is_no_flowers' => $opsi['no_flowers'],
             'is_last_tile' => $opsi['last_tile'],
@@ -831,6 +835,7 @@ class PointController extends Controller
             'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
             'self_draw' => ['nullable', 'boolean'],
             'concealed' => ['nullable', 'boolean'],
+            'three_concealed_pungs' => ['nullable', 'boolean'],
             'winning_tile' => $this->aturanWinningTile(),
             'no_flowers' => ['nullable', 'boolean'],
             'last_tile' => ['nullable', 'boolean'],
@@ -846,7 +851,7 @@ class PointController extends Controller
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function opsiPermintaanKartu(array $validated, MahjongScan $scan): array
     {
@@ -859,6 +864,9 @@ class PointController extends Controller
             'concealed' => array_key_exists('concealed', $validated)
                 ? (bool) $validated['concealed']
                 : (bool) $scan->is_concealed,
+            'three_concealed_pungs' => array_key_exists('three_concealed_pungs', $validated)
+                ? (bool) $validated['three_concealed_pungs']
+                : (bool) $scan->is_three_concealed_pungs,
             'winning_tile' => array_key_exists('winning_tile', $validated)
                 ? $this->winningTile($validated['winning_tile'])
                 : $scan->winning_tile,
@@ -943,7 +951,7 @@ class PointController extends Controller
 
     /**
      * @param  array{id_pemenang: string, sumber_kemenangan: string, id_pembuang: string|null}  $metadata
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
      */
     private function opsiHk(Request $request, array $metadata): array
     {
@@ -952,6 +960,7 @@ class PointController extends Controller
             'round_wind' => $request->input('round_wind') ?: null,
             'self_draw' => $metadata['sumber_kemenangan'] === self::SUMBER_TARIK_SENDIRI,
             'concealed' => $request->boolean('concealed'),
+            'three_concealed_pungs' => $request->boolean('three_concealed_pungs'),
             'winning_tile' => $this->winningTile($request->input('winning_tile')),
             'no_flowers' => $request->boolean('no_flowers'),
             'last_tile' => $request->boolean('last_tile'),
@@ -1077,6 +1086,7 @@ class PointController extends Controller
             'round_wind' => $scan->round_wind,
             'is_self_draw' => (bool) $scan->is_self_draw,
             'is_concealed' => (bool) $scan->is_concealed,
+            'is_three_concealed_pungs' => (bool) $scan->is_three_concealed_pungs,
             'winning_tile' => $scan->winning_tile,
             'is_no_flowers' => (bool) $scan->is_no_flowers,
             'is_last_tile' => (bool) $scan->is_last_tile,

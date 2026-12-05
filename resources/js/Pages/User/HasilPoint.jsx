@@ -13,6 +13,46 @@ const GRUP_KARTU = [
     { key: 'f', nama: 'Bunga', aksen: 'bg-fuchsia-600', glif: 'text-fuchsia-700' },
 ];
 
+const KATEGORI_KARTU = [
+    {
+        key: 'angka',
+        nama: 'Angka',
+        keterangan: 'Wan, Tong, dan Bambu',
+        aksen: 'from-rose-500 via-sky-500 to-emerald-500',
+        cocok: (code) => ['w', 't', 'b'].includes(code?.[0]),
+    },
+    {
+        key: 'honor',
+        nama: 'Angin & Naga',
+        keterangan: 'Ubin honor',
+        aksen: 'from-violet-500 to-indigo-500',
+        cocok: (code) => code?.[0] === 'z',
+    },
+    {
+        key: 'bunga',
+        nama: 'Bunga',
+        keterangan: 'Bunga dan musim',
+        aksen: 'from-fuchsia-500 to-pink-500',
+        cocok: (code) => code?.[0] === 'f',
+    },
+];
+
+const SUB_KATEGORI_KARTU = {
+    angka: [
+        { key: 'w', nama: 'Wan', cocok: (code) => code?.[0] === 'w' },
+        { key: 't', nama: 'Tong', cocok: (code) => code?.[0] === 't' },
+        { key: 'b', nama: 'Bambu', cocok: (code) => code?.[0] === 'b' },
+    ],
+    honor: [
+        { key: 'angin', nama: 'Angin', cocok: (code) => ['z1', 'z2', 'z3', 'z4'].includes(code) },
+        { key: 'naga', nama: 'Naga', cocok: (code) => ['z5', 'z6', 'z7'].includes(code) },
+    ],
+    bunga: [
+        { key: 'musim', nama: 'Musim', cocok: (code) => ['f1', 'f2', 'f3', 'f4'].includes(code) },
+        { key: 'bunga', nama: 'Bunga', cocok: (code) => ['f5', 'f6', 'f7', 'f8'].includes(code) },
+    ],
+};
+
 const deretGlif = (awal, jumlah, awalan) => Object.fromEntries(
     Array.from({ length: jumlah }, (_, index) => [
         `${awalan}${index + 1}`,
@@ -42,6 +82,10 @@ function infoKartu(code) {
 }
 
 function glifKartu(code) {
+    if (['w', 't', 'b'].includes(code?.[0])) {
+        return code.slice(1);
+    }
+
     const glif = GLIF_KARTU[code] ?? String.fromCodePoint(0x1F02B);
 
     // 🀄 adalah satu-satunya glif yang defaultnya emoji; paksa tampilan teks.
@@ -219,6 +263,14 @@ function CloseIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function TrashIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+        </svg>
+    );
+}
+
 function SearchIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
@@ -318,7 +370,7 @@ function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) 
         >
             <span className={`pointer-events-none absolute inset-x-1 top-1 h-1 rounded-full ${gaya.aksen} opacity-80`} />
             <span className="pointer-events-none absolute inset-[3px] rounded-[4px] border border-white/70 ring-1 ring-[#d8cfb6]/70" />
-            <span className={`pointer-events-none relative mt-1.5 font-sans leading-none ${gaya.glif} ${ringkas ? 'text-xl' : 'text-[28px]'}`}>
+            <span className={`pointer-events-none relative mt-1.5 font-sans leading-none ${gaya.glif} ${ringkas ? 'text-xl' : 'text-[28px]'} ${['w', 't', 'b'].includes(code?.[0]) ? 'font-black tracking-tight' : ''}`}>
                 {glifKartu(code)}
             </span>
             {!ringkas && (
@@ -354,6 +406,7 @@ export default function HasilPoint({
     const [kondisi, setKondisi] = useState({
         selfDraw: Boolean(scan.is_self_draw),
         concealed: Boolean(scan.is_concealed),
+        threeConcealedPungs: Boolean(scan.is_three_concealed_pungs),
         noFlowers: Boolean(scan.is_no_flowers),
         lastTile: Boolean(scan.is_last_tile),
         robbingKong: Boolean(scan.is_robbing_kong),
@@ -373,6 +426,8 @@ export default function HasilPoint({
     const [bukaanCheckCount, setBukaanCheckCount] = useState(0);
     const [panelKartu, setPanelKartu] = useState('susunan');
     const [cariKartu, setCariKartu] = useState('');
+    const [kategoriAktif, setKategoriAktif] = useState('angka');
+    const [tabFaan, setTabFaan] = useState('rincian');
     const bukaanDicekRef = useRef(null);
 
     const labelKartu = useMemo(
@@ -380,40 +435,47 @@ export default function HasilPoint({
         [kartu],
     );
 
-    const grupKartu = useMemo(
-        () => GRUP_KARTU.map((grup) => ({
-            ...grup,
-            items: kartu.filter((item) => item.code.startsWith(grup.key)),
-        })),
+    const kategoriKartu = useMemo(
+        () => KATEGORI_KARTU.map((kategori) => ({
+            ...kategori,
+            items: kartu.filter((item) => kategori.cocok(item.code)),
+        })).filter((kategori) => kategori.items.length > 0),
         [kartu],
     );
 
-    const grupKartuTersaring = useMemo(() => {
+    const kategoriKartuTersaring = useMemo(() => {
         const kataKunci = cariKartu.trim().toLowerCase();
 
         if (!kataKunci) {
-            return grupKartu;
+            return kategoriKartu;
         }
 
-        return grupKartu
-            .map((grup) => ({
-                ...grup,
-                items: grup.items.filter((item) => (
+        return kategoriKartu
+            .map((kategori) => ({
+                ...kategori,
+                items: kategori.items.filter((item) => (
                     item.label?.toLowerCase().includes(kataKunci) || item.code.toLowerCase().includes(kataKunci)
                 )),
             }))
-            .filter((grup) => grup.items.length > 0);
-    }, [cariKartu, grupKartu]);
+            .filter((kategori) => kategori.items.length > 0);
+    }, [cariKartu, kategoriKartu]);
+
+    const kategoriAktifAman = kategoriKartuTersaring.some((item) => item.key === kategoriAktif)
+        ? kategoriAktif
+        : (kategoriKartuTersaring[0]?.key ?? kategoriAktif);
 
     const indeksKemenangan = winningTile ? tiles.findIndex((code) => code === winningTile) : -1;
     const daftarKombinasi = scan.combinations ?? [];
     const daftarFaan = scan.faan_details ?? [];
+    const jumlahKondisiAktif = daftarKondisi.filter((item) => kondisi[item.key]).length;
+    const targetFaanTercapai = (scan.faan ?? 0) >= hkMinFaan;
 
     const opsiDariScan = (sumber) => ({
         seatWind: sumber?.seat_wind ?? '',
         kondisi: {
             selfDraw: Boolean(sumber?.is_self_draw),
             concealed: Boolean(sumber?.is_concealed),
+            threeConcealedPungs: Boolean(sumber?.is_three_concealed_pungs),
             noFlowers: Boolean(sumber?.is_no_flowers),
             lastTile: Boolean(sumber?.is_last_tile),
             robbingKong: Boolean(sumber?.is_robbing_kong),
@@ -433,6 +495,7 @@ export default function HasilPoint({
             seat_wind: override.seatWind ?? seatWind ?? '',
             self_draw: flags.selfDraw ? 1 : 0,
             concealed: flags.concealed ? 1 : 0,
+            three_concealed_pungs: flags.threeConcealedPungs ? 1 : 0,
             no_flowers: flags.noFlowers ? 1 : 0,
             last_tile: flags.lastTile ? 1 : 0,
             robbing_kong: flags.robbingKong ? 1 : 0,
@@ -447,6 +510,10 @@ export default function HasilPoint({
 
     const tambahKartu = (code) => setTiles((sebelumnya) => [...sebelumnya, code]);
     const hapusKartu = (index) => setTiles((sebelumnya) => sebelumnya.filter((_, i) => i !== index));
+    const hapusSemuaUbin = () => {
+        setTiles([]);
+        setWinningTile(null);
+    };
 
     const hitungUlang = () => {
         if (!aturanPoint?.tersedia) {
@@ -597,6 +664,7 @@ export default function HasilPoint({
         setKondisi({
             selfDraw: Boolean(scan.is_self_draw),
             concealed: Boolean(scan.is_concealed),
+            threeConcealedPungs: Boolean(scan.is_three_concealed_pungs),
             noFlowers: Boolean(scan.is_no_flowers),
             lastTile: Boolean(scan.is_last_tile),
             robbingKong: Boolean(scan.is_robbing_kong),
@@ -613,6 +681,7 @@ export default function HasilPoint({
         scan.tiles,
         scan.seat_wind,
         scan.winning_tile,
+        scan.is_three_concealed_pungs,
         scan.is_double_kong,
         scan.is_bonus_replacement,
         scan.is_heavenly,
@@ -683,7 +752,7 @@ export default function HasilPoint({
                     <div className="mt-5 flex items-end justify-between gap-3">
                         <div className="min-w-0">
                             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-100/80">
-                                {modePenilaian === 'hk' ? 'Skor HK Klasik' : 'Skor Chicken Hand'}
+                                {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : 'Aturan aktif')}
                             </p>
                             <h1 className="mt-1.5 text-4xl font-black leading-none tracking-tight" aria-live="polite">
                                 {modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `+${scan.points ?? 0} point`}
@@ -751,19 +820,29 @@ export default function HasilPoint({
                                 title="Ringkasan Hasil"
                                 subtitle="Periksa kesimpulan scan sebelum mengklaim point."
                                 badge={
-                                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-black uppercase tracking-wide text-emerald-700">
-                                        {modePenilaian === 'hk' ? 'HK Klasik' : 'Chicken'}
+                                    <span className="max-w-[11rem] truncate rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-100">
+                                        {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : 'Aturan aktif')}
                                     </span>
                                 }
                             >
-                                <div className="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white px-3.5 py-3">
-                                    <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/70">Kesimpulan</p>
-                                    <p className="mt-1 text-[13px] font-semibold leading-relaxed text-emerald-900">{scan.message}</p>
-                                </div>
+                                {/* <div className="relative overflow-hidden rounded-2xl border border-emerald-200/70 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 px-4 py-3.5 text-white shadow-[0_14px_30px_-18px_rgba(16,185,129,0.8)]">
+                                    <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15 blur-sm" />
+                                    <div className="pointer-events-none absolute -bottom-8 left-10 h-20 w-20 rounded-full bg-cyan-200/20 blur-xl" />
+                                    <div className="relative">
+                                     {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : 'Aturan aktif')}
+                                    
+                                    </div>
+                                </div> */}
 
                                 <div className="mt-3 grid grid-cols-2 gap-2.5">
-                                    <StatKecil label="Faan" nilai={scan.faan ?? 0} tone="fuchsia" />
-                                    <StatKecil label="Point" nilai={scan.points ?? 0} />
+                                    <div className="rounded-2xl border border-fuchsia-100 bg-gradient-to-br from-fuchsia-50 to-white px-3 py-2.5">
+                                        <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-500/80">Faan</p>
+                                        <p className="mt-0.5 text-xl font-black leading-none text-fuchsia-700">{scan.faan ?? 0}</p>
+                                    </div>
+                                    <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white px-3 py-2.5">
+                                        <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/80">Point</p>
+                                        <p className="mt-0.5 text-xl font-black leading-none text-emerald-700">{scan.points ?? 0}</p>
+                                    </div>
                                 </div>
 
                                 {scan.image_url && (
@@ -787,7 +866,7 @@ export default function HasilPoint({
                             <SectionCard
                                 icon={LayersIcon}
                                 title="Susunan Ubin"
-                                subtitle="Ketuk ubin untuk menghapus, atau tambahkan bila hasil scan kurang tepat."
+                                subtitle="Ubin dikelompokkan per Angka, Angin & Naga, dan Bunga. Ketuk untuk menghapus atau menambah."
                                 badge={
                                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[9px] font-black text-slate-600">
                                         {tiles.length} ubin
@@ -821,26 +900,41 @@ export default function HasilPoint({
 
                                 {panelKartu === 'susunan' ? (
                                     tiles.length > 0 ? (
-                                        <div className="mt-3 flex flex-wrap gap-2.5">
-                                            {tiles.map((code, index) => (
-                                                <span key={`${code}-${index}`} className="relative">
-                                                    <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas />
-                                                    {index === indeksKemenangan && (
-                                                        <span className="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white shadow-sm">
-                                                            Win
-                                                        </span>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => hapusKartu(index)}
-                                                        className={`absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition hover:bg-rose-500 hover:text-white ${fokus}`}
-                                                        aria-label={`Hapus ${labelKartu[code] ?? code}`}
-                                                    >
-                                                        <CloseIcon className="h-3 w-3" />
-                                                    </button>
-                                                </span>
-                                            ))}
-                                        </div>
+                                        <>
+                                            <div className="mt-3 flex items-center justify-between gap-2">
+                                                <p className="text-[10px] font-semibold text-slate-500">
+                                                    Ketuk ubin untuk menghapus satu per satu.
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    onClick={hapusSemuaUbin}
+                                                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-50 ${fokus}`}
+                                                >
+                                                    <TrashIcon className="h-3.5 w-3.5" />
+                                                    Hapus semua ubin
+                                                </button>
+                                            </div>
+                                            <div className="mt-3 flex flex-wrap gap-2.5">
+                                                {tiles.map((code, index) => (
+                                                    <span key={`${code}-${index}`} className="relative">
+                                                        <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas />
+                                                        {index === indeksKemenangan && (
+                                                            <span className="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white shadow-sm">
+                                                                Win
+                                                            </span>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => hapusKartu(index)}
+                                                            className={`absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition hover:bg-rose-500 hover:text-white ${fokus}`}
+                                                            aria-label={`Hapus ${labelKartu[code] ?? code}`}
+                                                        >
+                                                            <CloseIcon className="h-3 w-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </>
                                     ) : (
                                         <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center">
                                             <LayersIcon className="mx-auto h-6 w-6 text-slate-300" />
@@ -862,7 +956,7 @@ export default function HasilPoint({
                                                 type="text"
                                                 value={cariKartu}
                                                 onChange={(event) => setCariKartu(event.target.value)}
-                                                placeholder="Cari ubin, misal 1 Wan atau w5"
+                                                placeholder="Cari ubin, misal 1 Wan atau Angin Timur"
                                                 className="w-full bg-transparent text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
                                             />
                                             {cariKartu && (
@@ -877,25 +971,83 @@ export default function HasilPoint({
                                             )}
                                         </label>
 
-                                        <div className="mt-3 max-h-80 space-y-4 overflow-y-auto pr-1">
-                                            {grupKartuTersaring.length > 0 ? grupKartuTersaring.map((grup) => (
-                                                <div key={grup.key}>
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">{grup.nama}</p>
-                                                        <span className="text-[9px] font-bold text-slate-400">{grup.items.length} ubin</span>
+                                        <div className="mt-3">
+                                            {kategoriKartuTersaring.length > 0 ? (
+                                                <>
+                                                    <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
+                                                        {kategoriKartuTersaring.map((kategori) => {
+                                                            const aktif = kategoriAktifAman === kategori.key;
+
+                                                            return (
+                                                                <button
+                                                                    key={kategori.key}
+                                                                    type="button"
+                                                                    onClick={() => setKategoriAktif(kategori.key)}
+                                                                    aria-pressed={aktif}
+                                                                    className={`rounded-xl px-2 py-2 text-[10px] font-bold transition ${fokus} ${aktif
+                                                                        ? 'bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100'
+                                                                        : 'text-slate-500 hover:text-slate-700'
+                                                                        }`}
+                                                                >
+                                                                    <span className="block truncate">{kategori.nama}</span>
+                                                                    <span className={`mt-0.5 block text-[9px] font-semibold ${aktif ? 'text-emerald-600/70' : 'text-slate-400'}`}>
+                                                                        {kategori.items.length} ubin
+                                                                    </span>
+                                                                </button>
+                                                            );
+                                                        })}
                                                     </div>
-                                                    <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6">
-                                                        {grup.items.map((item) => (
-                                                            <KartuMahjong
-                                                                key={item.code}
-                                                                code={item.code}
-                                                                label={item.label}
-                                                                onClick={() => tambahKartu(item.code)}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )) : (
+
+                                                    {(() => {
+                                                        const kategori = kategoriKartuTersaring.find((item) => item.key === kategoriAktifAman) ?? kategoriKartuTersaring[0];
+                                                        const subKategori = (SUB_KATEGORI_KARTU[kategori.key] ?? [{ key: kategori.key, nama: kategori.nama, cocok: () => true }])
+                                                            .map((sub) => ({
+                                                                ...sub,
+                                                                items: kategori.items.filter((item) => sub.cocok(item.code)),
+                                                            }))
+                                                            .filter((sub) => sub.items.length > 0);
+
+                                                        return (
+                                                            <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                                                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2.5">
+                                                                    <div className="flex items-center gap-2.5">
+                                                                        <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-r ${kategori.aksen}`} />
+                                                                        <div>
+                                                                            <p className="text-[10px] font-black uppercase tracking-wide text-slate-700">{kategori.nama}</p>
+                                                                            <p className="text-[9px] font-medium text-slate-400">{kategori.keterangan}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">
+                                                                        {kategori.items.length} ubin
+                                                                    </span>
+                                                                </div>
+
+                                                                <div className="max-h-72 space-y-3 overflow-y-auto p-3 pr-2">
+                                                                    {subKategori.map((sub) => (
+                                                                        <div key={`${kategori.key}-${sub.key}`}>
+                                                                            <div className="mb-2 flex items-center gap-2">
+                                                                                <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">{sub.nama}</p>
+                                                                                <span className="h-px flex-1 bg-slate-100" />
+                                                                                <span className="text-[9px] font-bold text-slate-400">{sub.items.length}</span>
+                                                                            </div>
+                                                                            <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+                                                                                {sub.items.map((item) => (
+                                                                                    <KartuMahjong
+                                                                                        key={item.code}
+                                                                                        code={item.code}
+                                                                                        label={item.label}
+                                                                                        onClick={() => tambahKartu(item.code)}
+                                                                                    />
+                                                                                ))}
+                                                                            </div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    })()}
+                                                </>
+                                            ) : (
                                                 <p className="rounded-xl bg-white px-3 py-4 text-center text-xs text-slate-500">
                                                     Tidak ada ubin yang cocok dengan “{cariKartu}”.
                                                 </p>
@@ -966,103 +1118,232 @@ export default function HasilPoint({
                                 tone="fuchsia"
                             >
                                 {modePenilaian === 'hk' ? (
-                                    <>
-                                        <div className="rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 px-3 py-3">
-                                            <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-700">Faan terhitung</p>
-                                            {daftarFaan.length > 0 ? (
-                                                <div className="mt-2 max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                                                    {daftarFaan.map((detail, index) => (
-                                                        <div
-                                                            key={`${detail.label}-${index}`}
-                                                            className="flex items-center justify-between gap-2 rounded-xl bg-white/80 px-2.5 py-2"
-                                                        >
-                                                            <span className="min-w-0">
-                                                                <span className="block truncate text-[11px] font-semibold text-slate-800">
-                                                                    {detail.nama_faan ?? detail.label}
-                                                                </span>
-                                                                {detail.nama_faan && detail.nama_faan !== detail.label ? (
-                                                                    <span className="mt-0.5 block truncate text-[9px] font-medium text-slate-400">{detail.label}</span>
-                                                                ) : null}
-                                                            </span>
-                                                            <span className="shrink-0 text-[10px] font-black text-fuchsia-700">+{detail.faan}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <p className="mt-2 text-xs text-slate-500">Belum ada faan yang dihitung.</p>
-                                            )}
-                                        </div>
-
-                                        <div className="mt-4">
-                                            <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">Posisi duduk</p>
-                                            <div className="mt-2 grid grid-cols-4 gap-2">
-                                                {POSISI_DUDUK.map((item) => (
-                                                    <button
-                                                        key={item.value}
-                                                        type="button"
-                                                        onClick={() => ubahOpsi({ seatWind: item.value })}
-                                                        aria-pressed={seatWind === item.value}
-                                                        className={`rounded-2xl border px-1 py-2.5 text-center transition active:scale-95 ${fokus} ${seatWind === item.value
-                                                            ? 'border-fuchsia-500 bg-fuchsia-50 shadow-sm ring-2 ring-fuchsia-200'
-                                                            : 'border-slate-200 bg-white hover:border-fuchsia-200'
-                                                            }`}
-                                                    >
-                                                        <span className={`block text-lg font-black leading-none ${seatWind === item.value ? 'text-fuchsia-700' : 'text-slate-700'}`}>
-                                                            {item.hanzi}
-                                                        </span>
-                                                        <span className={`mt-1 block text-[9px] font-bold ${seatWind === item.value ? 'text-fuchsia-700' : 'text-slate-500'}`}>
-                                                            {item.label}
-                                                        </span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-4">
-                                            <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">Kondisi tangan</p>
-                                            <div className="mt-2 grid gap-2">
-                                                {daftarKondisi.length === 0 && (
-                                                    <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-[11px] text-slate-500">
-                                                        Tidak ada kondisi tangan yang dikonfigurasi pada aturan aktif.
+                                    <div className="space-y-4">
+                                        <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
+                                            <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
+                                            <div className="pointer-events-none absolute -bottom-10 left-8 h-28 w-28 rounded-full bg-cyan-200/20 blur-2xl" />
+                                            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
+                                            <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                                                <div>
+                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">Total Faan</p>
+                                                    <div className="mt-2 flex items-end gap-2">
+                                                        <span className="text-4xl font-black leading-none tracking-tight text-white">{scan.faan ?? 0}</span>
+                                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">faan</span>
+                                                    </div>
+                                                    <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-emerald-50/85">
+                                                        Minimum {hkMinFaan} faan untuk dinyatakan memenuhi aturan.
                                                     </p>
-                                                )}
-                                                {daftarKondisi.map((item) => {
-                                                    const aktif = Boolean(kondisi[item.key]);
+                                                </div>
 
-                                                    return (
-                                                        <label
-                                                            key={item.key}
-                                                            className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 transition ${aktif
-                                                                ? 'border-fuchsia-200 bg-fuchsia-50/70'
-                                                                : 'border-slate-100 bg-white hover:border-fuchsia-200'
-                                                                }`}
-                                                        >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={aktif}
-                                                                onChange={(event) => ubahOpsi({ kondisi: { [item.key]: event.target.checked } })}
-                                                                className="peer sr-only"
-                                                            />
-                                                            <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-fuchsia-500/40 ${aktif
-                                                                ? 'border-fuchsia-600 bg-fuchsia-600 text-white'
-                                                                : 'border-slate-300 bg-white'
-                                                                }`}
-                                                            >
-                                                                {aktif && <CheckIcon className="h-3.5 w-3.5" />}
-                                                            </span>
-                                                            <span className="min-w-0 flex-1">
-                                                                <span className="block text-[11px] font-bold text-slate-700">{item.label}</span>
-                                                                <span className="block text-[10px] text-slate-400">{item.hint}</span>
-                                                            </span>
-                                                            <span className="shrink-0 text-[10px] font-black text-fuchsia-700">
-                                                                +{item.faan ?? faanValues[item.key] ?? 0}
-                                                            </span>
-                                                        </label>
-                                                    );
-                                                })}
+                                                <div className="flex flex-wrap gap-2">
+                                                    <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 ring-inset backdrop-blur-sm ${targetFaanTercapai
+                                                        ? 'bg-white/15 text-white ring-white/25'
+                                                        : 'bg-amber-300/20 text-amber-50 ring-amber-200/30'
+                                                        }`}
+                                                    >
+                                                        {targetFaanTercapai ? 'Memenuhi minimum' : 'Belum memenuhi minimum'}
+                                                    </span>
+                                                    <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
+                                                        {daftarFaan.length} item faan
+                                                    </span>
+                                                    <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
+                                                        {jumlahKondisiAktif} kondisi aktif
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
-                                    </>
+
+                                        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setTabFaan('rincian')}
+                                                aria-pressed={tabFaan === 'rincian'}
+                                                className={`rounded-xl px-3 py-2.5 text-[11px] font-bold transition ${fokus} ${tabFaan === 'rincian'
+                                                    ? 'bg-white text-slate-900 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Rincian Faan
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTabFaan('pengaturan')}
+                                                aria-pressed={tabFaan === 'pengaturan'}
+                                                className={`rounded-xl px-3 py-2.5 text-[11px] font-bold transition ${fokus} ${tabFaan === 'pengaturan'
+                                                    ? 'bg-white text-slate-900 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Pengaturan
+                                            </button>
+                                        </div>
+
+                                        {tabFaan === 'rincian' ? (
+                                            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                                                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
+                                                    <div>
+                                                        <h3 className="text-sm font-semibold text-slate-900">Item faan terhitung</h3>
+                                                        <p className="mt-0.5 text-[11px] text-slate-500">Daftar ini mengikuti susunan dan kondisi yang dipilih.</p>
+                                                    </div>
+                                                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                                                        Total {scan.faan ?? 0}
+                                                    </span>
+                                                </div>
+
+                                                {daftarFaan.length > 0 ? (
+                                                    <div className="max-h-[340px] overflow-y-auto">
+                                                        <div className="divide-y divide-slate-100">
+                                                            {daftarFaan.map((detail, index) => (
+                                                                <div key={`${detail.label}-${index}`} className="flex items-start justify-between gap-4 px-4 py-3.5">
+                                                                    <div className="flex min-w-0 items-start gap-3">
+                                                                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
+                                                                            {index + 1}
+                                                                        </span>
+                                                                        <div className="min-w-0">
+                                                                            <p className="text-[13px] font-semibold leading-5 text-slate-800">
+                                                                                {detail.nama_faan ?? detail.label}
+                                                                            </p>
+                                                                            <p className="mt-0.5 text-[11px] leading-5 text-slate-500">
+                                                                                {detail.nama_faan && detail.nama_faan !== detail.label ? detail.label : 'Dihitung dari susunan saat ini'}
+                                                                            </p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div className="shrink-0 text-right">
+                                                                        <p className="text-[13px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
+                                                                        <p className="mt-0.5 text-[10px] font-medium text-slate-400">faan</p>
+                                                                    </div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
+                                                            <span className="text-[12px] font-semibold text-slate-700">Total faan</span>
+                                                            <span className="text-sm font-black tabular-nums text-slate-900">{scan.faan ?? 0}</span>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="px-4 py-10 text-center">
+                                                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                                                            <SlidersIcon className="h-5 w-5" />
+                                                        </div>
+                                                        <p className="mt-3 text-sm font-semibold text-slate-700">Belum ada faan terhitung</p>
+                                                        <p className="mx-auto mt-1 max-w-xs text-[11px] leading-5 text-slate-500">
+                                                            Coba lengkapi susunan ubin atau buka tab Pengaturan untuk memilih kondisi yang sesuai.
+                                                        </p>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setTabFaan('pengaturan')}
+                                                            className={`mt-4 inline-flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50 ${fokus}`}
+                                                        >
+                                                            Buka Pengaturan
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </section>
+                                        ) : (
+                                            <div className="space-y-4">
+                                                <section className="rounded-2xl border border-slate-200 bg-white p-4">
+                                                    <div className="flex items-start justify-between gap-3">
+                                                        <div>
+                                                            <h3 className="text-sm font-semibold text-slate-900">Posisi duduk</h3>
+                                                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">Pilih angin duduk untuk perhitungan faan posisi.</p>
+                                                        </div>
+                                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                                                            {POSISI_DUDUK.find((item) => item.value === seatWind)?.label ?? 'Belum dipilih'}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                                        {POSISI_DUDUK.map((item) => {
+                                                            const aktif = seatWind === item.value;
+
+                                                            return (
+                                                                <button
+                                                                    key={item.value}
+                                                                    type="button"
+                                                                    onClick={() => ubahOpsi({ seatWind: item.value })}
+                                                                    aria-pressed={aktif}
+                                                                    className={`rounded-2xl border px-3 py-3 text-center transition ${fokus} ${aktif
+                                                                        ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm shadow-emerald-600/10'
+                                                                        : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-slate-300 hover:bg-white'
+                                                                        }`}
+                                                                >
+                                                                    <span className="block text-lg font-bold leading-none">{item.hanzi}</span>
+                                                                    <span className={`mt-2 block text-[10px] font-semibold ${aktif ? 'text-emerald-50' : 'text-slate-500'}`}>
+                                                                        {item.label}
+                                                                    </span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </section>
+
+                                                <section className="rounded-2xl border border-slate-200 bg-white">
+                                                    <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
+                                                        <div>
+                                                            <h3 className="text-sm font-semibold text-slate-900">Kondisi tangan</h3>
+                                                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">Aktifkan kondisi yang benar. Skor akan dihitung ulang otomatis.</p>
+                                                        </div>
+                                                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                                                            {jumlahKondisiAktif}/{daftarKondisi.length}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="max-h-[340px] overflow-y-auto p-2 sm:p-3">
+                                                        {daftarKondisi.length === 0 ? (
+                                                            <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-[12px] text-slate-500">
+                                                                Tidak ada kondisi tangan yang dikonfigurasi pada aturan aktif.
+                                                            </p>
+                                                        ) : (
+                                                            <div className="grid gap-2 sm:grid-cols-2">
+                                                                {daftarKondisi.map((item) => {
+                                                                    const aktif = Boolean(kondisi[item.key]);
+
+                                                                    return (
+                                                                        <label
+                                                                            key={item.key}
+                                                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition ${aktif
+                                                                                ? 'border-emerald-200 bg-emerald-50/50'
+                                                                                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                                                                                }`}
+                                                                        >
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                checked={aktif}
+                                                                                onChange={(event) => ubahOpsi({ kondisi: { [item.key]: event.target.checked } })}
+                                                                                className="peer sr-only"
+                                                                            />
+                                                                            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 ${aktif
+                                                                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                                                : 'border-slate-300 bg-white text-transparent'
+                                                                                }`}
+                                                                            >
+                                                                                <CheckIcon className="h-3 w-3" />
+                                                                            </span>
+                                                                            <span className="min-w-0 flex-1">
+                                                                                <span className="flex items-start justify-between gap-3">
+                                                                                    <span className={`block text-[12px] font-semibold leading-5 ${aktif ? 'text-slate-900' : 'text-slate-700'}`}>
+                                                                                        {item.label}
+                                                                                    </span>
+                                                                                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${aktif
+                                                                                        ? 'bg-emerald-100 text-emerald-700'
+                                                                                        : 'bg-slate-100 text-slate-500'
+                                                                                        }`}
+                                                                                    >
+                                                                                        +{item.faan ?? faanValues[item.key] ?? 0}
+                                                                                    </span>
+                                                                                </span>
+                                                                                <span className="mt-1 block text-[10px] leading-4 text-slate-500">{item.hint}</span>
+                                                                            </span>
+                                                                        </label>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </section>
+                                            </div>
+                                        )}
+                                    </div>
                                 ) : (
                                     <div className="rounded-2xl bg-slate-50 px-3 py-3 text-[11px] leading-relaxed text-slate-600">
                                         <p className="font-bold text-slate-700">Perhitungan chicken hand</p>
@@ -1206,7 +1487,7 @@ export default function HasilPoint({
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                                 {modePenilaian === 'hk' && (
                                     <>
-                                        Hasil HK klasik sebesar{' '}
+                                        Hasil {aturanPoint?.nama || 'aturan aktif'} sebesar{' '}
                                         <span className="font-bold text-emerald-700">{scan.faan} faan</span>.{' '}
                                     </>
                                 )}
