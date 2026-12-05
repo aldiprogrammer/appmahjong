@@ -390,6 +390,9 @@ export default function HasilPoint({
     hkMinFaan = 3,
     hkMaxFaan = 13,
     hkKelipatan = false,
+    hkPoinDasar = 1,
+    hkPangkat = 2,
+    hkFaanDasar = 0,
     faanValues = {},
     kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
@@ -759,7 +762,7 @@ export default function HasilPoint({
                             </h1>
                             <p className="mt-2 text-[11px] font-medium text-emerald-100/90">
                                 {modePenilaian === 'hk'
-                                    ? `${scan.points ?? 0} point · ${hkKelipatan ? 'harga kelipatan' : 'faan langsung'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
+                                    ? `${scan.points ?? 0} point · ${hkKelipatan ? `point dengan pangkat ${hkPoinDasar} × ${hkPangkat}^(faan−${hkFaanDasar})` : 'point sesuai faan'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
                                     : `Point dihitung per meld · ${chickenScoring}`}
                             </p>
                         </div>

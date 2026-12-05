@@ -485,6 +485,26 @@ class PointScanTest extends TestCase
         $this->assertSame(32, $hasil['points']);
     }
 
+    public function test_hk_sistem_point_memakai_poin_dasar_dan_pangkat_dari_aturan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturandasarfaan::query()->update([
+            'hitung_kelipatan' => true,
+            'poin_dasar' => 8,
+            'pangkat' => 2,
+            'faan_dasar' => 1,
+        ]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1', 'f5',
+        ], MahjongCombinationService::MODE_HK, ['seat_wind' => 'z1']);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(5, $hasil['faan']);
+        $this->assertSame(128, $hasil['points']);
+    }
+
     public function test_hk_kelipatan_mengubah_limit_tiga_belas_faan_menjadi_delapan_ribu_poin(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -3110,7 +3130,7 @@ class PointScanTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('User/HasilPoint')
                 ->where('pembayaranPoint.nama', 'HK pembuang dua kali')
-                ->where('pembayaranPoint.nilai', 'Point hasil scan × 2')
+                ->where('pembayaranPoint.nilai', 'Point hasil scan')
                 ->where('pembayaranPoint.tarikSendiri', '1× nilai + 3')
                 ->where('pembayaranPoint.pembuang', '2× nilai')
                 ->where('pembayaranPoint.lainnya', '1× nilai')

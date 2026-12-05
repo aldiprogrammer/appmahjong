@@ -129,6 +129,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('penggunas/{pengguna}/status', [PenggunaController::class, 'updateStatus'])->name('penggunas.status');
         Route::resource('penggunas', PenggunaController::class)->only(['index', 'destroy']);
         Route::post('faan-hands/coba-kombinasi', [FaanHandController::class, 'cobaKombinasi'])->name('faan-hands.coba-kombinasi');
+        Route::delete('faan-hands/bulk', [FaanHandController::class, 'destroyBulk'])->name('faan-hands.bulk-destroy');
         Route::resource('faan-hands', FaanHandController::class)->except(['create', 'edit', 'show']);
         Route::resource('kategori-faans', KategoriFaanController::class)->except(['create', 'edit', 'show']);
         Route::resource('aturan-dasar-faans', AturanDasarFaanController::class)->except(['create', 'edit', 'show']);

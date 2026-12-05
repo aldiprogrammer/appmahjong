@@ -22,9 +22,13 @@ function CloseIcon() {
 export default function Index({ faanHands, aturanMahjongs, kategoriFaans, presetSyarat, presetFaan, daftarKartu, menggantikanPilihan, filters }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters?.search ?? '');
+    const [aturanTerpilih, setAturanTerpilih] = useState(filters?.aturan ?? '');
     const [successMessage, setSuccessMessage] = useState(flash?.success ?? null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+    const [bulkDeleting, setBulkDeleting] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [editingFaan, setEditingFaan] = useState(null);
     const aturanSelectRef = useRef(null);
@@ -120,18 +124,35 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
     const submitSearch = (event) => {
         event.preventDefault();
 
-        router.get('/admin/faan-hands', { search }, { preserveState: true, replace: true });
+        router.get('/admin/faan-hands', {
+            ...(search !== '' ? { search } : {}),
+            ...(aturanTerpilih !== '' ? { aturan: aturanTerpilih } : {}),
+        }, { preserveState: true, replace: true });
     };
 
     const resetSearch = () => {
         setSearch('');
+        setAturanTerpilih('');
         router.get('/admin/faan-hands', {}, { preserveState: true, replace: true });
     };
+
+    const pilihAturan = (id) => {
+        setAturanTerpilih(id);
+        router.get('/admin/faan-hands', {
+            ...(search !== '' ? { search } : {}),
+            ...(id !== '' ? { aturan: id } : {}),
+        }, { preserveState: true, replace: true });
+    };
+
+    const aturanAktif = (aturanMahjongs ?? []).find(
+        (aturan) => String(aturan.id) === String(aturanTerpilih),
+    );
 
     const openCreateModal = () => {
         reset();
         clearErrors();
         setEditingFaan(null);
+        setData('id_aturanmahjong', aturanTerpilih);
         setFormOpen(true);
     };
 
@@ -139,6 +160,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
         reset();
         clearErrors();
         setEditingFaan(null);
+        setData('id_aturanmahjong', aturanTerpilih);
         setData('nama_faan', 'Pong 1 & 9');
         setData('inggris', 'Pong 1 & 9');
         setData('pola_kartu', '');
@@ -152,6 +174,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
         reset();
         clearErrors();
         setEditingFaan(null);
+        setData('id_aturanmahjong', aturanTerpilih);
         setData('nama_faan', 'Naga Giok');
         setData('inggris', 'Jade Dragon');
         setData('pola_kartu', '');
@@ -229,6 +252,50 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
         });
     };
 
+    const pageIds = (faanHands?.data ?? []).map((faan) => faan.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+    const someSelected = selectedIds.length > 0;
+
+    const toggleSelectAll = () => {
+        if (allSelected) {
+            setSelectedIds((sebelumnya) => sebelumnya.filter((id) => !pageIds.includes(id)));
+
+            return;
+        }
+
+        setSelectedIds((sebelumnya) => [...new Set([...sebelumnya, ...pageIds])]);
+    };
+
+    const toggleSelect = (id) => {
+        setSelectedIds((sebelumnya) => (
+            sebelumnya.includes(id)
+                ? sebelumnya.filter((item) => item !== id)
+                : [...sebelumnya, id]
+        ));
+    };
+
+    useEffect(() => {
+        setSelectedIds((sebelumnya) => sebelumnya.filter((id) => pageIds.includes(id)));
+    }, [faanHands?.data]);
+
+    const confirmBulkDelete = () => {
+        if (selectedIds.length === 0) {
+            return;
+        }
+
+        setBulkDeleting(true);
+
+        router.delete('/admin/faan-hands/bulk', {
+            data: { ids: selectedIds },
+            preserveScroll: true,
+            onSuccess: () => {
+                setSelectedIds([]);
+                setBulkDeleteOpen(false);
+            },
+            onFinish: () => setBulkDeleting(false),
+        });
+    };
+
     return (
         <>
             <Head title="Faan Hand" />
@@ -258,7 +325,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">Faan Hand</h1>
-                        <p className="text-sm text-slate-500">Kelola daftar faan hand untuk setiap aturan mahjong.</p>
+                        <p className="text-sm text-slate-500">Kelola faan hand per aturan mahjong. Pilih aturan untuk melihat dan menambah faannya.</p>
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row">
                         <button
@@ -283,6 +350,17 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                         </button>
                         <button
                             type="button"
+                            onClick={() => setBulkDeleteOpen(true)}
+                            disabled={!someSelected}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 shadow-sm transition hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                            </svg>
+                            Hapus terpilih{someSelected ? ` (${selectedIds.length})` : ''}
+                        </button>
+                        <button
+                            type="button"
                             onClick={openCreateModal}
                             className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
                         >
@@ -295,42 +373,72 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
-                    <div className="flex flex-col gap-3 border-b border-emerald-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                        <form onSubmit={submitSearch} className="flex w-full gap-2 sm:max-w-md">
-                            <div className="relative flex-1">
-                                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z" />
-                                    </svg>
-                                </span>
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Cari nama faan, pola kartu, kategori, atau aturan..."
-                                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                                />
-                            </div>
-                            <button
-                                type="submit"
-                                className="inline-flex items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
-                            >
-                                Cari
-                            </button>
-                            {filters?.search && (
-                                <button
-                                    type="button"
-                                    onClick={resetSearch}
-                                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-slate-50"
-                                >
-                                    Reset
-                                </button>
-                            )}
-                        </form>
+                    <div className="space-y-3 border-b border-emerald-100 px-4 py-4 sm:px-5">
+                        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-end">
+                                <div className="w-full sm:max-w-xs">
+                                    <label htmlFor="filter_aturan" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        Aturan Mahjong
+                                    </label>
+                                    <select
+                                        id="filter_aturan"
+                                        value={aturanTerpilih}
+                                        onChange={(event) => pilihAturan(event.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                    >
+                                        <option value="">Semua aturan</option>
+                                        {(aturanMahjongs ?? []).map((aturan) => (
+                                            <option key={aturan.id} value={aturan.id}>
+                                                {aturan.kode} — {aturan.nama_aturan} ({aturan.faan_hands_count ?? 0} faan)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                        <p className="text-xs text-slate-500">
-                            Total <span className="font-semibold text-slate-700">{faanHands.total}</span> faan
-                        </p>
+                                <form onSubmit={submitSearch} className="flex w-full flex-1 gap-2 sm:max-w-md">
+                                    <div className="relative flex-1">
+                                        <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z" />
+                                            </svg>
+                                        </span>
+                                        <input
+                                            type="text"
+                                            value={search}
+                                            onChange={(event) => setSearch(event.target.value)}
+                                            placeholder="Cari nama faan, pola kartu, atau kategori..."
+                                            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        className="inline-flex items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                    >
+                                        Cari
+                                    </button>
+                                    {(filters?.search || filters?.aturan) && (
+                                        <button
+                                            type="button"
+                                            onClick={resetSearch}
+                                            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-500 transition hover:bg-slate-50"
+                                        >
+                                            Reset
+                                        </button>
+                                    )}
+                                </form>
+                            </div>
+
+                            <p className="shrink-0 text-xs text-slate-500">
+                                Total <span className="font-semibold text-slate-700">{faanHands.total}</span> faan
+                            </p>
+                        </div>
+
+                        {aturanAktif && (
+                            <p className="text-xs font-medium text-emerald-700">
+                                Menampilkan faan milik {aturanAktif.kode} — {aturanAktif.nama_aturan}
+                                {typeof aturanAktif.faan_hands_count === 'number' ? ` (${aturanAktif.faan_hands_count} faan)` : ''}.
+                            </p>
+                        )}
                     </div>
 
                     {faanHands.data.length === 0 ? (
@@ -365,6 +473,15 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                 <table className="w-full min-w-[1180px] text-left text-sm">
                                     <thead className="bg-emerald-50/60 text-xs uppercase tracking-wide text-emerald-800">
                                         <tr>
+                                            <th className="px-5 py-3 font-semibold">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={allSelected}
+                                                    onChange={toggleSelectAll}
+                                                    aria-label="Pilih semua faan di halaman ini"
+                                                    className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                                />
+                                            </th>
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Aturan Mahjong</th>
                                             <th className="px-5 py-3 font-semibold">Kategori Faan</th>
@@ -380,6 +497,15 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                     <tbody className="divide-y divide-emerald-50">
                                         {faanHands.data.map((faan, index) => (
                                             <tr key={faan.id} className="transition hover:bg-emerald-50/40">
+                                                <td className="px-5 py-3.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedIds.includes(faan.id)}
+                                                        onChange={() => toggleSelect(faan.id)}
+                                                        aria-label={`Pilih ${faan.nama_faan}`}
+                                                        className="h-4 w-4 cursor-pointer rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                                    />
+                                                </td>
                                                 <td className="px-5 py-3.5 text-slate-500">
                                                     {(faanHands.from ?? 0) + index}
                                                 </td>
@@ -593,6 +719,50 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
                                     </svg>
                                 )}
                                 {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {bulkDeleteOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                        <div className="flex items-start gap-4">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008ZM12 3.75 2.25 20.25h19.5L12 3.75Z" />
+                                </svg>
+                            </span>
+                            <div className="min-w-0">
+                                <h2 className="text-base font-semibold text-slate-900">Hapus faan terpilih?</h2>
+                                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                                    Sebanyak <span className="font-semibold text-slate-700">{selectedIds.length}</span> faan hand akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setBulkDeleteOpen(false)}
+                                disabled={bulkDeleting}
+                                className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmBulkDelete}
+                                disabled={bulkDeleting}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {bulkDeleting && (
+                                    <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z" />
+                                    </svg>
+                                )}
+                                {bulkDeleting ? 'Menghapus...' : 'Ya, Hapus Semua'}
                             </button>
                         </div>
                     </div>

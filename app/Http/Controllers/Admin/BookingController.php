@@ -157,7 +157,8 @@ class BookingController extends Controller
      * Input booking manual oleh admin: identitas tamu disimpan langsung di
      * booking (tanpa membuat akun pengguna), harga otomatis dari Harga Jam
      * Main, diskon diisi manual (persen atau nominal), booking langsung
-     * disetujui, dan status pembayaran mengikuti sistem pembayaran yang dipilih.
+     * disetujui, dan pembayaran dianggap lunas karena transaksi dilakukan
+     * langsung oleh admin di tempat.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -203,7 +204,9 @@ class BookingController extends Controller
             $kodePembayaran = 'PAY-'.$tanggal->format('Ymd').'-'.strtoupper(Str::random(5));
         } while (Booking::query()->where('kode_pembayaran', $kodePembayaran)->exists());
 
-        $lunas = $validated['sistem_pembayaran'] === 'tunai';
+        // Booking manual dibuat langsung oleh admin, jadi pembayaran dianggap
+        // sudah diterima apa pun metode yang dipilih (tunai, transfer, QRIS).
+        $lunas = true;
         $noWa = filled($validated['no_wa'] ?? null) ? trim($validated['no_wa']) : null;
 
         DB::transaction(function () use ($validated, $jamMains, $hargaPerJam, $idMeja, $tanggal, $kodePembayaran, $lunas, $noWa): void {

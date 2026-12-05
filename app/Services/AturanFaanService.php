@@ -117,12 +117,12 @@ class AturanFaanService
      * Konfigurasi aturan aktif yang sudah dimuat, supaya satu kali analisa
      * hanya membutuhkan satu query.
      *
-     * @var array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}|null
+     * @var array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}|null
      */
     private ?array $konfigurasi = null;
 
     /**
-     * @return array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}
+     * @return array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}
      */
     private function konfigurasi(): array
     {
@@ -144,6 +144,9 @@ class AturanFaanService
         $minimalFaan = max(0, (int) ($dasar?->minimal_faan ?? 0));
         $batasFaan = max($minimalFaan, (int) ($dasar?->batas_faan ?? 0));
         $hitungKelipatan = (bool) ($dasar?->hitung_kelipatan ?? false);
+        $poinDasar = max(1, (int) ($dasar?->poin_dasar ?? 1));
+        $pangkat = max(1.0, (float) ($dasar?->pangkat ?? 2));
+        $faanDasar = max(0, (int) ($dasar?->faan_dasar ?? 0));
         $sistemPenilaian = (string) ($aturan?->sistem_penilaian ?? '');
         $sistemPenilaian = $sistemPenilaian === MahjongCombinationService::MODE_HK
             ? MahjongCombinationService::MODE_HK
@@ -229,6 +232,9 @@ class AturanFaanService
             'minimal_faan' => $minimalFaan,
             'batas_faan' => $batasFaan,
             'hitung_kelipatan' => $hitungKelipatan,
+            'poin_dasar' => $poinDasar,
+            'pangkat' => $pangkat,
+            'faan_dasar' => $faanDasar,
             'faans' => $faans,
             'limit_hands' => $limitHands,
             'kombinasi_custom' => $kombinasiCustom,
@@ -316,6 +322,45 @@ class AturanFaanService
     public function hitungKelipatan(): bool
     {
         return $this->konfigurasi()['hitung_kelipatan'];
+    }
+
+    public function poinDasar(): int
+    {
+        return $this->konfigurasi()['poin_dasar'];
+    }
+
+    public function pangkat(): float
+    {
+        return $this->konfigurasi()['pangkat'];
+    }
+
+    public function faanDasar(): int
+    {
+        return $this->konfigurasi()['faan_dasar'];
+    }
+
+    /**
+     * Hitung poin HK dari total faan.
+     *
+     * Rumus: poin = poin_dasar × pangkat^(faan − faan_dasar).
+     * Ketika sistem point tidak aktif, poin sama dengan jumlah faan.
+     */
+    public function poinFaan(int $faan): int
+    {
+        $konfigurasi = $this->konfigurasi();
+
+        if (! $konfigurasi['hitung_kelipatan']) {
+            return $faan;
+        }
+
+        $selisih = max(0, $faan - $konfigurasi['faan_dasar']);
+        $poin = $konfigurasi['poin_dasar'] * ($konfigurasi['pangkat'] ** $selisih);
+
+        if (! is_finite($poin) || $poin >= PHP_INT_MAX) {
+            return PHP_INT_MAX;
+        }
+
+        return (int) round($poin);
     }
 
     public function faan(string $kunci): int

@@ -1,26 +1,3 @@
-function FieldAngka({ label, name, data, setData, errors, help }) {
-    return (
-        <div>
-            <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
-                {label} <span className="text-rose-500">*</span>
-            </label>
-            <input
-                id={name}
-                type="number"
-                min={1}
-                value={data[name]}
-                onChange={(event) => setData(name, event.target.value)}
-                required
-                className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
-                    errors[name] ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
-                }`}
-            />
-            {help && <p className="mt-1 text-xs text-slate-500">{help}</p>}
-            {errors[name] && <p className="mt-1 text-xs font-medium text-rose-600">{errors[name]}</p>}
-        </div>
-    );
-}
-
 function PilihanPola({ judul, pertanyaan, nama, opsi = [], value, onChange, error }) {
     const daftarOpsi = opsi.filter((item) => item.value !== 'manual' || value === 'manual');
 
@@ -154,23 +131,6 @@ export default function AturanPembayaranForm({
                         }`}
                     />
                     {errors.kode && <p className="mt-1 text-xs font-medium text-rose-600">{errors.kode}</p>}
-                </div>
-            </div>
-
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Nilai dasar</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Satu nilai = poin hasil scan × pengali nilai. Biasanya cukup isi <strong>1</strong>.
-                </p>
-                <div className="mt-3 max-w-xs">
-                    <FieldAngka
-                        label="Pengali nilai"
-                        name="pengali_nilai"
-                        data={data}
-                        setData={setData}
-                        errors={errors}
-                        help="Contoh: 5 faan × pengali 1 = nilai 5."
-                    />
                 </div>
             </div>
 

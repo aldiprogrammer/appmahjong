@@ -2679,9 +2679,7 @@ class MahjongCombinationService
             $faanDibatasi = min($this->aturanFaan->batasFaan(), (int) $faan);
 
             $points = $mode === self::MODE_HK
-                ? ($this->aturanFaan->hitungKelipatan()
-                    ? $this->poinHkKelipatan($faanDibatasi)
-                    : $faanDibatasi)
+                ? $this->aturanFaan->poinFaan($faanDibatasi)
                 : $this->poinChicken($combinations) + $bonusChicken;
         }
 
@@ -2697,15 +2695,6 @@ class MahjongCombinationService
             'faan' => $mode === self::MODE_HK ? $faan : null,
             'faan_details' => $faanDetails,
         ];
-    }
-
-    /**
-     * Tabel harga HK klasik: 0 faan = 1, 1 faan = 2, 2 faan = 4, dan
-     * seterusnya berlipat dua. Eksponen dibatasi agar tidak overflow.
-     */
-    private function poinHkKelipatan(int $faan): int
-    {
-        return (int) (2 ** max(0, min($faan, 62)));
     }
 
     /**

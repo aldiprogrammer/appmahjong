@@ -536,7 +536,7 @@ class PointController extends Controller
     }
 
     /**
-     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, faanValues: array<string, int>, kondisiTangan: array<int, array{key: string, label: string, hint: string, faan: int}>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null}
+     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, hkPoinDasar: int, hkPangkat: float, hkFaanDasar: int, faanValues: array<string, int>, kondisiTangan: array<int, array{key: string, label: string, hint: string, faan: int}>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null}
      */
     private function propsPenilaian(): array
     {
@@ -547,6 +547,9 @@ class PointController extends Controller
             'hkMinFaan' => $this->aturanFaan->minimalFaan(),
             'hkMaxFaan' => $this->aturanFaan->batasFaan(),
             'hkKelipatan' => $this->aturanFaan->hitungKelipatan(),
+            'hkPoinDasar' => $this->aturanFaan->poinDasar(),
+            'hkPangkat' => $this->aturanFaan->pangkat(),
+            'hkFaanDasar' => $this->aturanFaan->faanDasar(),
             'faanValues' => $faan,
             'kondisiTangan' => $this->kondisiTangan(),
             'aturanPoint' => [

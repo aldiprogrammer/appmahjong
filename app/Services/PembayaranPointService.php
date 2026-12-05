@@ -50,7 +50,7 @@ class PembayaranPointService
             fn (mixed $id): string => (string) $id,
             $anggotaMeja,
         )));
-        $nilaiDasar = ((int) $scan->points) * (int) $aturan->pengali_nilai;
+        $nilaiDasar = (int) $scan->points;
         $transfer = [];
 
         if ($scan->sumber_kemenangan === self::MAKAN_BUANGAN) {
@@ -122,7 +122,7 @@ class PembayaranPointService
 
         return [
             'nama' => (string) $aturan->nama,
-            'nilai' => 'Point hasil scan × '.(int) $aturan->pengali_nilai,
+            'nilai' => 'Point hasil scan',
             'tarikSendiri' => $this->rumus((int) $aturan->kali_tarik_sendiri, (int) $aturan->tetap_tarik_sendiri),
             'pembuang' => $this->rumus((int) $aturan->kali_pembuang, (int) $aturan->tetap_pembuang),
             'lainnya' => $this->rumus((int) $aturan->kali_lainnya, (int) $aturan->tetap_lainnya),

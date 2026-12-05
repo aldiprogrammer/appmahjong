@@ -4,8 +4,9 @@ import AdminLayout from '../../../Layouts/AdminLayout';
 
 const LANGKAH = [
     { label: 'Identitas', deskripsi: 'Nama & sistem' },
-    { label: 'Cara hitung', deskripsi: 'Min, maks, kelipatan' },
+    { label: 'Cara hitung', deskripsi: 'Min, maks, point' },
     { label: 'Faan', deskripsi: 'Pilih yang dipakai' },
+    { label: 'Pembayaran', deskripsi: 'Pola poin' },
     { label: 'Ringkasan', deskripsi: 'Cek lalu simpan' },
 ];
 
@@ -22,7 +23,14 @@ const SISTEM = [
     },
 ];
 
-export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = null }) {
+export default function Wizard({
+    katalogFaan = [],
+    kodeAwal = '',
+    sumberNama = null,
+    sumberAturan = [],
+    opsiBuangan = [],
+    opsiZimo = [],
+}) {
     const { data, setData, post, processing, errors } = useForm({
         nama_aturan: '',
         sistem_penilaian: 'hk',
@@ -30,21 +38,39 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
         minimal_faan: 3,
         batas_faan: 13,
         hitung_kelipatan: false,
+        poin_dasar: 8,
+        pangkat: 2,
+        faan_dasar: 1,
         faan_pilihan: [],
+        buat_pembayaran: true,
+        nama_pembayaran: '',
+        pola_buangan: 'pembuang_2_lainnya_1',
+        pola_zimo: 'tiap_1',
     });
 
     const [langkahAktif, setLangkahAktif] = useState(0);
     const [cariFaan, setCariFaan] = useState('');
+    const [polaSumberId, setPolaSumberId] = useState('');
 
     const pilihanFaan = useMemo(
         () => Object.fromEntries(data.faan_pilihan.map((item) => [item.id_faan_sumber, item.faan])),
         [data.faan_pilihan],
     );
 
+    const katalogAktif = useMemo(() => {
+        if (polaSumberId === '') {
+            return katalogFaan;
+        }
+
+        const sumber = sumberAturan.find((aturan) => String(aturan.id) === String(polaSumberId));
+
+        return sumber?.katalog_faan ?? katalogFaan;
+    }, [katalogFaan, polaSumberId, sumberAturan]);
+
     const katalogTerfilter = useMemo(() => {
         const kataKunci = cariFaan.trim().toLowerCase();
 
-        return katalogFaan
+        return katalogAktif
             .map((grup) => ({
                 ...grup,
                 items: grup.items.filter((item) => (
@@ -54,12 +80,12 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                 )),
             }))
             .filter((grup) => grup.items.length > 0);
-    }, [cariFaan, katalogFaan]);
+    }, [cariFaan, katalogAktif]);
 
     const jumlahFaanDipilih = data.faan_pilihan.length;
     const daftarFaanTerpilih = data.faan_pilihan
         .map((item) => {
-            for (const grup of katalogFaan) {
+            for (const grup of katalogAktif) {
                 const cocok = grup.items.find((entry) => entry.id === item.id_faan_sumber);
 
                 if (cocok) {
@@ -70,6 +96,14 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
             return null;
         })
         .filter(Boolean);
+
+    const terapkanPola = (id) => {
+        setPolaSumberId(id);
+
+        // Ganti katalog tanpa mencentang faan otomatis. Admin memilih sendiri
+        // faan mana yang ingin dipakai lewat checkbox di bawah.
+        setData('faan_pilihan', []);
+    };
 
     const minimal = Number(data.minimal_faan);
     const batas = Number(data.batas_faan);
@@ -82,7 +116,15 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
     const contohPoin = (faan) => {
         const faanAkhir = Math.min(faan, Number.isFinite(batas) ? batas : 13);
 
-        return data.hitung_kelipatan ? 2 ** Math.max(0, faanAkhir) : faanAkhir;
+        if (!data.hitung_kelipatan) {
+            return faanAkhir;
+        }
+
+        const faanDasar = Math.max(0, Number(data.faan_dasar) || 0);
+        const poinDasar = Math.max(1, Number(data.poin_dasar) || 1);
+        const pangkat = Math.max(1, Number(data.pangkat) || 1);
+
+        return Math.round(poinDasar * (pangkat ** Math.max(0, faanAkhir - faanDasar)));
     };
 
     const pilihFaan = (id, faanAwal, dicentang) => {
@@ -102,10 +144,17 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
         )));
     };
 
+    const pilihPola = (item, namaPola) => {
+        setData(namaPola, item.value);
+    };
+
+    const polaBuanganTerpilih = opsiBuangan.find((item) => item.value === data.pola_buangan);
+    const polaZimoTerpilih = opsiZimo.find((item) => item.value === data.pola_zimo);
+
     const simpan = (event) => {
         event.preventDefault();
 
-        if (langkahAktif < 3) {
+        if (langkahAktif < LANGKAH.length - 1) {
             return;
         }
 
@@ -129,7 +178,7 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                         </Link>
                         <h1 className="mt-2 text-xl font-bold text-slate-900">Buat aturan sendiri</h1>
                         <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                            Ikuti empat langkah singkat. Pilihannya dimulai kosong, jadi Anda yang menentukan aturannya.
+                            Ikuti lima langkah singkat. Pilihannya dimulai kosong, jadi Anda yang menentukan aturannya.
                         </p>
                     </div>
                     <span className="inline-flex w-fit items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
@@ -145,7 +194,7 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                 )}
 
                 <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                         {LANGKAH.map((langkah, indeks) => {
                             const selesai = indeks < langkahAktif;
                             const aktif = indeks === langkahAktif;
@@ -286,22 +335,98 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                                     </div>
                                 </div>
 
-                                <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
-                                    <input
-                                        type="checkbox"
-                                        checked={Boolean(data.hitung_kelipatan)}
-                                        onChange={(event) => setData('hitung_kelipatan', event.target.checked)}
-                                        className="mt-0.5 h-4 w-4 accent-emerald-600"
-                                    />
-                                    <span>
-                                        <span className="block text-sm font-semibold text-slate-800">Hitung poin berlipat</span>
-                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
-                                            {data.hitung_kelipatan
-                                                ? 'Poin = 2 pangkat faan. Contoh 3 faan jadi 8 poin.'
-                                                : 'Poin = faan. Contoh 3 faan jadi 3 poin.'}
-                                        </span>
-                                    </span>
-                                </label>
+                                <div>
+                                    <p className="mb-2 text-sm font-semibold text-slate-700">Cara menghitung point</p>
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label
+                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition ${
+                                                !data.hitung_kelipatan
+                                                    ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                                    : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/40'
+                                            }`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="cara_point_wizard"
+                                                checked={!data.hitung_kelipatan}
+                                                onChange={() => setData('hitung_kelipatan', false)}
+                                                className="mt-0.5 h-4 w-4 accent-emerald-600"
+                                            />
+                                            <span>
+                                                <span className="block text-sm font-semibold text-slate-800">Point sesuai Faan</span>
+                                                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                                                    Poin = faan. Contoh 3 faan jadi 3 poin.
+                                                </span>
+                                            </span>
+                                        </label>
+                                        <label
+                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition ${
+                                                data.hitung_kelipatan
+                                                    ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                                    : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/40'
+                                            }`}
+                                        >
+                                            <input
+                                                type="radio"
+                                                name="cara_point_wizard"
+                                                checked={Boolean(data.hitung_kelipatan)}
+                                                onChange={() => setData('hitung_kelipatan', true)}
+                                                className="mt-0.5 h-4 w-4 accent-emerald-600"
+                                            />
+                                            <span>
+                                                <span className="block text-sm font-semibold text-slate-800">Point dengan Pangkat</span>
+                                                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                                                    Poin = poin dasar × pangkat selisih faan. Contoh 8 × 2 pangkat faan−1.
+                                                </span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {data.hitung_kelipatan && (
+                                    <div className="grid gap-4 sm:grid-cols-3">
+                                        <div>
+                                            <label htmlFor="poin_dasar" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                Poin dasar
+                                            </label>
+                                            <input
+                                                id="poin_dasar"
+                                                type="number"
+                                                min="1"
+                                                value={data.poin_dasar}
+                                                onChange={(event) => setData('poin_dasar', event.target.value)}
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label htmlFor="pangkat" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                Pangkat (×)
+                                            </label>
+                                            <input
+                                                id="pangkat"
+                                                type="number"
+                                                min="1"
+                                                step="0.01"
+                                                value={data.pangkat}
+                                                onChange={(event) => setData('pangkat', event.target.value)}
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label htmlFor="faan_dasar" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                Faan dasar
+                                            </label>
+                                            <input
+                                                id="faan_dasar"
+                                                type="number"
+                                                min="0"
+                                                value={data.faan_dasar}
+                                                onChange={(event) => setData('faan_dasar', event.target.value)}
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
                                     <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Contoh perhitungan</p>
@@ -324,11 +449,48 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                             <div className="mt-4 space-y-4">
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <p className="text-sm leading-relaxed text-slate-600">
-                                        Centang faan yang dipakai, lalu isi nilainya. Semua pilihan masih kosong saat pertama dibuka.
+                                        Pilih pola faan dari aturan yang sudah ada agar semua faan tersalin otomatis, atau centang manual satu per satu.
                                     </p>
                                     <span className="inline-flex w-fit items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100">
                                         {jumlahFaanDipilih} faan dipilih
                                     </span>
+                                </div>
+
+                                <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                                    <label htmlFor="pola_sumber" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                        Salin pola faan dari aturan mahjong
+                                    </label>
+                                    <select
+                                        id="pola_sumber"
+                                        value={polaSumberId}
+                                        onChange={(event) => terapkanPola(event.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                    >
+                                        <option value="">Mulai kosong / pilih manual</option>
+                                        {sumberAturan.map((aturan) => {
+                                            const jumlahFaan = aturan.katalog_faan.reduce((total, grup) => total + grup.items.length, 0);
+
+                                            return (
+                                                <option key={aturan.id} value={aturan.id}>
+                                                    {aturan.kode} — {aturan.nama_aturan} ({jumlahFaan} faan)
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {polaSumberId === '' ? (
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                                            Pilih salah satu aturan untuk menyalin seluruh faan beserta nilainya sekaligus.
+                                        </p>
+                                    ) : (
+                                        <p className="mt-2 text-xs leading-relaxed text-emerald-700">
+                                            Katalog faan diganti sesuai aturan terpilih. Semua faan tetap <span className="font-semibold">tidak tercentang</span>; centang manual faan yang ingin dipakai di bawah.
+                                        </p>
+                                    )}
+                                    {sumberAturan.length === 0 && (
+                                        <p className="mt-2 text-xs leading-relaxed text-amber-600">
+                                            Belum ada pola faan yang bisa disalin. Tambahkan Faan Hand pada aturan yang sudah ada terlebih dahulu.
+                                        </p>
+                                    )}
                                 </div>
 
                                 <input
@@ -398,6 +560,132 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
 
                         {langkahAktif === 3 && (
                             <div className="mt-4 space-y-5">
+                                <p className="text-sm leading-relaxed text-slate-600">
+                                    Tentukan bagaimana poin dibagikan saat pemain menang. Poin dihitung langsung dari point hasil scan, tanpa nilai dasar tambahan.
+                                </p>
+
+                                <label className="flex items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-4 py-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(data.buat_pembayaran)}
+                                        onChange={(event) => setData('buat_pembayaran', event.target.checked)}
+                                        className="mt-0.5 h-4 w-4 accent-emerald-600"
+                                    />
+                                    <span>
+                                        <span className="block text-sm font-semibold text-slate-800">Buat aturan pembayaran poin</span>
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
+                                            Aktifkan agar aturan baru langsung punya cara pembagian poin saat permainan selesai.
+                                        </span>
+                                    </span>
+                                </label>
+
+                                {data.buat_pembayaran && (
+                                    <>
+                                        <div>
+                                            <label htmlFor="nama_pembayaran" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                Nama aturan pembayaran
+                                            </label>
+                                            <input
+                                                id="nama_pembayaran"
+                                                type="text"
+                                                value={data.nama_pembayaran}
+                                                onChange={(event) => setData('nama_pembayaran', event.target.value)}
+                                                placeholder={data.nama_aturan ? `${data.nama_aturan} - Pembayaran` : 'Contoh: HK klasik pembayaran'}
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            />
+                                            <p className="mt-1.5 text-xs text-slate-500">
+                                                Boleh dikosongkan. Nama otomatis memakai nama aturan.
+                                            </p>
+                                        </div>
+
+                                        <div className="space-y-3">
+                                            <div className="rounded-xl border border-slate-200 bg-white p-4">
+                                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                                    <p className="text-sm font-bold text-slate-800">Makan buangan</p>
+                                                    <p className="text-xs font-medium text-emerald-700">Siapa yang minus?</p>
+                                                </div>
+                                                <div className="mt-3 grid gap-2">
+                                                    {opsiBuangan.map((item) => {
+                                                        const dipilih = data.pola_buangan === item.value;
+
+                                                        return (
+                                                            <label
+                                                                key={item.value}
+                                                                className={`flex cursor-pointer gap-3 rounded-xl border px-3.5 py-3 transition ${
+                                                                    dipilih
+                                                                        ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/20'
+                                                                        : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/30'
+                                                                }`}
+                                                            >
+                                                                <input
+                                                                    type="radio"
+                                                                    name="pola_buangan"
+                                                                    value={item.value}
+                                                                    checked={dipilih}
+                                                                    onChange={() => pilihPola(item, 'pola_buangan')}
+                                                                    className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                                                                />
+                                                                <span className="min-w-0">
+                                                                    <span className="block text-sm font-semibold text-slate-800">{item.label}</span>
+                                                                    <span className="mt-1 block text-xs leading-relaxed text-slate-500">{item.deskripsi}</span>
+                                                                </span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            <div className="rounded-xl border border-slate-200 bg-white p-4">
+                                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                                    <p className="text-sm font-bold text-slate-800">Zimo (tarik sendiri)</p>
+                                                    <p className="text-xs font-medium text-emerald-700">Siapa yang minus?</p>
+                                                </div>
+                                                <div className="mt-3 grid gap-2">
+                                                    {opsiZimo.map((item) => {
+                                                        const dipilih = data.pola_zimo === item.value;
+
+                                                        return (
+                                                            <label
+                                                                key={item.value}
+                                                                className={`flex cursor-pointer gap-3 rounded-xl border px-3.5 py-3 transition ${
+                                                                    dipilih
+                                                                        ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/20'
+                                                                        : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/30'
+                                                                }`}
+                                                            >
+                                                                <input
+                                                                    type="radio"
+                                                                    name="pola_zimo"
+                                                                    value={item.value}
+                                                                    checked={dipilih}
+                                                                    onChange={() => pilihPola(item, 'pola_zimo')}
+                                                                    className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+                                                                />
+                                                                <span className="min-w-0">
+                                                                    <span className="block text-sm font-semibold text-slate-800">{item.label}</span>
+                                                                    <span className="mt-1 block text-xs leading-relaxed text-slate-500">{item.deskripsi}</span>
+                                                                </span>
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                            <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Contoh point 5</p>
+                                            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+                                                <li>Buangan: yang buang −{5 * Number(polaBuanganTerpilih?.nilai?.kali_pembuang ?? 0)}, pemain lain −{5 * Number(polaBuanganTerpilih?.nilai?.kali_lainnya ?? 0)}.</li>
+                                                <li>Zimo: tiap lawan −{5 * Number(polaZimoTerpilih?.nilai?.kali_tarik_sendiri ?? 0)}.</li>
+                                            </ul>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
+
+                        {langkahAktif === 4 && (
+                            <div className="mt-4 space-y-5">
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Nama aturan</p>
@@ -413,7 +701,9 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                                             {minimal} – {batas} faan
                                         </p>
                                         <p className="mt-1 text-xs text-slate-600">
-                                            {data.hitung_kelipatan ? 'Poin berlipat (2 pangkat faan)' : 'Poin = faan'}
+                                            {data.hitung_kelipatan
+                                                ? `Sistem point ${data.poin_dasar} × ${data.pangkat}^(faan−${data.faan_dasar})`
+                                                : 'Poin = faan'}
                                         </p>
                                     </div>
                                 </div>
@@ -446,6 +736,33 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                                                 </div>
                                             ))}
                                         </div>
+                                    )}
+                                </div>
+
+                                <div className="rounded-xl border border-emerald-100 bg-white p-4">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <p className="text-xs font-black uppercase tracking-wide text-emerald-800">Aturan pembayaran</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => setLangkahAktif(3)}
+                                            className="text-xs font-bold text-emerald-700 underline hover:text-emerald-900"
+                                        >
+                                            Ubah
+                                        </button>
+                                    </div>
+                                    {data.buat_pembayaran ? (
+                                        <div className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600">
+                                            <p className="text-sm font-semibold text-slate-800">
+                                                {data.nama_pembayaran || `${data.nama_aturan || 'Aturan baru'} - Pembayaran`}
+                                            </p>
+                                            <p>Buangan: {polaBuanganTerpilih?.label ?? data.pola_buangan}</p>
+                                            <p>Zimo: {polaZimoTerpilih?.label ?? data.pola_zimo}</p>
+                                            <p className="text-emerald-700">Poin dihitung langsung dari point hasil scan (tanpa nilai dasar).</p>
+                                        </div>
+                                    ) : (
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                            Tidak dibuat. Aturan pembayaran bisa ditambahkan nanti dari menu Aturan Pembayaran.
+                                        </p>
                                     )}
                                 </div>
 
@@ -483,7 +800,7 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                                 </button>
                             )}
 
-                            {langkahAktif < 3 ? (
+                            {langkahAktif < LANGKAH.length - 1 ? (
                                 <button
                                     type="button"
                                     disabled={!bisaLanjut}

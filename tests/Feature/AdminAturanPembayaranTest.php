@@ -38,7 +38,6 @@ class AdminAturanPembayaranTest extends TestCase
             'id_aturanmahjong' => $aturanMahjong->id,
             'nama' => 'Pembuang bayar dua kali',
             'kode' => 'hk-pembuang-2x',
-            'pengali_nilai' => 1,
             'kali_tarik_sendiri' => 1,
             'tetap_tarik_sendiri' => 0,
             'kali_pembuang' => 2,
@@ -153,7 +152,6 @@ class AdminAturanPembayaranTest extends TestCase
             ->assertSessionHasErrors([
                 'id_aturanmahjong' => 'Aturan mahjong wajib dipilih.',
                 'nama' => 'Nama aturan wajib diisi.',
-                'pengali_nilai' => 'Pengali nilai wajib diisi.',
                 'kali_tarik_sendiri' => 'Pengali menang sendiri wajib diisi.',
                 'tetap_tarik_sendiri' => 'Nilai tetap menang sendiri wajib diisi.',
                 'kali_pembuang' => 'Pengali pembuang wajib diisi.',
@@ -178,17 +176,21 @@ class AdminAturanPembayaranTest extends TestCase
         $this->assertSame(0, Aturanpembayaran::query()->count());
     }
 
-    public function test_pengali_nilai_tidak_boleh_kurang_dari_satu(): void
+    public function test_pengali_nilai_diabaikan_dan_selalu_disimpan_satu(): void
     {
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong, [
-                'pengali_nilai' => 0,
+                'pengali_nilai' => 99,
             ]))
-            ->assertSessionHasErrors('pengali_nilai');
+            ->assertRedirect(route('admin.aturan-pembayarans.index'))
+            ->assertSessionHasNoErrors();
 
-        $this->assertSame(0, Aturanpembayaran::query()->count());
+        $this->assertDatabaseHas('aturanpembayarans', [
+            'id_aturanmahjong' => (string) $aturanMahjong->id,
+            'pengali_nilai' => 1,
+        ]);
     }
 
     public function test_admin_bisa_memperbarui_aturan_pembayaran(): void

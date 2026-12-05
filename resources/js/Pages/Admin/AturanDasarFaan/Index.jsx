@@ -34,6 +34,9 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
         minimal_faan: '',
         batas_faan: '',
         hitung_kelipatan: false,
+        poin_dasar: 8,
+        pangkat: 2,
+        faan_dasar: 1,
     });
 
     useEffect(() => {
@@ -95,6 +98,9 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
             minimal_faan: aturan.minimal_faan,
             batas_faan: aturan.batas_faan,
             hitung_kelipatan: Boolean(aturan.hitung_kelipatan),
+            poin_dasar: aturan.poin_dasar ?? 8,
+            pangkat: aturan.pangkat ?? 2,
+            faan_dasar: aturan.faan_dasar ?? 1,
         });
         setEditingAturan(aturan);
         setFormOpen(true);
@@ -296,12 +302,17 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
                                                 </td>
                                                 <td className="px-5 py-3.5">
                                                     {aturan.hitung_kelipatan ? (
-                                                        <span className="inline-flex items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
-                                                            Kelipatan
-                                                        </span>
+                                                        <div className="flex flex-col gap-1">
+                                                            <span className="inline-flex w-fit items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                                                                Sistem Point (Pangkat)
+                                                            </span>
+                                                            <span className="text-[11px] font-medium text-slate-500">
+                                                                {aturan.poin_dasar ?? 1} × {aturan.pangkat ?? 2}^(faan − {aturan.faan_dasar ?? 0})
+                                                            </span>
+                                                        </div>
                                                     ) : (
                                                         <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-                                                            Faan langsung
+                                                            Point = Faan
                                                         </span>
                                                     )}
                                                 </td>

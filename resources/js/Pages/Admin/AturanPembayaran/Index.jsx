@@ -25,7 +25,6 @@ const dataAwal = {
     kode: '',
     pola_buangan: 'pembuang_2_lainnya_1',
     pola_zimo: 'tiap_1',
-    pengali_nilai: 1,
     kali_tarik_sendiri: 1,
     tetap_tarik_sendiri: 0,
     kali_pembuang: 2,
@@ -91,7 +90,6 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
             kode: aturan.kode ?? '',
             pola_buangan: aturan.pola_buangan ?? dataAwal.pola_buangan,
             pola_zimo: aturan.pola_zimo ?? dataAwal.pola_zimo,
-            pengali_nilai: aturan.pengali_nilai,
             kali_tarik_sendiri: aturan.kali_tarik_sendiri,
             tetap_tarik_sendiri: aturan.tetap_tarik_sendiri,
             kali_pembuang: aturan.kali_pembuang,
@@ -273,7 +271,6 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Nama Aturan</th>
                                             <th className="px-5 py-3 font-semibold">Aturan Mahjong</th>
-                                            <th className="px-5 py-3 font-semibold">Nilai Dasar</th>
                                             <th className="px-5 py-3 font-semibold">Makan Buangan</th>
                                             <th className="px-5 py-3 font-semibold">Zimo</th>
                                             <th className="px-5 py-3 font-semibold">Status</th>
@@ -306,7 +303,6 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                                         </span>
                                                     </div>
                                                 </td>
-                                                <td className="px-5 py-3.5 text-slate-600">×{aturan.pengali_nilai}</td>
                                                 <td className="px-5 py-3.5 text-slate-600">
                                                     <span className="block font-medium text-slate-700">
                                                         {labelPola(aturan.pola_buangan, opsiBuangan)}
@@ -408,7 +404,7 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                     {editingAturan ? 'Edit Aturan Pembayaran' : 'Tambah Aturan Pembayaran'}
                                 </h2>
                                 <p className="mt-0.5 text-sm text-slate-500">
-                                    Pilih pola yang paling mirip aturan venue kamu, lalu tentukan nilai dasarnya.
+                                    Pilih pola pembayaran yang paling mirip aturan venue kamu. Nilai dihitung langsung dari point hasil scan.
                                 </p>
                             </div>
                             <button

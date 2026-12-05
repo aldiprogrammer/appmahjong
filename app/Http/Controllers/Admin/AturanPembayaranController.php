@@ -122,6 +122,8 @@ class AturanPembayaranController extends Controller
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
         $validated['is_active'] = $request->boolean('is_active');
+        // Nilai dasar sudah tidak dipakai: pembayaran memakai point hasil scan langsung.
+        $validated['pengali_nilai'] = 1;
 
         return $this->terapkanPola($validated, $request);
     }
@@ -204,7 +206,6 @@ class AturanPembayaranController extends Controller
                 ...array_keys(Aturanpembayaran::POLA_ZIMO),
                 Aturanpembayaran::POLA_MANUAL,
             ])],
-            'pengali_nilai' => ['required', 'integer', 'min:1', 'max:1000000'],
             'kali_tarik_sendiri' => ['required', 'integer', 'min:0', 'max:1000000'],
             'tetap_tarik_sendiri' => ['required', 'integer', 'min:0', 'max:1000000'],
             'kali_pembuang' => ['required', 'integer', 'min:0', 'max:1000000'],
@@ -231,9 +232,6 @@ class AturanPembayaranController extends Controller
             'pola_buangan.in' => 'Pola buangan tidak dikenal.',
             'pola_zimo.string' => 'Pola zimo tidak valid.',
             'pola_zimo.in' => 'Pola zimo tidak dikenal.',
-            'pengali_nilai.required' => 'Pengali nilai wajib diisi.',
-            'pengali_nilai.integer' => 'Pengali nilai harus berupa angka bulat.',
-            'pengali_nilai.min' => 'Pengali nilai minimal 1.',
             'kali_tarik_sendiri.required' => 'Pengali menang sendiri wajib diisi.',
             'kali_tarik_sendiri.integer' => 'Pengali menang sendiri harus berupa angka bulat.',
             'tetap_tarik_sendiri.required' => 'Nilai tetap menang sendiri wajib diisi.',

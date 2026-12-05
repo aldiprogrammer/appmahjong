@@ -262,6 +262,55 @@ class AdminFaanHandTest extends TestCase
         $this->assertDatabaseMissing('faanhands', ['id' => $faanHand->id]);
     }
 
+    public function test_admin_bisa_menghapus_beberapa_faan_hand_sekaligus(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $pertama = $this->buatFaanHand($aturanMahjong);
+        $kedua = $this->buatFaanHand($aturanMahjong, [
+            'nama_faan' => 'Pung',
+            'inggris' => 'Three of a Kind',
+        ]);
+        $tetap = $this->buatFaanHand($aturanMahjong, [
+            'nama_faan' => 'Chow',
+            'inggris' => 'Sequence',
+        ]);
+
+        $this->admin()
+            ->delete('/admin/faan-hands/bulk', [
+                'ids' => [$pertama->id, $kedua->id],
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHas('success', '2 faan hand berhasil dihapus.');
+
+        $this->assertDatabaseMissing('faanhands', ['id' => $pertama->id]);
+        $this->assertDatabaseMissing('faanhands', ['id' => $kedua->id]);
+        $this->assertDatabaseHas('faanhands', ['id' => $tetap->id]);
+    }
+
+    public function test_hapus_sekaligus_menolak_pilihan_kosong(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $faanHand = $this->buatFaanHand($aturanMahjong);
+
+        $this->admin()
+            ->delete('/admin/faan-hands/bulk', ['ids' => []])
+            ->assertSessionHasErrors('ids');
+
+        $this->assertDatabaseHas('faanhands', ['id' => $faanHand->id]);
+    }
+
+    public function test_hapus_sekaligus_menolak_id_yang_tidak_ada(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $faanHand = $this->buatFaanHand($aturanMahjong);
+
+        $this->admin()
+            ->delete('/admin/faan-hands/bulk', ['ids' => [$faanHand->id, 999999]])
+            ->assertSessionHasErrors('ids.1');
+
+        $this->assertDatabaseHas('faanhands', ['id' => $faanHand->id]);
+    }
+
     public function test_pencarian_berdasarkan_nama_kategori_dan_aturan(): void
     {
         $pertama = $this->buatAturanMahjong();
@@ -302,6 +351,37 @@ class AdminFaanHandTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->has('faanHands.data', 1)
                 ->where('faanHands.data.0.kategori_faan.nama', 'Suit Spesial')
+            );
+    }
+
+    public function test_admin_bisa_memfilter_faan_hand_per_aturan_mahjong(): void
+    {
+        $pertama = $this->buatAturanMahjong();
+        $kedua = $this->buatAturanMahjong([
+            'kode' => 'AM002',
+            'nama_aturan' => 'Turnamen Regional',
+        ]);
+
+        $this->buatFaanHand($pertama, ['nama_faan' => 'Faan Pertama']);
+        $this->buatFaanHand($kedua, ['nama_faan' => 'Faan Kedua']);
+
+        $this->admin()
+            ->get('/admin/faan-hands?aturan='.$kedua->id)
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/FaanHand/Index')
+                ->has('faanHands.data', 1)
+                ->where('faanHands.data.0.nama_faan', 'Faan Kedua')
+                ->where('faanHands.data.0.aturan_mahjong.kode', 'AM002')
+                ->where('filters.aturan', (string) $kedua->id)
+            );
+
+        $this->admin()
+            ->get('/admin/faan-hands')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('aturanMahjongs', 2)
+                ->where('aturanMahjongs', fn ($items): bool => collect($items)->sum('faan_hands_count') === 2)
             );
     }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Aturandasarfaan;
 use App\Models\Aturanmahjong;
+use App\Models\Aturanpembayaran;
 use App\Models\Faanhand;
 use App\Services\AturanFaanService;
 use Illuminate\Http\JsonResponse;
@@ -60,25 +61,17 @@ class AturanMahjongController extends Controller
             ->first()
             ?? Aturanmahjong::query()->orderBy('id')->first();
 
-        $faanHands = $sumber === null
-            ? collect()
-            : Faanhand::query()
-                ->with('kategoriFaan:id,nama')
-                ->where('id_aturanmahjong', (string) $sumber->id)
-                ->orderBy('id')
-                ->get();
-
-        $katalogFaan = $faanHands
-            ->groupBy(fn (Faanhand $faan): string => $this->labelKategori((string) $faan->kategoriFaan?->nama))
-            ->map(fn ($items, string $label): array => [
-                'label' => $label,
-                'items' => $items->map(fn (Faanhand $faan): array => [
-                    'id' => $faan->id,
-                    'nama' => $faan->nama_faan,
-                    'inggris' => $faan->inggris,
-                    'faan' => (int) $faan->faan,
-                ])->all(),
+        $katalogFaan = $sumber === null ? [] : $this->katalogFaan($sumber);
+        $sumberAturan = Aturanmahjong::query()
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Aturanmahjong $aturan): array => [
+                'id' => $aturan->id,
+                'kode' => $aturan->kode,
+                'nama_aturan' => $aturan->nama_aturan,
+                'katalog_faan' => $this->katalogFaan($aturan),
             ])
+            ->filter(fn (array $aturan): bool => $aturan['katalog_faan'] !== [])
             ->values()
             ->all();
 
@@ -86,7 +79,56 @@ class AturanMahjongController extends Controller
             'kodeAwal' => $this->kodeMahjongBaru(),
             'sumberNama' => $sumber?->nama_aturan,
             'katalogFaan' => $katalogFaan,
+            'sumberAturan' => $sumberAturan,
+            'opsiBuangan' => $this->opsiPola(Aturanpembayaran::POLA_BUANGAN),
+            'opsiZimo' => $this->opsiPola(Aturanpembayaran::POLA_ZIMO),
         ]);
+    }
+
+    /**
+     * Opsi pola pembayaran untuk langkah terakhir wizard.
+     *
+     * @param  array<string, array{label: string, deskripsi: string, nilai: array<string, int>}>  $pola
+     * @return array<int, array{value: string, label: string, deskripsi: string, nilai: array<string, int>}>
+     */
+    private function opsiPola(array $pola): array
+    {
+        return collect($pola)
+            ->map(fn (array $item, string $kunci): array => [
+                'value' => $kunci,
+                'label' => $item['label'],
+                'deskripsi' => $item['deskripsi'],
+                'nilai' => $item['nilai'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Katalog faan per aturan mahjong, dipakai sebagai pola yang bisa disalin
+     * ke aturan baru tanpa memasukkan faan hand satu per satu.
+     *
+     * @return array<int, array{label: string, items: array<int, array{id: int, nama: string, inggris: string, faan: int}>}>
+     */
+    private function katalogFaan(Aturanmahjong $aturan): array
+    {
+        return Faanhand::query()
+            ->with('kategoriFaan:id,nama')
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (Faanhand $faan): string => $this->labelKategori((string) $faan->kategoriFaan?->nama))
+            ->map(fn ($items, string $label): array => [
+                'label' => $label,
+                'items' => $items->map(fn (Faanhand $faan): array => [
+                    'id' => (int) $faan->id,
+                    'nama' => $faan->nama_faan,
+                    'inggris' => $faan->inggris,
+                    'faan' => (int) $faan->faan,
+                ])->all(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -107,6 +149,9 @@ class AturanMahjongController extends Controller
 
         $aktif = $request->boolean('is_active');
         $hitungKelipatan = $request->boolean('hitung_kelipatan');
+        $poinDasar = max(1, (int) ($validated['poin_dasar'] ?? 1));
+        $pangkat = max(1.0, (float) ($validated['pangkat'] ?? 2));
+        $faanDasar = max(0, (int) ($validated['faan_dasar'] ?? 0));
         $pilihan = collect($validated['faan_pilihan'] ?? [])
             ->unique('id_faan_sumber')
             ->values();
@@ -114,8 +159,16 @@ class AturanMahjongController extends Controller
             ->whereIn('id', $pilihan->pluck('id_faan_sumber')->all())
             ->get()
             ->keyBy('id');
+        $buatPembayaran = $request->boolean('buat_pembayaran');
+        $polaBuangan = (string) ($validated['pola_buangan'] ?? 'pembuang_2_lainnya_1');
+        $polaZimo = (string) ($validated['pola_zimo'] ?? 'tiap_1');
+        $namaPembayaran = trim((string) ($validated['nama_pembayaran'] ?? ''));
 
-        DB::transaction(function () use ($validated, $minimal, $batas, $aktif, $hitungKelipatan, $pilihan, $sumberFaan): void {
+        if ($namaPembayaran === '') {
+            $namaPembayaran = $validated['nama_aturan'].' - Pembayaran';
+        }
+
+        DB::transaction(function () use ($validated, $minimal, $batas, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $polaBuangan, $polaZimo, $namaPembayaran): void {
             if ($aktif) {
                 Aturanmahjong::query()->where('is_active', true)->update(['is_active' => false]);
             }
@@ -132,6 +185,9 @@ class AturanMahjongController extends Controller
                 'minimal_faan' => $minimal,
                 'batas_faan' => $batas,
                 'hitung_kelipatan' => $hitungKelipatan,
+                'poin_dasar' => $poinDasar,
+                'pangkat' => $pangkat,
+                'faan_dasar' => $faanDasar,
             ]);
 
             foreach ($pilihan as $item) {
@@ -156,6 +212,21 @@ class AturanMahjongController extends Controller
                     'per_kejadian' => $sumber->per_kejadian,
                     'faan_asli' => $sumber->faan_asli,
                     'faan' => (string) $item['faan'],
+                ]);
+            }
+
+            if ($buatPembayaran) {
+                Aturanpembayaran::query()
+                    ->where('id_aturanmahjong', (string) $aturan->id)
+                    ->update(['is_active' => false]);
+
+                Aturanpembayaran::create([
+                    'id_aturanmahjong' => (string) $aturan->id,
+                    'nama' => $namaPembayaran,
+                    'pengali_nilai' => 1,
+                    'is_active' => true,
+                    ...Aturanpembayaran::POLA_BUANGAN[$polaBuangan]['nilai'],
+                    ...Aturanpembayaran::POLA_ZIMO[$polaZimo]['nilai'],
                 ]);
             }
         });
@@ -267,9 +338,16 @@ class AturanMahjongController extends Controller
             'minimal_faan' => ['required', 'integer', 'min:0'],
             'batas_faan' => ['required', 'integer', 'min:0'],
             'hitung_kelipatan' => ['nullable', 'boolean'],
+            'poin_dasar' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'pangkat' => ['nullable', 'numeric', 'min:1', 'max:100'],
+            'faan_dasar' => ['nullable', 'integer', 'min:0'],
             'faan_pilihan' => ['nullable', 'array'],
             'faan_pilihan.*.id_faan_sumber' => ['required', 'integer', Rule::exists('faanhands', 'id')],
             'faan_pilihan.*.faan' => ['required', 'integer', 'min:0', 'max:999'],
+            'buat_pembayaran' => ['nullable', 'boolean'],
+            'nama_pembayaran' => ['nullable', 'string', 'max:100'],
+            'pola_buangan' => ['nullable', 'string', Rule::in(array_keys(Aturanpembayaran::POLA_BUANGAN))],
+            'pola_zimo' => ['nullable', 'string', Rule::in(array_keys(Aturanpembayaran::POLA_ZIMO))],
         ];
     }
 
@@ -288,11 +366,20 @@ class AturanMahjongController extends Controller
             'minimal_faan.integer' => 'Minimal faan harus berupa angka bulat.',
             'batas_faan.required' => 'Batas faan wajib diisi.',
             'batas_faan.integer' => 'Batas faan harus berupa angka bulat.',
+            'poin_dasar.integer' => 'Poin dasar harus berupa angka bulat.',
+            'poin_dasar.min' => 'Poin dasar minimal 1.',
+            'pangkat.numeric' => 'Pangkat harus berupa angka.',
+            'pangkat.min' => 'Pangkat minimal 1.',
+            'faan_dasar.integer' => 'Faan dasar harus berupa angka bulat.',
+            'faan_dasar.min' => 'Faan dasar tidak boleh kurang dari 0.',
             'faan_pilihan.array' => 'Daftar faan tidak valid.',
             'faan_pilihan.*.id_faan_sumber.required' => 'Faan yang dipilih tidak valid.',
             'faan_pilihan.*.id_faan_sumber.exists' => 'Faan yang dipilih tidak ditemukan.',
             'faan_pilihan.*.faan.required' => 'Nilai faan wajib diisi.',
             'faan_pilihan.*.faan.integer' => 'Nilai faan harus berupa angka bulat.',
+            'nama_pembayaran.max' => 'Nama aturan pembayaran maksimal 100 karakter.',
+            'pola_buangan.in' => 'Pola pembayaran buangan tidak dikenal.',
+            'pola_zimo.in' => 'Pola pembayaran zimo tidak dikenal.',
         ];
     }
 

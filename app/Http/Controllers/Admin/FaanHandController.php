@@ -23,10 +23,14 @@ class FaanHandController extends Controller
     public function index(Request $request, MahjongCombinationService $kombinasi): Response
     {
         $search = trim((string) $request->query('search', ''));
+        $aturanId = trim((string) $request->query('aturan', ''));
 
         $faanHands = Faanhand::query()
             ->with('aturanMahjong:id,kode,nama_aturan')
             ->with('kategoriFaan:id,nama')
+            ->when($aturanId !== '', function ($query) use ($aturanId) {
+                $query->where('id_aturanmahjong', $aturanId);
+            })
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('nama_faan', 'like', "%{$search}%")
@@ -51,6 +55,7 @@ class FaanHandController extends Controller
         return Inertia::render('Admin/FaanHand/Index', [
             'faanHands' => $faanHands,
             'aturanMahjongs' => Aturanmahjong::query()
+                ->withCount('faanHands')
                 ->orderBy('nama_aturan')
                 ->get(['id', 'kode', 'nama_aturan']),
             'kategoriFaans' => Kategorifaan::query()
@@ -62,6 +67,7 @@ class FaanHandController extends Controller
             'menggantikanPilihan' => $this->menggantikanPilihan(),
             'filters' => [
                 'search' => $search,
+                'aturan' => $aturanId,
             ],
         ]);
     }
@@ -209,6 +215,27 @@ class FaanHandController extends Controller
         return redirect()
             ->route('admin.faan-hands.index')
             ->with('success', 'Faan hand berhasil dihapus.');
+    }
+
+    public function destroyBulk(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer', Rule::exists('faanhands', 'id')],
+        ], [
+            'ids.required' => 'Pilih minimal satu faan hand untuk dihapus.',
+            'ids.array' => 'Daftar faan hand tidak valid.',
+            'ids.min' => 'Pilih minimal satu faan hand untuk dihapus.',
+            'ids.*.exists' => 'Sebagian faan hand yang dipilih tidak ditemukan.',
+        ]);
+
+        $jumlah = Faanhand::query()
+            ->whereIn('id', $validated['ids'])
+            ->delete();
+
+        return redirect()
+            ->route('admin.faan-hands.index')
+            ->with('success', $jumlah.' faan hand berhasil dihapus.');
     }
 
     /**

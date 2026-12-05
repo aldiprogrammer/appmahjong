@@ -115,6 +115,51 @@ class AdminAturanDasarFaanTest extends TestCase
         $this->assertTrue(Aturandasarfaan::query()->firstOrFail()->hitung_kelipatan);
     }
 
+    public function test_admin_bisa_mengatur_poin_dasar_pangkat_dan_faan_dasar(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+
+        $this->admin()
+            ->post('/admin/aturan-dasar-faans', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+                'hitung_kelipatan' => true,
+                'poin_dasar' => 8,
+                'pangkat' => 2,
+                'faan_dasar' => 1,
+            ])
+            ->assertRedirect(route('admin.aturan-dasar-faans.index'))
+            ->assertSessionHasNoErrors();
+
+        $aturanDasarFaan = Aturandasarfaan::query()->firstOrFail();
+
+        $this->assertTrue($aturanDasarFaan->hitung_kelipatan);
+        $this->assertSame(8, $aturanDasarFaan->poin_dasar);
+        $this->assertSame(2.0, $aturanDasarFaan->pangkat);
+        $this->assertSame(1, $aturanDasarFaan->faan_dasar);
+    }
+
+    public function test_poin_dasar_dan_pangkat_tidak_boleh_kurang_dari_satu(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+
+        $this->admin()
+            ->post('/admin/aturan-dasar-faans', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+                'poin_dasar' => 0,
+                'pangkat' => 0,
+            ])
+            ->assertSessionHasErrors([
+                'poin_dasar' => 'Poin dasar minimal 1.',
+                'pangkat' => 'Pangkat minimal 1.',
+            ]);
+
+        $this->assertSame(0, Aturandasarfaan::query()->count());
+    }
+
     public function test_field_wajib_diisi(): void
     {
         $this->admin()

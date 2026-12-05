@@ -47,7 +47,7 @@ class AturanDasarFaanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
-        $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
+        $validated = [...$validated, ...$this->dataPoin($request)];
 
         Aturandasarfaan::create($validated);
 
@@ -59,7 +59,7 @@ class AturanDasarFaanController extends Controller
     public function update(Request $request, Aturandasarfaan $aturanDasarFaan): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
-        $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
+        $validated = [...$validated, ...$this->dataPoin($request)];
 
         $aturanDasarFaan->update($validated);
 
@@ -78,6 +78,21 @@ class AturanDasarFaanController extends Controller
     }
 
     /**
+     * Nilai sistem point dinormalisasi supaya perhitungan pangkat tetap aman.
+     *
+     * @return array{hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int}
+     */
+    private function dataPoin(Request $request): array
+    {
+        return [
+            'hitung_kelipatan' => $request->boolean('hitung_kelipatan'),
+            'poin_dasar' => max(1, (int) $request->input('poin_dasar', 1)),
+            'pangkat' => max(1.0, (float) $request->input('pangkat', 2)),
+            'faan_dasar' => max(0, (int) $request->input('faan_dasar', 0)),
+        ];
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     private function aturanValidasi(): array
@@ -87,6 +102,9 @@ class AturanDasarFaanController extends Controller
             'minimal_faan' => ['required', 'integer', 'min:0'],
             'batas_faan' => ['required', 'integer', 'min:0'],
             'hitung_kelipatan' => ['nullable', 'boolean'],
+            'poin_dasar' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'pangkat' => ['nullable', 'numeric', 'min:1', 'max:100'],
+            'faan_dasar' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -106,6 +124,12 @@ class AturanDasarFaanController extends Controller
             'batas_faan.integer' => 'Batas faan harus berupa angka bulat.',
             'batas_faan.min' => 'Batas faan tidak boleh kurang dari 0.',
             'hitung_kelipatan.boolean' => 'Penanda hitung kelipatan tidak valid.',
+            'poin_dasar.integer' => 'Poin dasar harus berupa angka bulat.',
+            'poin_dasar.min' => 'Poin dasar minimal 1.',
+            'pangkat.numeric' => 'Pangkat harus berupa angka.',
+            'pangkat.min' => 'Pangkat minimal 1.',
+            'faan_dasar.integer' => 'Faan dasar harus berupa angka bulat.',
+            'faan_dasar.min' => 'Faan dasar tidak boleh kurang dari 0.',
         ];
     }
 }
