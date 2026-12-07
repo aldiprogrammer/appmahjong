@@ -335,29 +335,6 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
         }
     }, [presetVoucher, voucherPresetValid, data.kode_voucher, setData]);
 
-    useEffect(() => {
-        if (!mejaTerpilih) {
-            if (data.aturan_main !== '') {
-                setData('aturan_main', '');
-            }
-            return;
-        }
-
-        if (aturanMainMode === 'tetap') {
-            const nilai = aturanMainFixed ?? '';
-            if (data.aturan_main !== nilai) {
-                setData('aturan_main', nilai);
-            }
-            return;
-        }
-
-        if (aturanMainMode === 'bebas') {
-            if (data.aturan_main && !aturanMainOptions.includes(data.aturan_main)) {
-                setData('aturan_main', '');
-            }
-        }
-    }, [mejaTerpilih, aturanMainMode, aturanMainFixed, aturanMainOptions, data.aturan_main, setData]);
-
     // Saat membuka "Tambah jam", tanggal dan meja sudah ditentukan dari halaman pembayaran.
     useEffect(() => {
         if (!modeTambahJam || !bookingDataDimuat || !presetMejaId) {
@@ -428,6 +405,29 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
     const aturanMainMode = mejaTerpilih?.aturan_main_mode ?? 'tetap';
     const aturanMainOptions = Array.isArray(mejaTerpilih?.aturan_main_options) ? mejaTerpilih.aturan_main_options : [];
     const aturanMainFixed = mejaTerpilih?.aturan_main ?? null;
+
+    useEffect(() => {
+        if (!mejaTerpilih) {
+            if (data.aturan_main !== '') {
+                setData('aturan_main', '');
+            }
+            return;
+        }
+
+        if (aturanMainMode === 'tetap') {
+            const nilai = aturanMainFixed ?? '';
+            if (data.aturan_main !== nilai) {
+                setData('aturan_main', nilai);
+            }
+            return;
+        }
+
+        if (aturanMainMode === 'bebas') {
+            if (data.aturan_main && !aturanMainOptions.includes(data.aturan_main)) {
+                setData('aturan_main', '');
+            }
+        }
+    }, [mejaTerpilih, aturanMainMode, aturanMainFixed, aturanMainOptions, data.aturan_main, setData]);
     // Harga jam main mengikuti venue meja yang dipilih (tanpa fallback antar venue).
     const vanueTerpilih = mejaTerpilih?.vanue_id ?? null;
     const hargaVenue = (jam) =>

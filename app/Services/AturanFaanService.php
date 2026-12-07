@@ -113,32 +113,62 @@ class AturanFaanService
         'small four wind' => self::KUNCI_SMALL_FOUR_WINDS,
     ];
 
-    /**
-     * Konfigurasi aturan aktif yang sudah dimuat, supaya satu kali analisa
-     * hanya membutuhkan satu query.
-     *
-     * @var array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}|null
-     */
+    private ?Aturanmahjong $aturanAktif = null;
+
+    private ?Aturanmahjong $aturanTerpilih = null;
+
+    private ?Aturanmahjong $konfigurasiAturan = null;
+
     private ?array $konfigurasi = null;
 
     /**
-     * @return array{minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, faans: array<string, int>, limit_hands: array<string, bool>, kombinasi_custom: array<int, array<string, mixed>>, aturan: array<string, array<string, mixed>>, nama_aturan: string|null, sistem_penilaian: string, terkonfigurasi: bool, nama_faans: array<string, string>}
+     * Aturan mahjong aktif yang dipakai untuk perhitungan faan.
      */
-    private function konfigurasi(): array
+    public function aturanAktif(): ?Aturanmahjong
     {
-        if ($this->konfigurasi !== null) {
-            return $this->konfigurasi;
+        if ($this->aturanAktif === null) {
+            $this->aturanAktif = Aturanmahjong::query()
+                ->with([
+                    'aturanDasarFaans' => fn (Relation $query): Relation => $query->orderBy('id'),
+                    'faanHands' => fn (Relation $query): Relation => $query->orderBy('id'),
+                    'faanHands.kategoriFaan' => fn (Relation $query): Relation => $query->orderBy('id'),
+                ])
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->first();
         }
 
-        $aturan = Aturanmahjong::query()
-            ->with([
-                'aturanDasarFaans' => fn (Relation $query): Relation => $query->orderBy('id'),
-                'faanHands' => fn (Relation $query): Relation => $query->orderBy('id'),
-                'faanHands.kategoriFaan' => fn (Relation $query): Relation => $query->orderBy('id'),
-            ])
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->first();
+        return $this->aturanAktif;
+    }
+
+    public function gunakanAturan(?Aturanmahjong $aturan): void
+    {
+        $this->aturanTerpilih = $aturan;
+    }
+
+    private function konfigurasi(?Aturanmahjong $aturan = null): array
+    {
+        $target = $aturan ?? $this->aturanTerpilih ?? $this->aturanAktif();
+
+        if ($this->konfigurasi === null || (string) ($this->konfigurasiAturan?->id ?? '') !== $this->konfigurasiKunci($target)) {
+            $this->muatKonfigurasi($target);
+        }
+
+        return $this->konfigurasi;
+    }
+
+    private function konfigurasiKunci(?Aturanmahjong $aturan): string
+    {
+        if ($aturan !== null) {
+            return (string) $aturan->id;
+        }
+
+        return '';
+    }
+
+    private function muatKonfigurasi(?Aturanmahjong $aturan): void
+    {
+        $aturan = $aturan ?? $this->aturanAktif();
 
         $dasar = $aturan?->aturanDasarFaans->first();
         $minimalFaan = max(0, (int) ($dasar?->minimal_faan ?? 0));
@@ -228,7 +258,7 @@ class AturanFaanService
             }
         }
 
-        return $this->konfigurasi = [
+        $this->konfigurasi = [
             'minimal_faan' => $minimalFaan,
             'batas_faan' => $batasFaan,
             'hitung_kelipatan' => $hitungKelipatan,
@@ -246,6 +276,7 @@ class AturanFaanService
                 && ($faans !== [] || $kombinasiCustom !== [] || $daftarAturan !== []),
             'nama_faans' => $namaFaans,
         ];
+        $this->konfigurasiAturan = $aturan;
     }
 
     /**
@@ -288,55 +319,55 @@ class AturanFaanService
         return $kunciPertama;
     }
 
-    public function terkonfigurasi(): bool
+    public function terkonfigurasi(?Aturanmahjong $aturan = null): bool
     {
-        return $this->konfigurasi()['terkonfigurasi'];
+        return $this->konfigurasi($aturan)['terkonfigurasi'];
     }
 
-    public function namaAturan(): ?string
+    public function namaAturan(?Aturanmahjong $aturan = null): ?string
     {
-        return $this->konfigurasi()['nama_aturan'];
+        return $this->konfigurasi($aturan)['nama_aturan'];
     }
 
     /**
      * Sistem penilaian yang dipakai halaman point berdasarkan aturan aktif.
      */
-    public function modePenilaian(): string
+    public function modePenilaian(?Aturanmahjong $aturan = null): string
     {
-        return $this->konfigurasi()['sistem_penilaian'];
+        return $this->konfigurasi($aturan)['sistem_penilaian'];
     }
 
-    public function minimalFaan(): int
+    public function minimalFaan(?Aturanmahjong $aturan = null): int
     {
-        return $this->konfigurasi()['minimal_faan'];
+        return $this->konfigurasi($aturan)['minimal_faan'];
     }
 
-    public function batasFaan(): int
+    public function batasFaan(?Aturanmahjong $aturan = null): int
     {
-        return $this->konfigurasi()['batas_faan'];
+        return $this->konfigurasi($aturan)['batas_faan'];
     }
 
     /**
      * HK klasik memakai tabel kelipatan ketika pengaturan ini aktif.
      */
-    public function hitungKelipatan(): bool
+    public function hitungKelipatan(?Aturanmahjong $aturan = null): bool
     {
-        return $this->konfigurasi()['hitung_kelipatan'];
+        return $this->konfigurasi($aturan)['hitung_kelipatan'];
     }
 
-    public function poinDasar(): int
+    public function poinDasar(?Aturanmahjong $aturan = null): int
     {
-        return $this->konfigurasi()['poin_dasar'];
+        return $this->konfigurasi($aturan)['poin_dasar'];
     }
 
-    public function pangkat(): float
+    public function pangkat(?Aturanmahjong $aturan = null): float
     {
-        return $this->konfigurasi()['pangkat'];
+        return $this->konfigurasi($aturan)['pangkat'];
     }
 
-    public function faanDasar(): int
+    public function faanDasar(?Aturanmahjong $aturan = null): int
     {
-        return $this->konfigurasi()['faan_dasar'];
+        return $this->konfigurasi($aturan)['faan_dasar'];
     }
 
     /**
@@ -345,9 +376,9 @@ class AturanFaanService
      * Rumus: poin = poin_dasar × pangkat^(faan − faan_dasar).
      * Ketika sistem point tidak aktif, poin sama dengan jumlah faan.
      */
-    public function poinFaan(int $faan): int
+    public function poinFaan(int $faan, ?Aturanmahjong $aturan = null): int
     {
-        $konfigurasi = $this->konfigurasi();
+        $konfigurasi = $this->konfigurasi($aturan);
 
         if (! $konfigurasi['hitung_kelipatan']) {
             return $faan;
@@ -363,18 +394,18 @@ class AturanFaanService
         return (int) round($poin);
     }
 
-    public function faan(string $kunci): int
+    public function faan(string $kunci, ?Aturanmahjong $aturan = null): int
     {
-        return $this->konfigurasi()['faans'][$kunci] ?? 0;
+        return $this->konfigurasi($aturan)['faans'][$kunci] ?? 0;
     }
 
     /**
      * Apakah faan ini dipilih pada aturan aktif. Dipakai supaya pola yang
      * tidak dikonfigurasi tidak tampil dengan nilai 0.
      */
-    public function punyaFaan(string $kunci): bool
+    public function punyaFaan(string $kunci, ?Aturanmahjong $aturan = null): bool
     {
-        return array_key_exists($kunci, $this->konfigurasi()['faans']);
+        return array_key_exists($kunci, $this->konfigurasi($aturan)['faans']);
     }
 
     /**
@@ -382,9 +413,9 @@ class AturanFaanService
      * supaya hasil perhitungan bisa menampilkan nama dari Faan Hand, bukan
      * label hardcoded.
      */
-    public function namaFaan(string $kunci): ?string
+    public function namaFaan(string $kunci, ?Aturanmahjong $aturan = null): ?string
     {
-        $nama = $this->konfigurasi()['nama_faans'][$kunci] ?? null;
+        $nama = $this->konfigurasi($aturan)['nama_faans'][$kunci] ?? null;
 
         return $nama !== null && $nama !== '' ? $nama : null;
     }
@@ -392,17 +423,17 @@ class AturanFaanService
     /**
      * Pola yang masuk kategori Limit hand menggantikan faan biasa.
      */
-    public function adalahLimitHand(string $kunci): bool
+    public function adalahLimitHand(string $kunci, ?Aturanmahjong $aturan = null): bool
     {
-        return $this->konfigurasi()['limit_hands'][$kunci] ?? false;
+        return $this->konfigurasi($aturan)['limit_hands'][$kunci] ?? false;
     }
 
     /**
      * @return array<string, int>
      */
-    public function faanValues(): array
+    public function faanValues(?Aturanmahjong $aturan = null): array
     {
-        return $this->konfigurasi()['faans'];
+        return $this->konfigurasi($aturan)['faans'];
     }
 
     /**
@@ -413,6 +444,28 @@ class AturanFaanService
     public function daftarAturan(): array
     {
         return $this->konfigurasi()['aturan'];
+    }
+
+    /**
+     * Semua aturan mahjong yang aktif, dipakai halaman user untuk memilih
+     * aturan mana yang dipakai perhitungan faan.
+     *
+     * @return array<int, array{id: int, kode: string, nama: string, sistem_penilaian: string}>
+     */
+    public function daftarAturanAktif(): array
+    {
+        return Aturanmahjong::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian'])
+            ->map(fn (Aturanmahjong $aturan): array => [
+                'id' => (int) $aturan->id,
+                'kode' => (string) $aturan->kode,
+                'nama' => (string) ($aturan->nama_aturan ?? ''),
+                'sistem_penilaian' => (string) ($aturan->sistem_penilaian ?? ''),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

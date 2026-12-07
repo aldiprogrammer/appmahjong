@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Aturanmahjong;
 use App\Models\Aturanpembayaran;
 use App\Models\MahjongScan;
 
@@ -18,8 +19,19 @@ class PembayaranPointService
      * aturan mahjong yang sedang aktif. Tanpa itu, poin hanya ditambahkan ke
      * pemenang seperti perilaku lama.
      */
-    public function aturanAktif(): ?Aturanpembayaran
+    public function aturanAktif(?Aturanmahjong $aturan = null): ?Aturanpembayaran
     {
+        if ($aturan !== null) {
+            $pembayaran = Aturanpembayaran::query()
+                ->where('is_active', true)
+                ->where('id_aturanmahjong', (string) $aturan->id)
+                ->first();
+
+            if ($pembayaran !== null) {
+                return $pembayaran;
+            }
+        }
+
         if (! $this->dimuat) {
             $this->aturanAktif = Aturanpembayaran::query()
                 ->where('is_active', true)
@@ -38,9 +50,9 @@ class PembayaranPointService
      * @param  array<int, string>  $anggotaMeja
      * @return array{ok: bool, message: string|null, transfers: array<string, int>, total: int}|null
      */
-    public function hitung(MahjongScan $scan, array $anggotaMeja, string $idPemenang): ?array
+    public function hitung(MahjongScan $scan, array $anggotaMeja, string $idPemenang, ?Aturanmahjong $aturan = null): ?array
     {
-        $aturan = $this->aturanAktif();
+        $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
             return null;
@@ -112,9 +124,9 @@ class PembayaranPointService
     /**
      * @return array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null
      */
-    public function ringkasan(): ?array
+    public function ringkasan(?Aturanmahjong $aturan = null): ?array
     {
-        $aturan = $this->aturanAktif();
+        $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
             return null;

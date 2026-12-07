@@ -169,10 +169,6 @@ class AturanMahjongController extends Controller
         }
 
         DB::transaction(function () use ($validated, $minimal, $batas, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $polaBuangan, $polaZimo, $namaPembayaran): void {
-            if ($aktif) {
-                Aturanmahjong::query()->where('is_active', true)->update(['is_active' => false]);
-            }
-
             $aturan = Aturanmahjong::create([
                 'kode' => $this->kodeMahjongBaru(),
                 'nama_aturan' => $validated['nama_aturan'],
@@ -244,10 +240,6 @@ class AturanMahjongController extends Controller
         $validated['is_active'] = $request->boolean('is_active');
 
         DB::transaction(function () use ($validated): void {
-            if ($validated['is_active']) {
-                Aturanmahjong::query()->where('is_active', true)->update(['is_active' => false]);
-            }
-
             Aturanmahjong::create($validated);
         });
 
@@ -263,13 +255,6 @@ class AturanMahjongController extends Controller
         $validated['is_active'] = $request->boolean('is_active');
 
         DB::transaction(function () use ($validated, $aturanMahjong): void {
-            if ($validated['is_active']) {
-                Aturanmahjong::query()
-                    ->where('is_active', true)
-                    ->where('id', '!=', $aturanMahjong->id)
-                    ->update(['is_active' => false]);
-            }
-
             $aturanMahjong->update($validated);
         });
 

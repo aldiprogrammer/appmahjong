@@ -91,6 +91,8 @@ Route::middleware('pengguna.auth')->group(function () {
     Route::post('/point/cek-booking', [PointController::class, 'cekBooking'])->name('point.cek-booking');
     Route::post('/point/scan/{scan}/kartu', [PointController::class, 'perbaruiKartu'])->name('point.kartu');
     Route::post('/point/scan/{scan}/bandingkan', [PointController::class, 'bandingkanBukaan'])->name('point.bandingkan');
+    Route::post('/point/scan/{scan}/aturan', [PointController::class, 'pilihAturan'])->name('point.aturan');
+    Route::post('/point/scan/{scan}/aturan-main', [PointController::class, 'pilihAturanMain'])->name('point.aturan-main');
     Route::post('/point/scan/{scan}/konfirmasi', [PointController::class, 'konfirmasi'])->name('point.konfirmasi');
     Route::delete('/point/scan/{scan}', [PointController::class, 'batalkan'])->name('point.batalkan');
     Route::post('/point/teman', [TemanBermainController::class, 'store'])->name('point.teman.store');

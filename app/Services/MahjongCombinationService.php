@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Aturanmahjong;
 use Illuminate\Support\Str;
 
 class MahjongCombinationService
@@ -96,6 +97,14 @@ class MahjongCombinationService
      *     faan_details: array<int, array{label: string, faan: int, nama_faan?: string}>
      * }
      */
+    /**
+     * Pilih aturan mahjong yang dipakai perhitungan faan untuk sesi ini.
+     */
+    public function gunakanAturan(?Aturanmahjong $aturan): void
+    {
+        $this->aturanFaan->gunakanAturan($aturan);
+    }
+
     public function analisa(array $tiles, string $mode = self::MODE_CHICKEN, array $opsi = []): array
     {
         $mode = $mode === self::MODE_HK ? self::MODE_HK : self::MODE_CHICKEN;

@@ -397,12 +397,16 @@ export default function HasilPoint({
     kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     pembayaranPoint = null,
+    daftarAturan = [],
+    aturanId = null,
 }) {
     const { flash } = usePage().props;
     const modePenilaian = aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
     const daftarKondisi = Array.isArray(kondisiTangan)
         ? kondisiTangan
         : KONDISI_HK.filter((item) => (faanValues[item.key] ?? 0) > 0);
+    const [idAturanDipilih, setIdAturanDipilih] = useState(null);
+    const aturanIdAktif = idAturanDipilih ?? aturanId ?? null;
 
     const [tiles, setTiles] = useState(scan.tiles ?? []);
     const [seatWind, setSeatWind] = useState(scan.seat_wind ?? '');
@@ -570,6 +574,19 @@ export default function HasilPoint({
         router.post(`/point/scan/${scan.id}/konfirmasi`, {}, {
             preserveScroll: true,
             onSuccess: () => setKonfirmasiTerbuka(false),
+        });
+    };
+
+    const pilihAturan = (id) => {
+        setIdAturanDipilih(id);
+
+        if (!id) {
+            return;
+        }
+
+        router.post(`/point/scan/${scan.id}/aturan`, { aturan_id: id }, {
+            preserveScroll: true,
+            onSuccess: () => hitungUlang(),
         });
     };
 
@@ -847,6 +864,29 @@ export default function HasilPoint({
                                         <p className="mt-0.5 text-xl font-black leading-none text-emerald-700">{scan.points ?? 0}</p>
                                     </div>
                                 </div>
+
+                                {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
+                                    <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
+                                        <label className="block text-[10px] font-black uppercase tracking-wide text-emerald-700" htmlFor="aturan-point">
+                                            Aturan point
+                                        </label>
+                                        <select
+                                            id="aturan-point"
+                                            value={aturanIdAktif ?? ''}
+                                            onChange={(event) => pilihAturan(event.target.value)}
+                                            className={`mt-2 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm ${fokus}`}
+                                        >
+                                            {daftarAturan.map((item) => (
+                                                <option key={item.id} value={item.id}>
+                                                    {item.nama}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <p className="mt-1.5 text-[10px] font-medium text-slate-500">
+                                            Pilih aturan main aktif untuk menghitung ulang faan.
+                                        </p>
+                                    </div>
+                                )}
 
                                 {scan.image_url && (
                                     <details className="group mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">

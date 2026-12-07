@@ -70,6 +70,7 @@ export default function Point({
     points = 0,
     pendingScan = null,
     riwayat = [],
+    aturanMain = null,
     chickenScoring = 'Chow 1 point · Pung 2 point · Kong 1 point · Own Flowers 1 point · Own Season 1 point',
     hkMinFaan = 3,
     hkMaxFaan = 13,
@@ -107,6 +108,7 @@ export default function Point({
     const [pembuangId, setPembuangId] = useState(
         pendingScan?.id_pembuang ? String(pendingScan.id_pembuang) : '',
     );
+    const [aturanMainKetik, setAturanMainKetik] = useState(aturanMain?.current ?? pendingScan?.aturan_main ?? '');
 
     const [modalTemanTerbuka, setModalTemanTerbuka] = useState(false);
     const [scanTemanTerbuka, setScanTemanTerbuka] = useState(false);
@@ -119,6 +121,7 @@ export default function Point({
         setPemenangId(pendingScan?.id_pemenang ? String(pendingScan.id_pemenang) : String(pengguna?.id ?? ''));
         setSumberKemenangan(pendingScan?.sumber_kemenangan ?? 'tarik_sendiri');
         setPembuangId(pendingScan?.id_pembuang ? String(pendingScan.id_pembuang) : '');
+        setAturanMainKetik(aturanMain?.current ?? pendingScan?.aturan_main ?? '');
     }, [
         pengguna?.id,
         pendingScan?.id,
@@ -126,6 +129,7 @@ export default function Point({
         pendingScan?.id_pemenang,
         pendingScan?.sumber_kemenangan,
         pendingScan?.id_pembuang,
+        aturanMain?.current,
     ]);
 
     const bukaModalKode = (tujuan = 'foto') => {
@@ -140,6 +144,24 @@ export default function Point({
         if (typeof window !== 'undefined') {
             window.localStorage.setItem(KUNCI_KODE_BOOKING, kode);
         }
+    };
+
+    const pilihAturanMain = (nilai) => {
+        if (!pendingScan) {
+            return;
+        }
+
+        const aturanMain = String(nilai ?? '').trim();
+
+        if (aturanMain === '') {
+            return;
+        }
+
+        router.post(
+            `/point/scan/${pendingScan.id}/aturan-main`,
+            { aturan_main: aturanMain },
+            { preserveScroll: true },
+        );
     };
 
     const periksaKodeBooking = async (kode) => {
@@ -492,6 +514,57 @@ export default function Point({
                             Scan point dinonaktifkan sampai admin mengaktifkan satu aturan mahjong dan melengkapi aturan dasar faan serta faan hand.
                         </p>
                     </div>
+                )}
+
+                {pendingScan && aturanMain && (
+                    <section className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3 shadow-sm">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-violet-800">Aturan Main</p>
+
+                        {aturanMain.can_change ? (
+                            aturanMain.options?.length > 0 ? (
+                                <select
+                                    value={aturanMain.current ?? ''}
+                                    onChange={(event) => pilihAturanMain(event.target.value)}
+                                    className="mt-2 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                                >
+                                    <option value="">Pilih aturan main...</option>
+                                    {aturanMain.options.map((opsi) => (
+                                        <option key={opsi} value={opsi}>{opsi}</option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <div className="mt-2 flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={aturanMainKetik}
+                                        onChange={(event) => setAturanMainKetik(event.target.value)}
+                                        maxLength={255}
+                                        placeholder="Tulis aturan main..."
+                                        className="w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => pilihAturanMain(aturanMainKetik)}
+                                        className="shrink-0 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-violet-700"
+                                    >
+                                        Pilih
+                                    </button>
+                                </div>
+                            )
+                        ) : (
+                            <p className="mt-1 text-sm font-medium text-slate-800">
+                                {aturanMain.current || aturanMain.fixed || 'Aturan belum ditentukan (mengikuti pengaturan venue/meja).'}
+                            </p>
+                        )}
+
+                        <p className="mt-1.5 text-[10px] font-medium text-violet-700/80">
+                            {aturanMain.can_change
+                                ? 'Pilih aturan main yang berlaku untuk sesi ini.'
+                                : aturanMain.mode === 'tetap'
+                                    ? 'Aturan main sudah ditetapkan untuk meja ini.'
+                                    : 'Aturan main mengikuti pengaturan venue/meja.'}
+                        </p>
+                    </section>
                 )}
 
                 {pendingScan && (

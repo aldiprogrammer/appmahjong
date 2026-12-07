@@ -12,6 +12,7 @@ class MahjongScan extends Model
         'sumber_kemenangan',
         'id_pembuang',
         'kode_booking',
+        'id_aturanmahjong',
         'aturan_main',
         'image_path',
         'tiles',

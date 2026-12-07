@@ -166,7 +166,8 @@ class AdminAturanWizardTest extends TestCase
 
         $this->assertSame('Aturan wizard', $aturan->nama_aturan);
         $this->assertTrue($aturan->is_active);
-        $this->assertFalse(Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail()->is_active);
+        // Bisa aktifkan lebih dari satu aturan; menambah aturan baru tidak menonaktifkan AM001.
+        $this->assertTrue(Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail()->is_active);
 
         $this->assertDatabaseHas('aturandasarfaans', [
             'id_aturanmahjong' => (string) $aturan->id,

@@ -297,7 +297,7 @@ export default function Wizard({
                                     <span>
                                         <span className="block text-sm font-semibold text-slate-800">Pakai aturan ini sekarang</span>
                                         <span className="mt-0.5 block text-xs text-slate-500">
-                                            Aturan aktif yang lama akan otomatis dimatikan.
+                                            Bisa mengaktifkan lebih dari satu aturan sekaligus.
                                         </span>
                                     </span>
                                 </label>
