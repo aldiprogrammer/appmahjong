@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\MahjongScan;
+use App\Models\Meja;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use App\Services\AturanFaanService;
@@ -162,8 +164,12 @@ class PointController extends Controller
         $tiles = $detector->deteksi((string) $request->file('image')->getRealPath());
         $analisa = $this->kombinasi->analisa($tiles, $this->aturanFaan->modePenilaian(), $opsi);
 
+        $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
+
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => (string) $validated['kode_booking'],
+            'aturan_main' => $this->aturanUtamaBooking($bookingScan),
             'image_path' => $urlGambar,
             'tiles' => $analisa['tiles'],
             'combinations' => $analisa['combinations'],
@@ -217,8 +223,12 @@ class PointController extends Controller
 
         $this->discardScanPending($pengguna);
 
+        $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
+
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => (string) $validated['kode_booking'],
+            'aturan_main' => $this->aturanUtamaBooking($bookingScan),
             'image_path' => null,
             'tiles' => [],
             'combinations' => [],
@@ -461,11 +471,14 @@ class PointController extends Controller
                 'confirmed_at' => now(),
             ]);
 
+            $aturanMainRank = $this->aturanMainUntukRank($pemenang->kode_user, (string) ($fresh->kode_booking ?? ''));
+
             if ($hasilPembayaran === null) {
                 $pemain->get((string) $pemenang->id)->increment('points', (int) $fresh->points);
                 Rank::create([
                     'kode_user' => $pemenang->kode_user,
                     'point' => (string) $fresh->points,
+                    'aturan_main' => $aturanMainRank,
                 ]);
 
                 return null;
@@ -478,6 +491,7 @@ class PointController extends Controller
                 Rank::create([
                     'kode_user' => $penerimaTransfer->kode_user,
                     'point' => (string) (-$jumlah),
+                    'aturan_main' => $aturanMainRank,
                 ]);
             }
 
@@ -486,6 +500,7 @@ class PointController extends Controller
                 Rank::create([
                     'kode_user' => $pemenang->kode_user,
                     'point' => (string) $hasilPembayaran['total'],
+                    'aturan_main' => $aturanMainRank,
                 ]);
             }
 
@@ -584,6 +599,68 @@ class PointController extends Controller
             'kode_user' => (string) $pemenang->kode_user,
             'kamu' => (string) $pemenang->id === (string) $pengguna->id,
         ];
+    }
+
+    /**
+     * Aturan main yang melekat pada booking aktif, dipakai agar poin dan rank
+     * mencerminkan aturan main yang sebenarnya dipakai pemain saat bermain.
+     */
+    private function aturanUtamaBooking(?Booking $booking): ?string
+    {
+        if ($booking?->aturan_main) {
+            return trim((string) $booking->aturan_main);
+        }
+
+        if (! $booking) {
+            return null;
+        }
+
+        $meja = Meja::query()
+            ->with('vanue:id,aturan_main_mode,aturan_main_default,aturan_main_options')
+            ->find($booking->id_meja);
+
+        return $meja?->aturanMainEfektif()['fixed'] ?? null;
+    }
+
+    private function aturanMainUntukRank(?string $kodeUser, ?string $kodeBooking = null): ?string
+    {
+        if (! $kodeUser) {
+            return null;
+        }
+
+        // Sebelum memakai riwayat pemain, coba tentukan aturan main dari sesi
+        // scan yang menang. Ini lebih akurat daripada mengambil booking terakhir
+        // pemain secara global.
+        $booking = filled($kodeBooking)
+            ? $this->jadwalBooking->bookingAktif((string) $kodeBooking)
+            : null;
+
+        if ($booking === null) {
+            $booking = Booking::query()
+                ->where('id_pengguna', function ($query) use ($kodeUser) {
+                    $query->select('id')->from('penggunas')->where('kode_user', $kodeUser)->limit(1);
+                })
+                ->where('status_hapus', '!=', '1')
+                ->whereNotNull('aturan_main')
+                ->where('aturan_main', '!=', '')
+                ->orderByDesc('tgl_main')
+                ->orderByDesc('id')
+                ->first(['aturan_main']);
+        }
+
+        if ($booking?->aturan_main) {
+            return trim((string) $booking->aturan_main);
+        }
+
+        if (! $booking) {
+            return null;
+        }
+
+        $meja = Meja::query()
+            ->with('vanue:id,aturan_main_mode,aturan_main_default,aturan_main_options')
+            ->find($booking->id_meja);
+
+        return $meja?->aturanMainEfektif()['fixed'] ?? null;
     }
 
     private function namaPengguna(Pengguna $pengguna): string

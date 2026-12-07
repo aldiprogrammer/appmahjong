@@ -22,6 +22,9 @@ class Vanue extends Model
         'latitude',
         'longitude',
         'status',
+        'aturan_main_mode',
+        'aturan_main_default',
+        'aturan_main_options',
     ];
 
     public const STATUS_AKTIF = 'aktif';
@@ -32,6 +35,7 @@ class Vanue extends Model
     {
         return [
             'fasilitas' => 'array',
+            'aturan_main_options' => 'array',
         ];
     }
 

@@ -1,4 +1,4 @@
-﻿import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import {
@@ -830,10 +830,34 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
     };
 
     const kartuRingkasan = [
-        { key: 'baru', label: 'Pesanan Baru', className: 'border-amber-100 bg-amber-50/60 text-amber-800' },
-        { key: 'diproses', label: 'Diproses', className: 'border-sky-100 bg-sky-50/60 text-sky-800' },
-        { key: 'selesai', label: 'Selesai', className: 'border-emerald-100 bg-emerald-50/60 text-emerald-800' },
-        { key: 'dibatalkan', label: 'Dibatalkan', className: 'border-rose-100 bg-rose-50/60 text-rose-800' },
+        {
+            key: 'baru',
+            label: 'Pesanan Baru',
+            className: 'border-amber-200 bg-gradient-to-br from-amber-50 to-white text-amber-800',
+            iconWrap: 'bg-amber-100 text-amber-700',
+            valueClass: 'text-amber-700',
+        },
+        {
+            key: 'diproses',
+            label: 'Diproses',
+            className: 'border-sky-200 bg-gradient-to-br from-sky-50 to-white text-sky-800',
+            iconWrap: 'bg-sky-100 text-sky-700',
+            valueClass: 'text-sky-700',
+        },
+        {
+            key: 'selesai',
+            label: 'Selesai',
+            className: 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white text-emerald-800',
+            iconWrap: 'bg-emerald-100 text-emerald-700',
+            valueClass: 'text-emerald-700',
+        },
+        {
+            key: 'dibatalkan',
+            label: 'Dibatalkan',
+            className: 'border-rose-200 bg-gradient-to-br from-rose-50 to-white text-rose-800',
+            iconWrap: 'bg-rose-100 text-rose-700',
+            valueClass: 'text-rose-700',
+        },
     ];
 
     return (
@@ -944,54 +968,75 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                     </div>
                 )}
 
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <h1 className="text-xl font-bold text-slate-900">Kasir</h1>
-                        <p className="text-sm text-slate-500">Pesanan makanan dan minuman dari pelanggan masuk ke sini secara otomatis. Pesanan selesai bisa langsung dicetak struknya ke printer thermal Bluetooth.</p>
-                    </div>
+                <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 px-5 py-5 text-white shadow-sm sm:px-6">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M4.5 8.25v10.125A1.875 1.875 0 0 0 6.375 20.25h11.25a1.875 1.875 0 0 0 1.875-1.875V8.25M9 12.75h6M6.75 3.75h10.5a1.5 1.5 0 0 1 1.5 1.5v3H5.25v-3a1.5 1.5 0 0 1 1.5-1.5Z" />
+                                </svg>
+                            </span>
+                            <div>
+                                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-100">Point of Sale</p>
+                                <h1 className="mt-1 text-2xl font-bold tracking-tight">Kasir</h1>
+                                <p className="mt-1 max-w-2xl text-sm text-emerald-50/90">Pantau pesanan masuk, proses pesanan, dan cetak struk thermal dengan cepat.</p>
+                            </div>
+                        </div>
 
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={bukaFormPesanan}
-                            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                            </svg>
-                            Tambah Pesanan
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={bukaFormPesanan}
+                                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                                </svg>
+                                Tambah Pesanan
+                            </button>
 
-                        <button
-                            type="button"
-                            onClick={toggleSuara}
-                            aria-pressed={suaraAktif}
-                            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-sm transition ${
-                                suaraAktif
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                    : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
-                            }`}
-                        >
-                            {suaraAktif ? <BellIcon className="h-4 w-4" /> : <BellOffIcon className="h-4 w-4" />}
-                            Suara {suaraAktif ? 'aktif' : 'mati'}
-                        </button>
+                            <button
+                                type="button"
+                                onClick={toggleSuara}
+                                aria-pressed={suaraAktif}
+                                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition ${
+                                    suaraAktif
+                                        ? 'border-white/25 bg-white/10 text-white hover:bg-white/15'
+                                        : 'border-white/20 bg-transparent text-emerald-100 hover:bg-white/10'
+                                }`}
+                            >
+                                {suaraAktif ? <BellIcon className="h-4 w-4" /> : <BellOffIcon className="h-4 w-4" />}
+                                Suara {suaraAktif ? 'aktif' : 'mati'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    {kartuRingkasan.map((kartu) => (
-                        <button
-                            key={kartu.key}
-                            type="button"
-                            onClick={() => pilihStatus(statusFilter === kartu.key ? '' : kartu.key)}
-                            className={`rounded-2xl border px-4 py-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${kartu.className} ${
-                                statusFilter === kartu.key ? 'ring-2 ring-emerald-500/40' : ''
-                            }`}
-                        >
-                            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">{kartu.label}</p>
-                            <p className="mt-1 text-2xl font-bold">{ringkasan?.[kartu.key] ?? 0}</p>
-                        </button>
-                    ))}
+                    {kartuRingkasan.map((kartu) => {
+                        const aktif = statusFilter === kartu.key;
+                        return (
+                            <button
+                                key={kartu.key}
+                                type="button"
+                                onClick={() => pilihStatus(aktif ? '' : kartu.key)}
+                                className={`group rounded-2xl border px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${kartu.className} ${
+                                    aktif ? 'ring-2 ring-emerald-500/40 ring-offset-1' : ''
+                                }`}
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">{kartu.label}</p>
+                                        <p className={`mt-2 text-3xl font-bold tracking-tight ${kartu.valueClass ?? ''}`}>{ringkasan?.[kartu.key] ?? 0}</p>
+                                    </div>
+                                    <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${kartu.iconWrap ?? 'bg-white/70'}`}>
+                                        <span className="text-sm font-bold">{(ringkasan?.[kartu.key] ?? 0) > 99 ? '99+' : (ringkasan?.[kartu.key] ?? 0)}</span>
+                                    </span>
+                                </div>
+                                <p className="mt-2 text-[11px] text-slate-500">{aktif ? 'Filter aktif — klik untuk reset' : 'Klik untuk filter'}</p>
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
@@ -1095,37 +1140,47 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                                     (item) => String(item.id) === String(pesanan.id),
                                 );
 
+                                const stripColor = {
+                                    baru: 'from-amber-400 to-orange-400',
+                                    diproses: 'from-sky-400 to-cyan-400',
+                                    selesai: 'from-emerald-400 to-teal-400',
+                                    dibatalkan: 'from-rose-400 to-pink-400',
+                                }[pesanan.status] ?? 'from-slate-300 to-slate-200';
+
                                 return (
                                     <article
                                         key={pesanan.id}
-                                        className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
+                                        className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md ${
                                             masukBaru
                                                 ? 'border-amber-300 ring-2 ring-amber-200/70'
-                                                : 'border-emerald-100'
+                                                : 'border-slate-200'
                                         }`}
                                     >
-                                        <div className="flex flex-col gap-3 border-b border-emerald-50 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+                                        <div className={`h-1 bg-gradient-to-r ${stripColor}`} />
+                                        <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/40 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5">
                                             <div className="min-w-0">
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono text-sm font-bold text-slate-900">{pesanan.kode_pesanan}</span>
-                                                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                                                    <span className="rounded-lg bg-white px-2 py-1 font-mono text-sm font-bold text-slate-900 ring-1 ring-slate-200">{pesanan.kode_pesanan}</span>
+                                                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
                                                         pesanan.tipe_pesanan === 'take_away'
                                                             ? 'bg-rose-50 text-rose-700 ring-rose-200'
                                                             : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
                                                     }`}>
                                                         {pesanan.tipe_pesanan === 'take_away' ? 'Take Away' : 'Dine In'}
                                                     </span>
-                                                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${style.badge}`}>
+                                                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${style.badge}`}>
                                                         <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
                                                         {style.label}
                                                     </span>
                                                 </div>
-                                                <p className="mt-1 text-xs text-slate-500">
-                                                    <span className="font-semibold text-slate-700">Meja {pesanan.nomor_meja}</span>
-                                                    {pesanan.nama_pemesan ? ` Â· ${pesanan.nama_pemesan}` : ' Â· Tanpa akun'}
-                                                    {' Â· '}
-                                                    {formatWaktu(pesanan.created_at)}
-                                                </p>
+                                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M5 10v8m14-8v8M7 21h10M6 10V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" /></svg>
+                                                        Meja {pesanan.nomor_meja}
+                                                    </span>
+                                                    <span>{pesanan.nama_pemesan ? pesanan.nama_pemesan : 'Tanpa akun'}</span>
+                                                    <span className="text-slate-400">{formatWaktu(pesanan.created_at)}</span>
+                                                </div>
                                             </div>
 
                                             <div className="flex flex-wrap items-center gap-2">

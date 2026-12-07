@@ -28,6 +28,7 @@ class Booking extends Model
         'nama_pengguna',
         'no_wa',
         'id_meja',
+        'aturan_main',
         'jam_mulai',
         'jam_selesai',
         'tgl_main',

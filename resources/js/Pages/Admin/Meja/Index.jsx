@@ -83,6 +83,9 @@ export default function Index({ mejas, vanues = [], filters }) {
         kode_meja: '',
         nama_meja: '',
         vanue_id: currentAdmin?.vanue?.id ? String(currentAdmin.vanue.id) : '',
+        aturan_main_mode: 'ikut_venue',
+        aturan_main: '',
+        aturan_main_options_text: '',
     });
 
     useEffect(() => {
@@ -146,9 +149,12 @@ export default function Index({ mejas, vanues = [], filters }) {
     const openEditModal = (meja) => {
         clearErrors();
         setData({
-            kode_meja: meja.kode_meja,
-            nama_meja: meja.nama_meja,
+            kode_meja: meja.kode_meja ?? '',
+            nama_meja: meja.nama_meja ?? '',
             vanue_id: meja.vanue?.id ? String(meja.vanue.id) : '',
+            aturan_main_mode: meja.aturan_main_mode ?? 'ikut_venue',
+            aturan_main: meja.aturan_main ?? '',
+            aturan_main_options_text: Array.isArray(meja.aturan_main_options) ? meja.aturan_main_options.join('\n') : '',
         });
         setEditingMeja(meja);
         setFormOpen(true);
@@ -400,6 +406,13 @@ export default function Index({ mejas, vanues = [], filters }) {
                                                                     <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
                                                                 </svg>
                                                                 {meja.vanue?.nama ?? 'Tanpa venue'}
+                                                            </span>
+                                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 font-semibold text-violet-700 ring-1 ring-violet-100">
+                                                                Aturan: {meja.aturan_main_mode === 'bebas'
+                                                                    ? 'Bebas pilih'
+                                                                    : meja.aturan_main_mode === 'tetap'
+                                                                        ? (meja.aturan_main || 'Tetap')
+                                                                        : 'Ikut venue'}
                                                             </span>
                                                             {sedangAktif ? (
                                                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">

@@ -55,6 +55,9 @@ export default function Index({ vanues, filters }) {
         latitude: '',
         longitude: '',
         status: 'aktif',
+        aturan_main_mode: 'tetap',
+        aturan_main_default: '',
+        aturan_main_options_text: '',
     });
 
     useEffect(() => {
@@ -133,6 +136,9 @@ export default function Index({ vanues, filters }) {
             latitude: vanue.latitude ?? '',
             longitude: vanue.longitude ?? '',
             status: vanue.status ?? 'aktif',
+            aturan_main_mode: vanue.aturan_main_mode ?? 'tetap',
+            aturan_main_default: vanue.aturan_main_default ?? '',
+            aturan_main_options_text: Array.isArray(vanue.aturan_main_options) ? vanue.aturan_main_options.join('\n') : '',
         });
         setLogoPreview(vanue.logo_url ?? null);
         setBannerPreview(vanue.banner_url ?? null);

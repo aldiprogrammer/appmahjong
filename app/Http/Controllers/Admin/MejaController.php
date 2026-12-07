@@ -14,6 +14,7 @@ use chillerlan\QRCode\QROptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -131,6 +132,7 @@ class MejaController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         $this->batasiAksesVanue($request, (int) $validated['vanue_id']);
 
@@ -148,6 +150,7 @@ class MejaController extends Controller
         $this->batasiAksesVanue($request, $meja->vanue_id !== null ? (int) $meja->vanue_id : null);
 
         $validated = $request->validate($this->aturanValidasi($meja), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         $this->batasiAksesVanue($request, (int) $validated['vanue_id']);
 
@@ -261,6 +264,9 @@ class MejaController extends Controller
             ],
             'nama_meja' => ['required', 'string', 'max:50'],
             'vanue_id' => ['required', 'integer', Rule::exists('vanues', 'id')],
+            'aturan_main_mode' => ['required', 'string', Rule::in(['ikut_venue', 'tetap', 'bebas'])],
+            'aturan_main' => ['nullable', 'string', 'max:255'],
+            'aturan_main_options_text' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -278,7 +284,44 @@ class MejaController extends Controller
             'vanue_id.required' => 'Venue wajib dipilih untuk setiap meja.',
             'vanue_id.integer' => 'Venue yang dipilih tidak valid.',
             'vanue_id.exists' => 'Venue yang dipilih tidak ditemukan.',
+            'aturan_main_mode.required' => 'Mode aturan main wajib dipilih.',
+            'aturan_main_mode.in' => 'Mode aturan main tidak valid.',
+            'aturan_main.max' => 'Aturan main maksimal 255 karakter.',
+            'aturan_main_options_text.max' => 'Daftar aturan main terlalu panjang.',
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function normalisasiAturanMain(array $validated): array
+    {
+        $mode = (string) ($validated['aturan_main_mode'] ?? 'ikut_venue');
+        $opsi = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['aturan_main_options_text'] ?? '')))
+            ->map(fn ($item) => trim((string) $item))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $validated['aturan_main'] = $mode === 'tetap' ? (trim((string) ($validated['aturan_main'] ?? '')) ?: null) : null;
+        $validated['aturan_main_options'] = $mode === 'bebas' ? $opsi : null;
+        unset($validated['aturan_main_options_text']);
+
+        if ($mode === 'tetap' && $validated['aturan_main'] === null) {
+            throw ValidationException::withMessages([
+                'aturan_main' => 'Isi aturan main untuk mode aturan tetap.',
+            ]);
+        }
+
+        if ($mode === 'bebas' && $opsi === []) {
+            throw ValidationException::withMessages([
+                'aturan_main_options_text' => 'Isi minimal satu pilihan aturan main (satu baris satu aturan).',
+            ]);
+        }
+
+        return $validated;
     }
 
     /**
