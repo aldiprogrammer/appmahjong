@@ -11,6 +11,7 @@ use App\Models\Meja;
 use App\Models\Menu;
 use App\Models\NotifikasiBooking;
 use App\Models\paket_hargajammain;
+use App\Models\PanggilanStaff;
 use App\Models\Pembayaran;
 use App\Models\Pengguna;
 use App\Models\Settingbookingroom;
@@ -56,14 +57,61 @@ class PageController extends Controller
     {
         $pengguna = $this->currentPengguna($request);
 
+        $panggilanStaffTerakhir = null;
+        $panggilan = null;
+
+        if ($pengguna?->kode_user) {
+            $panggilan = PanggilanStaff::query()
+                ->with('vanue:id,nama')
+                ->where('kode_user', $pengguna->kode_user)
+                ->where('status', PanggilanStaff::STATUS_BARU)
+                ->latest('jam_panggilan')
+                ->first();
+        }
+
+        if (! $panggilan) {
+            $sessionId = $request->session()->get('panggilan_staff_terakhir_id');
+
+            if ($sessionId) {
+                $panggilan = PanggilanStaff::query()
+                    ->with('vanue:id,nama')
+                    ->whereKey($sessionId)
+                    ->where('status', PanggilanStaff::STATUS_BARU)
+                    ->first();
+            }
+        }
+
+        if ($panggilan) {
+            $panggilanStaffTerakhir = [
+                'id' => $panggilan->id,
+                'vanue_id' => $panggilan->vanue_id,
+                'vanue_nama' => $panggilan->vanue?->nama,
+                'jenis_panggilan' => $panggilan->jenis_panggilan,
+                'label' => $panggilan->labelJenis(),
+                'nomor_meja' => $panggilan->nomor_meja,
+                'jam_panggilan' => $panggilan->jam_panggilan?->format('H:i'),
+                'status' => $panggilan->status,
+            ];
+        }
+
+        $vanues = Vanue::query()
+            ->where('status', Vanue::STATUS_AKTIF)
+            ->orderBy('nama')
+            ->get(['id', 'nama']);
+
         return Inertia::render('User/Home', [
             'pengguna' => $pengguna,
             'mejas' => Meja::query()->orderBy('nama_meja')->take(4)->get(['id', 'kode_meja', 'nama_meja']),
+            'vanues' => $vanues,
+            'mejasPanggilStaff' => Meja::query()
+                ->orderBy('nama_meja')
+                ->get(['id', 'kode_meja', 'nama_meja', 'vanue_id']),
             'hargas' => hargajammain::query()
                 ->orderBy('hari')
                 ->orderBy('harga')
                 ->take(4)
                 ->get(),
+            'panggilanStaffTerakhir' => $panggilanStaffTerakhir,
         ]);
     }
 

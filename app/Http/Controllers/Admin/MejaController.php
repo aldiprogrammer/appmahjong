@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\VanueScope;
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Meja;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
@@ -38,6 +40,83 @@ class MejaController extends Controller
             ->latest()
             ->paginate(10)
             ->withQueryString();
+
+        $sekarang = Carbon::now();
+        $hariIni = $sekarang->toDateString();
+        $jamSekarang = $sekarang->format('H:i');
+
+        $kodeMejas = $mejas->getCollection()
+            ->pluck('kode_meja')
+            ->filter()
+            ->values()
+            ->all();
+        $idMejas = $mejas->getCollection()
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+        $kunciMeja = array_values(array_unique(array_merge($kodeMejas, $idMejas)));
+
+        $bookings = Booking::query()
+            ->with('pengguna:id,nama_depan,nama_balakang,kode_user')
+            ->whereIn('id_meja', $kunciMeja)
+            ->where('status_hapus', '!=', '1')
+            ->where('status_booking', '!=', '400')
+            ->where('tgl_main', '>=', $hariIni)
+            ->orderBy('tgl_main')
+            ->orderBy('jam_mulai')
+            ->get();
+
+        $bookingsByMeja = $bookings->groupBy(fn (Booking $booking) => (string) $booking->id_meja);
+
+        $mejas->getCollection()->transform(function (Meja $meja) use ($bookingsByMeja, $hariIni, $jamSekarang) {
+            $items = collect($bookingsByMeja->get((string) $meja->kode_meja, collect()))
+                ->merge($bookingsByMeja->get((string) $meja->id, collect()))
+                ->unique('id')
+                ->sortBy([
+                    ['tgl_main', 'asc'],
+                    ['jam_mulai', 'asc'],
+                ])
+                ->values();
+
+            $mapped = $items->map(function (Booking $booking) use ($hariIni, $jamSekarang) {
+                $jamMulai = substr((string) $booking->jam_mulai, 0, 5);
+                $jamSelesai = substr((string) $booking->jam_selesai, 0, 5);
+                $isToday = (string) $booking->tgl_main === $hariIni;
+                $sedangBerjalan = $isToday && $jamMulai <= $jamSekarang && $jamSekarang < $jamSelesai;
+                $sudahLewat = ((string) $booking->tgl_main < $hariIni) || ($isToday && $jamSelesai <= $jamSekarang);
+
+                $nama = $booking->pengguna
+                    ? trim(($booking->pengguna->nama_depan ?? '').' '.($booking->pengguna->nama_balakang ?? ''))
+                    : null;
+
+                return [
+                    'id' => $booking->id,
+                    'kode_booking' => $booking->kode_booking,
+                    'nama_pemesan' => $nama !== '' ? $nama : ($booking->nama_pengguna ?: 'Pelanggan'),
+                    'kode_user' => $booking->pengguna?->kode_user,
+                    'tgl_main' => $booking->tgl_main,
+                    'jam_mulai' => $jamMulai,
+                    'jam_selesai' => $jamSelesai,
+                    'status_booking' => (string) $booking->status_booking,
+                    'status_pembayaran' => $booking->status_pembayaran,
+                    'sedang_berjalan' => $sedangBerjalan,
+                    'sudah_lewat' => $sudahLewat,
+                ];
+            });
+
+            $berjalan = $mapped->where('sedang_berjalan', true)->values();
+            $akanDatang = $mapped
+                ->filter(fn (array $item) => ! $item['sedang_berjalan'] && ! $item['sudah_lewat'])
+                ->take(8)
+                ->values();
+
+            $meja->setAttribute('booking_berjalan', $berjalan);
+            $meja->setAttribute('booking_akan_datang', $akanDatang);
+            $meja->setAttribute('jumlah_booking_akan_datang', $mapped->filter(fn (array $item) => ! $item['sedang_berjalan'] && ! $item['sudah_lewat'])->count());
+
+            return $meja;
+        });
 
         return Inertia::render('Admin/Meja/Index', [
             'mejas' => $mejas,

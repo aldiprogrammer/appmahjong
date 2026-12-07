@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../../Layouts/AdminLayout';
 import {
@@ -249,6 +249,7 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
     const [processingId, setProcessingId] = useState(null);
     const [mencetakId, setMencetakId] = useState(null);
     const [notifikasiBaru, setNotifikasiBaru] = useState([]);
+    const [panggilanStaffBaru, setPanggilanStaffBaru] = useState([]);
     const [suaraAktif, setSuaraAktif] = useState(() => {
         if (typeof window === 'undefined') {
             return true;
@@ -257,6 +258,7 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
         return window.localStorage.getItem('kasir-suara-aktif') !== '0';
     });
     const idBaruRef = useRef(null);
+    const idPanggilanRef = useRef(null);
     const audioRef = useRef(null);
     const suaraAktifRef = useRef(suaraAktif);
     const notifikasiTimerRef = useRef(null);
@@ -368,6 +370,40 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
         window.speechSynthesis.speak(ucapan);
     };
 
+    const ucapkanPanggilanStaff = (panggilanMasuk) => {
+        if (typeof window === 'undefined' || !window.speechSynthesis) {
+            return;
+        }
+
+        const panggilanPertama = panggilanMasuk[0];
+        let teks = 'Panggilan staff';
+
+        if (panggilanMasuk.length > 1) {
+            teks = `Ada ${panggilanMasuk.length} panggilan staff`;
+        } else if (panggilanPertama?.nomor_meja) {
+            const jenis = panggilanPertama.label_jenis ? `${panggilanPertama.label_jenis}, ` : '';
+            const venue = panggilanPertama.vanue_nama ? `, ${panggilanPertama.vanue_nama}` : '';
+            teks = `Panggilan staff. ${jenis}nomor meja ${panggilanPertama.nomor_meja}${venue}`;
+        }
+
+        const suaraTersedia = window.speechSynthesis.getVoices();
+        const suaraIndonesia = suaraTersedia.find((suara) => /^id/i.test(suara.lang))
+            ?? suaraTersedia.find((suara) => /indonesia/i.test(suara.name));
+
+        const ucapan = new SpeechSynthesisUtterance(teks);
+        ucapan.lang = 'id-ID';
+        ucapan.rate = 0.95;
+        ucapan.pitch = 1;
+        ucapan.volume = 1;
+
+        if (suaraIndonesia) {
+            ucapan.voice = suaraIndonesia;
+        }
+
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(ucapan);
+    };
+
     useEffect(() => {
         const bukaKunciAudio = () => {
             ambilAudioContext();
@@ -419,10 +455,13 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
 
                 const data = await response.json();
                 const daftar = Array.isArray(data.pesanan) ? data.pesanan : [];
+                const daftarPanggilan = Array.isArray(data.panggilan_staff) ? data.panggilan_staff : [];
                 const ids = new Set(daftar.map((pesanan) => String(pesanan.id)));
+                const idsPanggilan = new Set(daftarPanggilan.map((panggilan) => String(panggilan.id)));
 
-                if (idBaruRef.current === null) {
+                if (idBaruRef.current === null || idPanggilanRef.current === null) {
                     idBaruRef.current = ids;
+                    idPanggilanRef.current = idsPanggilan;
 
                     return;
                 }
@@ -430,21 +469,37 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                 const pesananMasuk = daftar.filter(
                     (pesanan) => !idBaruRef.current.has(String(pesanan.id)),
                 );
+                const panggilanMasuk = daftarPanggilan.filter(
+                    (panggilan) => !idPanggilanRef.current.has(String(panggilan.id)),
+                );
 
                 idBaruRef.current = ids;
+                idPanggilanRef.current = idsPanggilan;
 
-                if (!aktif || pesananMasuk.length === 0) {
+                if (!aktif || (pesananMasuk.length === 0 && panggilanMasuk.length === 0)) {
                     return;
                 }
 
-                setNotifikasiBaru(pesananMasuk);
+                if (pesananMasuk.length > 0) {
+                    setNotifikasiBaru(pesananMasuk);
+                }
+
+                if (panggilanMasuk.length > 0) {
+                    setPanggilanStaffBaru(panggilanMasuk);
+                }
 
                 if (suaraAktifRef.current) {
                     mainkanBel();
 
                     clearTimeout(suaraTtsTimerRef.current);
                     suaraTtsTimerRef.current = setTimeout(() => {
-                        if (aktif) {
+                        if (!aktif) {
+                            return;
+                        }
+
+                        if (panggilanMasuk.length > 0) {
+                            ucapkanPanggilanStaff(panggilanMasuk);
+                        } else {
                             ucapkanPesananBaru(pesananMasuk);
                         }
                     }, 900);
@@ -456,6 +511,7 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                 notifikasiTimerRef.current = setTimeout(() => {
                     if (aktif) {
                         setNotifikasiBaru([]);
+                        setPanggilanStaffBaru([]);
                     }
                 }, 25000);
             } catch {
@@ -493,10 +549,20 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
     }, []);
 
     useEffect(() => {
-        document.title = notifikasiBaru.length > 0
-            ? `(${notifikasiBaru.length}) Pesanan Baru · Kasir`
-            : 'Kasir';
-    }, [notifikasiBaru]);
+        const totalNotifikasi = notifikasiBaru.length + panggilanStaffBaru.length;
+
+        if (totalNotifikasi === 0) {
+            document.title = 'Kasir';
+
+            return;
+        }
+
+        const label = panggilanStaffBaru.length > 0 && notifikasiBaru.length === 0
+            ? 'Panggilan Staff'
+            : 'Notifikasi Baru';
+
+        document.title = `(${totalNotifikasi}) ${label} Â· Kasir`;
+    }, [notifikasiBaru, panggilanStaffBaru]);
 
     const toggleSuara = () => {
         setSuaraAktif((aktif) => {
@@ -828,9 +894,9 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                                 {notifikasiBaru.slice(0, 3).map((pesanan) => (
                                     <li key={pesanan.id} className="truncate">
                                         <span className="font-semibold">{pesanan.kode_pesanan}</span>
-                                        {' · '}Meja {pesanan.nomor_meja}
-                                        {pesanan.tipe_pesanan === 'take_away' ? ' · Take Away' : ' · Dine In'}
-                                        {pesanan.nama_pemesan ? ` · ${pesanan.nama_pemesan}` : ''}
+                                        {' Â· '}Meja {pesanan.nomor_meja}
+                                        {pesanan.tipe_pesanan === 'take_away' ? ' Â· Take Away' : ' Â· Dine In'}
+                                        {pesanan.nama_pemesan ? ` Â· ${pesanan.nama_pemesan}` : ''}
                                     </li>
                                 ))}
                             </ul>
@@ -840,6 +906,38 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                             onClick={() => setNotifikasiBaru([])}
                             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-700 transition hover:bg-amber-100"
                             aria-label="Tutup notifikasi pesanan baru"
+                        >
+                            <CloseIcon />
+                        </button>
+                    </div>
+                )}
+
+                {panggilanStaffBaru.length > 0 && (
+                    <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 shadow-sm">
+                        <span className="flex h-8 w-8 shrink-0 animate-bounce items-center justify-center rounded-full bg-sky-600 text-white">
+                            <BellIcon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="font-bold">
+                                {panggilanStaffBaru.length === 1
+                                    ? 'Panggilan staff!'
+                                    : `${panggilanStaffBaru.length} panggilan staff!`}
+                            </p>
+                            <ul className="mt-1 space-y-0.5 text-xs text-sky-800">
+                                {panggilanStaffBaru.slice(0, 5).map((panggilan) => (
+                                    <li key={panggilan.id} className="truncate">
+                                        <span className="font-semibold">{panggilan.label_jenis}</span>
+                                        {' · '}Nomor meja {panggilan.nomor_meja}
+                                        {panggilan.vanue_nama ? ` ()` : ''}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setPanggilanStaffBaru([])}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sky-700 transition hover:bg-sky-100"
+                            aria-label="Tutup notifikasi panggilan staff"
                         >
                             <CloseIcon />
                         </button>
@@ -1024,8 +1122,8 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                                                 </div>
                                                 <p className="mt-1 text-xs text-slate-500">
                                                     <span className="font-semibold text-slate-700">Meja {pesanan.nomor_meja}</span>
-                                                    {pesanan.nama_pemesan ? ` · ${pesanan.nama_pemesan}` : ' · Tanpa akun'}
-                                                    {' · '}
+                                                    {pesanan.nama_pemesan ? ` Â· ${pesanan.nama_pemesan}` : ' Â· Tanpa akun'}
+                                                    {' Â· '}
                                                     {formatWaktu(pesanan.created_at)}
                                                 </p>
                                             </div>
@@ -1094,7 +1192,7 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                                                     <li key={detail.id} className="flex items-center justify-between gap-3 py-1.5">
                                                         <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-slate-700">
                                                             <span>
-                                                                <span className="font-semibold">{detail.jumlah}×</span> {detail.nama_menu}
+                                                                <span className="font-semibold">{detail.jumlah}Ã—</span> {detail.nama_menu}
                                                             </span>
                                                             {detail.suhu && (
                                                                 <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-700 ring-1 ring-sky-100">
@@ -1140,7 +1238,7 @@ export default function Index({ pesanans, ringkasan, vanues, bolehPilihVanue, me
                     {pesanans.data.length > 0 && (
                         <div className="flex flex-col gap-3 border-t border-emerald-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                             <p className="text-xs text-slate-500">
-                                Menampilkan <span className="font-semibold text-slate-700">{pesanans.from ?? 0}</span>–
+                                Menampilkan <span className="font-semibold text-slate-700">{pesanans.from ?? 0}</span>â€“
                                 <span className="font-semibold text-slate-700">{pesanans.to ?? 0}</span> dari{' '}
                                 <span className="font-semibold text-slate-700">{pesanans.total}</span> pesanan
                             </p>
