@@ -121,6 +121,8 @@ class AturanFaanService
 
     private ?array $konfigurasi = null;
 
+    private bool $pakaiJoker = false;
+
     /**
      * Aturan mahjong aktif yang dipakai untuk perhitungan faan.
      */
@@ -144,6 +146,25 @@ class AturanFaanService
     public function gunakanAturan(?Aturanmahjong $aturan): void
     {
         $this->aturanTerpilih = $aturan;
+    }
+
+    /**
+     * Pilih nilai point saat tangan memakai joker. Hanya dipakai PB ORAMA;
+     * mode lain selalu memakai nilai tanpa joker.
+     */
+    public function gunakanJoker(bool $aktif): void
+    {
+        if ($this->pakaiJoker === $aktif) {
+            return;
+        }
+
+        $this->pakaiJoker = $aktif;
+        $this->konfigurasi = null;
+    }
+
+    public function memakaiJoker(): bool
+    {
+        return $this->pakaiJoker;
     }
 
     private function konfigurasi(?Aturanmahjong $aturan = null): array
@@ -177,10 +198,15 @@ class AturanFaanService
         $poinDasar = max(1, (int) ($dasar?->poin_dasar ?? 1));
         $pangkat = max(1.0, (float) ($dasar?->pangkat ?? 2));
         $faanDasar = max(0, (int) ($dasar?->faan_dasar ?? 0));
-        $sistemPenilaian = (string) ($aturan?->sistem_penilaian ?? '');
-        $sistemPenilaian = $sistemPenilaian === MahjongCombinationService::MODE_HK
-            ? MahjongCombinationService::MODE_HK
-            : MahjongCombinationService::MODE_CHICKEN;
+        $minimalPoint = max(0, (int) ($dasar?->minimal_point ?? 0));
+        $maksimalPoint = $dasar?->maksimal_point !== null
+            ? max($minimalPoint, (int) $dasar->maksimal_point)
+            : null;
+        $sistemPenilaian = match ((string) ($aturan?->sistem_penilaian ?? '')) {
+            MahjongCombinationService::MODE_HK => MahjongCombinationService::MODE_HK,
+            MahjongCombinationService::MODE_PB_ORAMA => MahjongCombinationService::MODE_PB_ORAMA,
+            default => MahjongCombinationService::MODE_CHICKEN,
+        };
         $faans = [];
         $limitHands = [];
         $kombinasiCustom = [];
@@ -226,6 +252,14 @@ class AturanFaanService
             }
             $perKejadian = (bool) $perKejadian;
 
+            $faanTanpaJoker = (int) $faanHand->faan;
+            $pointPakaiJoker = $faanHand->point_pakai_joker !== null
+                ? (int) $faanHand->point_pakai_joker
+                : null;
+            $faanEfektif = $this->pakaiJoker && $pointPakaiJoker !== null
+                ? $pointPakaiJoker
+                : $faanTanpaJoker;
+
             $aturanRow = [
                 'kode' => $kode,
                 'nama' => $nama,
@@ -233,7 +267,9 @@ class AturanFaanService
                 'label_hasil' => $labelHasil,
                 'pola' => $pola,
                 'syarat' => $syarat,
-                'faan' => (int) $faanHand->faan,
+                'faan' => $faanEfektif,
+                'faan_tanpa_joker' => $faanTanpaJoker,
+                'faan_pakai_joker' => $pointPakaiJoker ?? $faanTanpaJoker,
                 'limit' => $adalahLimitHand,
                 'kategori' => trim((string) $faanHand->kategoriFaan?->nama),
                 'kelompok_eksklusif' => $kelompokEksklusif,
@@ -245,7 +281,7 @@ class AturanFaanService
             $daftarAturan[$kode] = $aturanRow;
 
             // Semua row aktif punya nilai faan; chicken mode dan UI butuh ini.
-            $faans[$kode] = (int) $faanHand->faan;
+            $faans[$kode] = $faanEfektif;
             $limitHands[$kode] = $adalahLimitHand;
             $namaFaans[$kode] = $nama;
 
@@ -265,12 +301,15 @@ class AturanFaanService
             'poin_dasar' => $poinDasar,
             'pangkat' => $pangkat,
             'faan_dasar' => $faanDasar,
+            'minimal_point' => $minimalPoint,
+            'maksimal_point' => $maksimalPoint,
             'faans' => $faans,
             'limit_hands' => $limitHands,
             'kombinasi_custom' => $kombinasiCustom,
             'aturan' => $daftarAturan,
             'nama_aturan' => $aturan?->nama_aturan,
             'sistem_penilaian' => $sistemPenilaian,
+            'memakai_joker' => $this->pakaiJoker,
             'terkonfigurasi' => $aturan !== null
                 && $dasar !== null
                 && ($faans !== [] || $kombinasiCustom !== [] || $daftarAturan !== []),
@@ -371,6 +410,27 @@ class AturanFaanService
     }
 
     /**
+     * Batas minimal point untuk sistem penilaian PB ORAMA.
+     */
+    public function minimalPoint(?Aturanmahjong $aturan = null): int
+    {
+        return $this->konfigurasi($aturan)['minimal_point'];
+    }
+
+    /**
+     * Batas maksimal point PB ORAMA. Null berarti tanpa batas maksimal.
+     */
+    public function maksimalPoint(?Aturanmahjong $aturan = null): ?int
+    {
+        return $this->konfigurasi($aturan)['maksimal_point'];
+    }
+
+    public function modePbOrama(?Aturanmahjong $aturan = null): bool
+    {
+        return $this->konfigurasi($aturan)['sistem_penilaian'] === MahjongCombinationService::MODE_PB_ORAMA;
+    }
+
+    /**
      * Hitung poin HK dari total faan.
      *
      * Rumus: poin = poin_dasar × pangkat^(faan − faan_dasar).
@@ -384,8 +444,21 @@ class AturanFaanService
             return $faan;
         }
 
-        $selisih = max(0, $faan - $konfigurasi['faan_dasar']);
-        $poin = $konfigurasi['poin_dasar'] * ($konfigurasi['pangkat'] ** $selisih);
+        return $this->hitungPoinKelipatan(
+            $faan,
+            (int) $konfigurasi['poin_dasar'],
+            (float) $konfigurasi['pangkat'],
+            (int) $konfigurasi['faan_dasar'],
+        );
+    }
+
+    /**
+     * Poin kelipatan: poin = poin_dasar × pangkat^(faan − faan_dasar).
+     */
+    private function hitungPoinKelipatan(int $faan, int $poinDasar, float $pangkat, int $faanDasar): int
+    {
+        $selisih = max(0, $faan - $faanDasar);
+        $poin = $poinDasar * ($pangkat ** $selisih);
 
         if (! is_finite($poin) || $poin >= PHP_INT_MAX) {
             return PHP_INT_MAX;
@@ -450,20 +523,46 @@ class AturanFaanService
      * Semua aturan mahjong yang aktif, dipakai halaman user untuk memilih
      * aturan mana yang dipakai perhitungan faan.
      *
-     * @return array<int, array{id: int, kode: string, nama: string, sistem_penilaian: string}>
+     * @return array<int, array{id: int, kode: string, nama: string, sistem_penilaian: string, minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, contoh_3_faan: int, minimal_point: int, maksimal_point: int|null}>
      */
     public function daftarAturanAktif(): array
     {
         return Aturanmahjong::query()
+            ->with('aturanDasarFaans')
             ->where('is_active', true)
             ->orderBy('id')
             ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian'])
-            ->map(fn (Aturanmahjong $aturan): array => [
-                'id' => (int) $aturan->id,
-                'kode' => (string) $aturan->kode,
-                'nama' => (string) ($aturan->nama_aturan ?? ''),
-                'sistem_penilaian' => (string) ($aturan->sistem_penilaian ?? ''),
-            ])
+            ->map(function (Aturanmahjong $aturan): array {
+                $dasar = $aturan->aturanDasarFaans->first();
+                $minimalFaan = max(0, (int) ($dasar?->minimal_faan ?? 0));
+                $batasFaan = max($minimalFaan, (int) ($dasar?->batas_faan ?? 0));
+                $hitungKelipatan = (bool) ($dasar?->hitung_kelipatan ?? false);
+                $poinDasar = max(1, (int) ($dasar?->poin_dasar ?? 1));
+                $pangkat = max(1.0, (float) ($dasar?->pangkat ?? 2));
+                $faanDasar = max(0, (int) ($dasar?->faan_dasar ?? 0));
+                $minimalPoint = max(0, (int) ($dasar?->minimal_point ?? 0));
+                $maksimalPoint = $dasar?->maksimal_point !== null
+                    ? max($minimalPoint, (int) $dasar->maksimal_point)
+                    : null;
+
+                return [
+                    'id' => (int) $aturan->id,
+                    'kode' => (string) $aturan->kode,
+                    'nama' => (string) ($aturan->nama_aturan ?? ''),
+                    'sistem_penilaian' => (string) ($aturan->sistem_penilaian ?? ''),
+                    'minimal_faan' => $minimalFaan,
+                    'batas_faan' => $batasFaan,
+                    'hitung_kelipatan' => $hitungKelipatan,
+                    'poin_dasar' => $poinDasar,
+                    'pangkat' => $pangkat,
+                    'faan_dasar' => $faanDasar,
+                    'contoh_3_faan' => $hitungKelipatan
+                        ? $this->hitungPoinKelipatan(3, $poinDasar, $pangkat, $faanDasar)
+                        : 3,
+                    'minimal_point' => $minimalPoint,
+                    'maksimal_point' => $maksimalPoint,
+                ];
+            })
             ->values()
             ->all();
     }
@@ -555,6 +654,7 @@ class AturanFaanService
         'ubin' => [
             'satu_jenis', 'satu_jenis_honor', 'semua_honor', 'semua_terminal', 'ujung_honor',
             'tanpa_honor', 'semua_tengah', 'jumlah_jenis', 'lima_jenis', 'ada_ubin', 'tanpa_ubin',
+            'setiap_joker',
         ],
         'set' => [
             'pung_dari', 'semua_pung', 'semua_chow', 'ada_kong', 'pasangan_dari',
@@ -676,6 +776,7 @@ class AturanFaanService
                     ['kunci' => 'jumlah_jenis', 'label' => 'Jumlah jenis angka', 'deskripsi' => 'Tentukan minimal, tepat, atau maksimal suit.', 'opsi' => $hitung('eq', 2, 3)],
                     ['kunci' => 'lima_jenis', 'label' => 'Lima jenis lengkap', 'deskripsi' => 'Ada karakter, bambu, bulat, angin, dan naga. Pasangan dan pong sama-sama boleh.', 'opsi' => []],
                     ['kunci' => 'ada_ubin', 'label' => 'Ada ubin tertentu', 'deskripsi' => 'Tentukan ubinnya dan berapa kali muncul.', 'opsi' => [...$tile(), ...$hitung('min', 1, 4)]],
+                    ['kunci' => 'setiap_joker', 'label' => 'Setiap Joker', 'deskripsi' => '+nilai per joker di tangan menang (PB ORAMA).', 'opsi' => []],
                     ['kunci' => 'tanpa_ubin', 'label' => 'Tanpa ubin tertentu', 'deskripsi' => 'Tentukan ubin yang tidak boleh muncul.', 'opsi' => [...$tile(), ...$hitung('max', 0, 4)]],
                 ],
             ],
@@ -941,11 +1042,12 @@ class AturanFaanService
                 'suit' => self::normalisasiSuitSyarat((string) ($opsi['suit'] ?? 'any')) ?? 'any',
             ],
             'semua_honor', 'semua_terminal', 'ujung_honor', 'tanpa_honor', 'semua_tengah', 'lima_jenis',
+            'setiap_joker',
             'semua_pung', 'semua_chow', 'ada_kong', 'pong_1_9', 'setiap_set_ujung',
             'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
             'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga',
-            'tiga_pong_tertutup' => [],
+            'tiga_pong_tertutup', 'setiap_joker' => [],
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
                 'tile' => $kodeUbin($opsi['tile'] ?? ''),

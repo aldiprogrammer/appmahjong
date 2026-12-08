@@ -108,7 +108,7 @@ class AturanMahjongController extends Controller
      * Katalog faan per aturan mahjong, dipakai sebagai pola yang bisa disalin
      * ke aturan baru tanpa memasukkan faan hand satu per satu.
      *
-     * @return array<int, array{label: string, items: array<int, array{id: int, nama: string, inggris: string, faan: int}>}>
+     * @return array<int, array{label: string, items: array<int, array{id: int, nama: string, inggris: string, faan: int, point_pakai_joker: int|null}>}>
      */
     private function katalogFaan(Aturanmahjong $aturan): array
     {
@@ -125,6 +125,7 @@ class AturanMahjongController extends Controller
                     'nama' => $faan->nama_faan,
                     'inggris' => $faan->inggris,
                     'faan' => (int) $faan->faan,
+                    'point_pakai_joker' => $faan->point_pakai_joker,
                 ])->all(),
             ])
             ->values()
@@ -140,10 +141,21 @@ class AturanMahjongController extends Controller
 
         $minimal = (int) $validated['minimal_faan'];
         $batas = (int) $validated['batas_faan'];
+        $minimalPoint = max(0, (int) ($validated['minimal_point'] ?? 0));
+        $maksimalPoint = $validated['maksimal_point'] ?? null;
+        $maksimalPoint = $maksimalPoint === null || $maksimalPoint === ''
+            ? null
+            : max(0, (int) $maksimalPoint);
 
         if ($batas < $minimal) {
             throw ValidationException::withMessages([
                 'batas_faan' => 'Batas faan tidak boleh lebih kecil dari minimal faan.',
+            ]);
+        }
+
+        if ($maksimalPoint !== null && $maksimalPoint < $minimalPoint) {
+            throw ValidationException::withMessages([
+                'maksimal_point' => 'Maksimal point tidak boleh lebih kecil dari minimal point.',
             ]);
         }
 
@@ -168,7 +180,7 @@ class AturanMahjongController extends Controller
             $namaPembayaran = $validated['nama_aturan'].' - Pembayaran';
         }
 
-        DB::transaction(function () use ($validated, $minimal, $batas, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $polaBuangan, $polaZimo, $namaPembayaran): void {
+        DB::transaction(function () use ($validated, $minimal, $batas, $minimalPoint, $maksimalPoint, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $polaBuangan, $polaZimo, $namaPembayaran): void {
             $aturan = Aturanmahjong::create([
                 'kode' => $this->kodeMahjongBaru(),
                 'nama_aturan' => $validated['nama_aturan'],
@@ -184,6 +196,8 @@ class AturanMahjongController extends Controller
                 'poin_dasar' => $poinDasar,
                 'pangkat' => $pangkat,
                 'faan_dasar' => $faanDasar,
+                'minimal_point' => $minimalPoint,
+                'maksimal_point' => $maksimalPoint,
             ]);
 
             foreach ($pilihan as $item) {
@@ -208,6 +222,7 @@ class AturanMahjongController extends Controller
                     'per_kejadian' => $sumber->per_kejadian,
                     'faan_asli' => $sumber->faan_asli,
                     'faan' => (string) $item['faan'],
+                    'point_pakai_joker' => $item['point_pakai_joker'] ?? $sumber->point_pakai_joker,
                 ]);
             }
 
@@ -318,7 +333,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
-            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk'],
+            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama'],
             'is_active' => ['nullable', 'boolean'],
             'minimal_faan' => ['required', 'integer', 'min:0'],
             'batas_faan' => ['required', 'integer', 'min:0'],
@@ -326,9 +341,12 @@ class AturanMahjongController extends Controller
             'poin_dasar' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'pangkat' => ['nullable', 'numeric', 'min:1', 'max:100'],
             'faan_dasar' => ['nullable', 'integer', 'min:0'],
+            'minimal_point' => ['nullable', 'integer', 'min:0'],
+            'maksimal_point' => ['nullable', 'integer', 'min:0'],
             'faan_pilihan' => ['nullable', 'array'],
             'faan_pilihan.*.id_faan_sumber' => ['required', 'integer', Rule::exists('faanhands', 'id')],
             'faan_pilihan.*.faan' => ['required', 'integer', 'min:0', 'max:999'],
+            'faan_pilihan.*.point_pakai_joker' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'buat_pembayaran' => ['nullable', 'boolean'],
             'nama_pembayaran' => ['nullable', 'string', 'max:100'],
             'pola_buangan' => ['nullable', 'string', Rule::in(array_keys(Aturanpembayaran::POLA_BUANGAN))],
@@ -357,11 +375,18 @@ class AturanMahjongController extends Controller
             'pangkat.min' => 'Pangkat minimal 1.',
             'faan_dasar.integer' => 'Faan dasar harus berupa angka bulat.',
             'faan_dasar.min' => 'Faan dasar tidak boleh kurang dari 0.',
+            'minimal_point.integer' => 'Minimal point harus berupa angka bulat.',
+            'minimal_point.min' => 'Minimal point tidak boleh kurang dari 0.',
+            'maksimal_point.integer' => 'Maksimal point harus berupa angka bulat.',
+            'maksimal_point.min' => 'Maksimal point tidak boleh kurang dari 0.',
             'faan_pilihan.array' => 'Daftar faan tidak valid.',
             'faan_pilihan.*.id_faan_sumber.required' => 'Faan yang dipilih tidak valid.',
             'faan_pilihan.*.id_faan_sumber.exists' => 'Faan yang dipilih tidak ditemukan.',
             'faan_pilihan.*.faan.required' => 'Nilai faan wajib diisi.',
             'faan_pilihan.*.faan.integer' => 'Nilai faan harus berupa angka bulat.',
+            'faan_pilihan.*.point_pakai_joker.integer' => 'Point pakai joker harus berupa angka bulat.',
+            'faan_pilihan.*.point_pakai_joker.min' => 'Point pakai joker tidak boleh kurang dari 0.',
+            'faan_pilihan.*.point_pakai_joker.max' => 'Point pakai joker maksimal 9999.',
             'nama_pembayaran.max' => 'Nama aturan pembayaran maksimal 100 karakter.',
             'pola_buangan.in' => 'Pola pembayaran buangan tidak dikenal.',
             'pola_zimo.in' => 'Pola pembayaran zimo tidak dikenal.',
@@ -375,7 +400,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
-            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk'],
+            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

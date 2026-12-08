@@ -438,7 +438,7 @@ class FaanRuleDefinition
                 'inggris' => 'Three Concealed Pungs',
                 'faan_asli' => '6',
                 'faan' => '6',
-                'label_hasil' => 'Three Concealed Pungs',
+                'label_hasil' => '三暗刻 (Three Concealed Pungs)',
                 // Dicentang manual oleh pemain karena susunan ubin saja tidak
                 // bisa membedakan Pong mana yang tertutup dan mana yang terbuka.
                 'syarat' => [self::syarat('menang', 'tiga_pong_tertutup')],

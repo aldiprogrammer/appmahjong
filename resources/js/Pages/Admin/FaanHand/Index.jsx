@@ -85,6 +85,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
         per_kejadian: false,
         faan_asli: '',
         faan: '',
+        point_pakai_joker: '',
     });
 
     useEffect(() => {
@@ -201,6 +202,7 @@ export default function Index({ faanHands, aturanMahjongs, kategoriFaans, preset
             per_kejadian: faan.per_kejadian ?? false,
             faan_asli: faan.faan_asli,
             faan: faan.faan,
+            point_pakai_joker: faan.point_pakai_joker ?? '',
         });
         setEditingFaan(faan);
         setFormOpen(true);

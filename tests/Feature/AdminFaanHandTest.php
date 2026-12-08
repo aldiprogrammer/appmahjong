@@ -123,6 +123,33 @@ class AdminFaanHandTest extends TestCase
         ]);
     }
 
+    public function test_admin_bisa_menyimpan_point_pakai_joker_faan_hand(): void
+    {
+        $aturanMahjong = $this->buatAturanMahjong();
+        $kategoriFaan = $this->buatKategoriFaan();
+
+        $this->admin()
+            ->post('/admin/faan-hands', [
+                'id_aturanmahjong' => $aturanMahjong->id,
+                'id_kategorifaan' => $kategoriFaan->id,
+                'nama_faan' => 'Pure Sequence',
+                'inggris' => 'Full Flush',
+                'faan_asli' => 3,
+                'faan' => 3,
+                'point_pakai_joker' => 5,
+            ])
+            ->assertRedirect(route('admin.faan-hands.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('faanhands', [
+            'id_aturanmahjong' => (string) $aturanMahjong->id,
+            'nama_faan' => 'Pure Sequence',
+            'inggris' => 'Full Flush',
+            'faan' => '3',
+            'point_pakai_joker' => 5,
+        ]);
+    }
+
     public function test_field_wajib_diisi(): void
     {
         $this->admin()
@@ -506,7 +533,7 @@ class AdminFaanHandTest extends TestCase
                 ->where('presetSyarat.1.daftar.0.opsi.0.kunci', 'of')
                 ->where('presetSyarat.1.daftar.0.opsi.0.tipe', 'tile')
                 ->where('presetSyarat.4.kunci', 'gabungan')
-                ->has('daftarKartu', 42)
+                ->has('daftarKartu', 43)
                 ->where('daftarKartu.0.code', 'w1')
             );
     }

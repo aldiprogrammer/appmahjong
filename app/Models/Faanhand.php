@@ -22,6 +22,7 @@ class Faanhand extends Model
         'per_kejadian',
         'faan_asli',
         'faan',
+        'point_pakai_joker',
     ];
 
     /**

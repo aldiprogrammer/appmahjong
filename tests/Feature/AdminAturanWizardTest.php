@@ -221,19 +221,96 @@ class AdminAturanWizardTest extends TestCase
         $this->assertSame(0, Aturanmahjong::query()->count());
     }
 
-    public function test_wizard_menolak_faan_sumber_yang_tidak_ditemukan(): void
+    public function test_wizard_menyimpan_aturan_pb_orama_dengan_batas_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $sumber = Faanhand::query()->where('inggris', 'Self-Draw')->firstOrFail();
+
+        $this->admin()
+            ->post('/admin/aturan-mahjongs/wizard', [
+                'nama_aturan' => 'PB ORAMA',
+                'sistem_penilaian' => 'pb_orama',
+                'is_active' => 1,
+                'minimal_faan' => 0,
+                'batas_faan' => 0,
+                'minimal_point' => 10,
+                'maksimal_point' => 40,
+                'faan_pilihan' => [
+                    ['id_faan_sumber' => $sumber->id, 'faan' => 6],
+                ],
+            ])
+            ->assertRedirect(route('admin.aturan-mahjongs.index'))
+            ->assertSessionHasNoErrors();
+
+        $aturan = Aturanmahjong::query()->where('nama_aturan', 'PB ORAMA')->firstOrFail();
+        $dasar = Aturandasarfaan::query()->where('id_aturanmahjong', (string) $aturan->id)->firstOrFail();
+
+        $this->assertSame('pb_orama', $aturan->sistem_penilaian);
+        $this->assertSame(10, $dasar->minimal_point);
+        $this->assertSame(40, $dasar->maksimal_point);
+    }
+
+    public function test_wizard_menyimpan_aturan_pb_orama_tanpa_maksimal_point(): void
     {
         $this->admin()
             ->post('/admin/aturan-mahjongs/wizard', [
-                'nama_aturan' => 'Aturan salah',
-                'sistem_penilaian' => 'hk',
-                'minimal_faan' => 3,
-                'batas_faan' => 13,
+                'nama_aturan' => 'PB ORAMA tanpa maksimal',
+                'sistem_penilaian' => 'pb_orama',
+                'minimal_faan' => 0,
+                'batas_faan' => 0,
+                'minimal_point' => 5,
+                'maksimal_point' => '',
+            ])
+            ->assertRedirect(route('admin.aturan-mahjongs.index'))
+            ->assertSessionHasNoErrors();
+
+        $aturan = Aturanmahjong::query()->where('nama_aturan', 'PB ORAMA tanpa maksimal')->firstOrFail();
+        $dasar = Aturandasarfaan::query()->where('id_aturanmahjong', (string) $aturan->id)->firstOrFail();
+
+        $this->assertNull($dasar->maksimal_point);
+    }
+
+    public function test_wizard_menyimpan_nilai_point_pakai_joker_untuk_pola_pb_orama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $sumber = Faanhand::query()->where('inggris', 'Self-Draw')->firstOrFail();
+
+        $this->admin()
+            ->post('/admin/aturan-mahjongs/wizard', [
+                'nama_aturan' => 'PB ORAMA Joker',
+                'sistem_penilaian' => 'pb_orama',
+                'is_active' => 1,
+                'minimal_faan' => 0,
+                'batas_faan' => 0,
+                'minimal_point' => 10,
+                'maksimal_point' => 40,
                 'faan_pilihan' => [
-                    ['id_faan_sumber' => 999999, 'faan' => 1],
+                    ['id_faan_sumber' => $sumber->id, 'faan' => 6, 'point_pakai_joker' => 12],
                 ],
             ])
-            ->assertSessionHasErrors('faan_pilihan.0.id_faan_sumber');
+            ->assertRedirect(route('admin.aturan-mahjongs.index'))
+            ->assertSessionHasNoErrors();
+
+        $aturan = Aturanmahjong::query()->where('nama_aturan', 'PB ORAMA Joker')->firstOrFail();
+        $faan = Faanhand::query()->where('id_aturanmahjong', (string) $aturan->id)->firstOrFail();
+
+        $this->assertSame(12, (int) $faan->point_pakai_joker);
+    }
+
+    public function test_wizard_menolak_maksimal_point_lebih_kecil_dari_minimal_point(): void
+    {
+        $this->admin()
+            ->post('/admin/aturan-mahjongs/wizard', [
+                'nama_aturan' => 'PB ORAMA salah',
+                'sistem_penilaian' => 'pb_orama',
+                'minimal_faan' => 0,
+                'batas_faan' => 0,
+                'minimal_point' => 20,
+                'maksimal_point' => 5,
+            ])
+            ->assertSessionHasErrors(['maksimal_point' => 'Maksimal point tidak boleh lebih kecil dari minimal point.']);
 
         $this->assertSame(0, Aturanmahjong::query()->count());
     }

@@ -57,7 +57,7 @@ class FaanHandController extends Controller
             'aturanMahjongs' => Aturanmahjong::query()
                 ->withCount('faanHands')
                 ->orderBy('nama_aturan')
-                ->get(['id', 'kode', 'nama_aturan']),
+                ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian']),
             'kategoriFaans' => Kategorifaan::query()
                 ->orderBy('nama')
                 ->get(['id', 'nama']),
@@ -259,6 +259,7 @@ class FaanHandController extends Controller
             'per_kejadian' => ['nullable', 'boolean'],
             'faan_asli' => ['required', 'integer', 'min:0'],
             'faan' => ['required', 'integer', 'min:0'],
+            'point_pakai_joker' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ];
     }
 
@@ -412,6 +413,9 @@ class FaanHandController extends Controller
             'faan.required' => 'Faan wajib diisi.',
             'faan.integer' => 'Faan harus berupa angka bulat.',
             'faan.min' => 'Faan tidak boleh kurang dari 0.',
+            'point_pakai_joker.integer' => 'Point pakai joker harus berupa angka bulat.',
+            'point_pakai_joker.min' => 'Point pakai joker tidak boleh kurang dari 0.',
+            'point_pakai_joker.max' => 'Point pakai joker maksimal 9999.',
         ];
     }
 }

@@ -21,6 +21,11 @@ const SISTEM = [
         label: 'Chicken Hand',
         deskripsi: 'Poin dihitung per susunan ubin, bukan dari total faan.',
     },
+    {
+        value: 'pb_orama',
+        label: 'PB ORAMA',
+        deskripsi: 'Tanpa faan. Point dijumlahkan dari kondisi tangan, lalu dibatasi minimal dan maksimal point.',
+    },
 ];
 
 export default function Wizard({
@@ -41,6 +46,8 @@ export default function Wizard({
         poin_dasar: 8,
         pangkat: 2,
         faan_dasar: 1,
+        minimal_point: 0,
+        maksimal_point: '',
         faan_pilihan: [],
         buat_pembayaran: true,
         nama_pembayaran: '',
@@ -51,6 +58,9 @@ export default function Wizard({
     const [langkahAktif, setLangkahAktif] = useState(0);
     const [cariFaan, setCariFaan] = useState('');
     const [polaSumberId, setPolaSumberId] = useState('');
+
+    const pbOrama = data.sistem_penilaian === 'pb_orama';
+    const satuanNilai = pbOrama ? 'point' : 'faan';
 
     const pilihanFaan = useMemo(
         () => Object.fromEntries(data.faan_pilihan.map((item) => [item.id_faan_sumber, item.faan])),
@@ -107,10 +117,16 @@ export default function Wizard({
 
     const minimal = Number(data.minimal_faan);
     const batas = Number(data.batas_faan);
+    const minimalPoint = Number(data.minimal_point);
+    const maksimalPoint = data.maksimal_point === '' ? null : Number(data.maksimal_point);
     const bisaLanjut = langkahAktif === 0
         ? data.nama_aturan.trim() !== ''
         : langkahAktif === 1
-            ? Number.isInteger(minimal) && Number.isInteger(batas) && minimal >= 0 && batas >= minimal
+            ? pbOrama
+                ? Number.isInteger(minimalPoint)
+                    && minimalPoint >= 0
+                    && (maksimalPoint === null || (Number.isInteger(maksimalPoint) && maksimalPoint >= minimalPoint))
+                : Number.isInteger(minimal) && Number.isInteger(batas) && minimal >= 0 && batas >= minimal
             : true;
 
     const contohPoin = (faan) => {
@@ -140,6 +156,14 @@ export default function Wizard({
         setData('faan_pilihan', data.faan_pilihan.map((item) => (
             item.id_faan_sumber === id
                 ? { ...item, faan: Math.max(0, Number(nilai) || 0) }
+                : item
+        )));
+    };
+
+    const ubahNilaiPakaiJoker = (id, nilai) => {
+        setData('faan_pilihan', data.faan_pilihan.map((item) => (
+            item.id_faan_sumber === id
+                ? { ...item, point_pakai_joker: nilai === '' ? null : Math.max(0, Number(nilai) || 0) }
                 : item
         )));
     };
@@ -306,6 +330,50 @@ export default function Wizard({
 
                         {langkahAktif === 1 && (
                             <div className="mt-4 space-y-5">
+                                {pbOrama && (
+                                    <div className="space-y-5">
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <div>
+                                                <label htmlFor="minimal_point" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                    Minimal point untuk menang
+                                                </label>
+                                                <input
+                                                    id="minimal_point"
+                                                    type="number"
+                                                    min="0"
+                                                    value={data.minimal_point}
+                                                    onChange={(event) => setData('minimal_point', event.target.value)}
+                                                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label htmlFor="maksimal_point" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                    Maksimal point <span className="font-normal text-slate-400">(opsional)</span>
+                                                </label>
+                                                <input
+                                                    id="maksimal_point"
+                                                    type="number"
+                                                    min="0"
+                                                    placeholder="Kosongkan jika tanpa maksimal"
+                                                    value={data.maksimal_point}
+                                                    onChange={(event) => setData('maksimal_point', event.target.value)}
+                                                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                            <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Cara menghitung point</p>
+                                            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                                PB ORAMA tidak memakai faan. Nilai point setiap kondisi tangan dijumlahkan,
+                                                lalu dibatasi minimal dan maksimal point. Kosongkan maksimal point bila tidak ada batas atas.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {!pbOrama && (
+                                    <>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div>
                                         <label htmlFor="minimal_faan" className="mb-1.5 block text-sm font-semibold text-slate-700">
@@ -442,6 +510,8 @@ export default function Wizard({
                                         Contoh 5 faan dari buangan: pemenang +{contohPoin(5)}, yang membuang −{Math.round(contohPoin(5) / 2)}, dua pemain lain masing-masing −{Math.round(contohPoin(5) / 4)}.
                                     </p>
                                 </div>
+                                    </>
+                                )}
                             </div>
                         )}
 
@@ -452,7 +522,7 @@ export default function Wizard({
                                         Pilih pola faan dari aturan yang sudah ada agar semua faan tersalin otomatis, atau centang manual satu per satu.
                                     </p>
                                     <span className="inline-flex w-fit items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 ring-1 ring-emerald-100">
-                                        {jumlahFaanDipilih} faan dipilih
+                                        {jumlahFaanDipilih} {satuanNilai} dipilih
                                     </span>
                                 </div>
 
@@ -543,10 +613,31 @@ export default function Wizard({
                                                                         disabled={!dipilih}
                                                                         value={dipilih ? pilihanFaan[item.id] : item.faan}
                                                                         onChange={(event) => ubahNilaiFaan(item.id, event.target.value)}
+                                                                        aria-label={`${item.nama} nilai ${satuanNilai}`}
                                                                         className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-slate-700 shadow-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                                                                     />
-                                                                    <span className="text-[11px] text-slate-500">faan</span>
+                                                                    <span className="text-[11px] text-slate-500">{satuanNilai}</span>
                                                                 </div>
+                                                                {pbOrama && (
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <input
+                                                                            type="number"
+                                                                            min="0"
+                                                                            disabled={!dipilih}
+                                                                            value={dipilih ? (item.point_pakai_joker ?? pilihanFaan[item.id]) : item.faan}
+                                                                            onChange={(event) => {
+                                                                                ubahNilaiFaan(item.id, event.target.value);
+
+                                                                                if (event.target.value === '') {
+                                                                                    ubahNilaiPakaiJoker(item.id, '');
+                                                                                }
+                                                                            }}
+                                                                            aria-label={`${item.nama} nilai ${satuanNilai} pakai joker`}
+                                                                            className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-slate-700 shadow-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                                        />
+                                                                        <span className="text-[11px] text-slate-500">joker</span>
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         );
                                                     })}
@@ -692,18 +783,22 @@ export default function Wizard({
                                         <p className="mt-1 text-sm font-bold text-slate-800">{data.nama_aturan || '-'}</p>
                                         <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Sistem</p>
                                         <p className="mt-1 text-sm font-semibold text-slate-700">
-                                            {data.sistem_penilaian === 'hk' ? 'HK Klasik' : 'Chicken Hand'}
+                                            {SISTEM.find((sistem) => sistem.value === data.sistem_penilaian)?.label ?? data.sistem_penilaian}
                                         </p>
                                     </div>
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Cara hitung</p>
                                         <p className="mt-1 text-sm font-bold text-slate-800">
-                                            {minimal} – {batas} faan
+                                            {pbOrama
+                                                ? `${minimalPoint} – ${maksimalPoint === null ? 'tanpa maksimal' : maksimalPoint} point`
+                                                : `${minimal} – ${batas} faan`}
                                         </p>
                                         <p className="mt-1 text-xs text-slate-600">
-                                            {data.hitung_kelipatan
-                                                ? `Sistem point ${data.poin_dasar} × ${data.pangkat}^(faan−${data.faan_dasar})`
-                                                : 'Poin = faan'}
+                                            {pbOrama
+                                                ? 'Point dijumlahkan dari kondisi tangan, tanpa faan'
+                                                : data.hitung_kelipatan
+                                                    ? `Sistem point ${data.poin_dasar} × ${data.pangkat}^(faan−${data.faan_dasar})`
+                                                    : 'Poin = faan'}
                                         </p>
                                     </div>
                                 </div>
@@ -711,7 +806,7 @@ export default function Wizard({
                                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
                                     <div className="flex items-center justify-between gap-3">
                                         <p className="text-xs font-black uppercase tracking-wide text-emerald-800">
-                                            Faan yang dipakai ({jumlahFaanDipilih})
+                                            {pbOrama ? 'Kondisi & point yang dipakai' : 'Faan yang dipakai'} ({jumlahFaanDipilih})
                                         </p>
                                         {jumlahFaanDipilih === 0 && (
                                             <button
@@ -719,20 +814,22 @@ export default function Wizard({
                                                 onClick={() => setLangkahAktif(2)}
                                                 className="text-xs font-bold text-emerald-700 underline hover:text-emerald-900"
                                             >
-                                                Pilih faan
+                                                {pbOrama ? 'Pilih kondisi' : 'Pilih faan'}
                                             </button>
                                         )}
                                     </div>
                                     {daftarFaanTerpilih.length === 0 ? (
                                         <p className="mt-2 text-xs text-slate-600">
-                                            Belum ada faan dipilih. Aturan tetap bisa disimpan, tetapi belum bisa menghitung faan.
+                                            {pbOrama
+                                                ? 'Belum ada kondisi dipilih. Aturan tetap bisa disimpan, tetapi belum bisa menghitung point.'
+                                                : 'Belum ada faan dipilih. Aturan tetap bisa disimpan, tetapi belum bisa menghitung faan.'}
                                         </p>
                                     ) : (
                                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
                                             {daftarFaanTerpilih.map((item) => (
                                                 <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 ring-1 ring-emerald-100">
                                                     <span className="min-w-0 truncate text-xs font-semibold text-slate-700">{item.nama}</span>
-                                                    <span className="shrink-0 text-xs font-black text-emerald-700">{item.faan} faan</span>
+                                                    <span className="shrink-0 text-xs font-black text-emerald-700">{item.faan} {satuanNilai}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -768,14 +865,21 @@ export default function Wizard({
 
                                 <div className="rounded-xl border border-slate-200 bg-white p-4">
                                     <p className="text-xs font-black uppercase tracking-wide text-slate-600">Contoh poin</p>
-                                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                                        {[minimal, 5, batas].map((faan, indeks) => (
-                                            <div key={`${faan}-${indeks}`} className="rounded-lg bg-slate-50 px-2 py-3">
-                                                <span className="block text-[11px] text-slate-500">{faan} faan</span>
-                                                <span className="block text-sm font-black text-slate-800">{contohPoin(faan)}</span>
-                                            </div>
-                                        ))}
-                                    </div>
+                                    {pbOrama ? (
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                            Total point bergantung pada nilai tiap kondisi tangan yang dipilih.
+                                            Hasil akhir minimal {minimalPoint} point{maksimalPoint === null ? ' tanpa batas maksimal' : ` dan maksimal ${maksimalPoint} point`}.
+                                        </p>
+                                    ) : (
+                                        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                                            {[minimal, 5, batas].map((faan, indeks) => (
+                                                <div key={`${faan}-${indeks}`} className="rounded-lg bg-slate-50 px-2 py-3">
+                                                    <span className="block text-[11px] text-slate-500">{faan} faan</span>
+                                                    <span className="block text-sm font-black text-slate-800">{contohPoin(faan)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}

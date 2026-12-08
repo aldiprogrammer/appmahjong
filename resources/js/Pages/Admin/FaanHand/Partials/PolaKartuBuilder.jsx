@@ -13,6 +13,7 @@ const GRUP_KARTU = [
     { key: 'b', label: 'Bambu', aksen: 'bg-emerald-50', glif: 'text-emerald-700' },
     { key: 'z', label: 'Angin & naga', aksen: 'bg-slate-50', glif: 'text-slate-700' },
     { key: 'f', label: 'Bunga & musim', aksen: 'bg-fuchsia-50', glif: 'text-fuchsia-700' },
+    { key: 'j', label: 'Joker', aksen: 'bg-slate-50', glif: 'text-slate-700' },
 ];
 
 function deretGlif(awal, jumlah, prefiks) {
@@ -37,6 +38,7 @@ const GLIF_KARTU = {
     f6: String.fromCodePoint(0x1f023),
     f7: String.fromCodePoint(0x1f024),
     f8: String.fromCodePoint(0x1f025),
+    joker: String.fromCodePoint(0x1f02a),
 };
 
 function glifKartu(code) {
@@ -240,6 +242,15 @@ export default function PolaKartuBuilder({
     const kategori = presetSyarat.find((item) => item.kunci === kategoriAktif) ?? presetSyarat[0] ?? { daftar: [] };
     const kategoriTerpilih = kategoriFaans.find((item) => String(item.id) === String(data.id_kategorifaan));
     const adalahLimit = String(kategoriTerpilih?.nama ?? '').toLowerCase().includes('limit');
+    const aturanTerpilih = (aturanMahjongs ?? []).find(
+        (aturan) => String(aturan.id) === String(data.id_aturanmahjong),
+    );
+    const adalahPbOrama = aturanTerpilih?.sistem_penilaian === 'pb_orama';
+
+    const ubahPointTanpaJoker = (nilai) => {
+        setData('faan', nilai);
+        setData('faan_asli', nilai);
+    };
     const labelKartu = Object.fromEntries(daftarKartu.map((kartu) => [kartu.code, kartu.label]));
 
     const pilihPresetFaan = (kode) => {
@@ -258,6 +269,7 @@ export default function PolaKartuBuilder({
         setData('label_hasil', preset.label_hasil);
         setData('faan', preset.faan);
         setData('faan_asli', preset.faan);
+        setData('point_pakai_joker', '');
         setData('pola_kartu', '');
         setData('syarat', preset.syarat ?? []);
 
@@ -600,21 +612,30 @@ export default function PolaKartuBuilder({
 
                         <div>
                             <label htmlFor="faan" className="mb-1.5 block text-sm font-medium text-slate-700">
-                                {adalahLimit ? 'Batas faan' : 'Faan'} <span className="text-rose-500">*</span>
+                                {adalahPbOrama ? 'Point tanpa joker' : adalahLimit ? 'Batas faan' : 'Faan'} <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 id="faan"
                                 type="number"
                                 min={0}
                                 value={data.faan}
-                                onChange={(event) => setData('faan', event.target.value)}
-                                placeholder="Contoh: 8"
+                                onChange={(event) => (
+                                    adalahPbOrama
+                                        ? ubahPointTanpaJoker(event.target.value)
+                                        : setData('faan', event.target.value)
+                                )}
+                                placeholder={adalahPbOrama ? 'Contoh: 3' : 'Contoh: 8'}
                                 required
                                 className={inputClass('faan')}
                             />
-                            {adalahLimit && (
+                            {adalahLimit && ! adalahPbOrama && (
                                 <p className="mt-1.5 text-xs text-amber-600">
                                     Kategori Limit hand: nilai ini menjadi batas, bukan tambahan faan.
+                                </p>
+                            )}
+                            {adalahPbOrama && (
+                                <p className="mt-1.5 text-xs text-slate-500">
+                                    Nilai point saat tangan tidak memakai joker.
                                 </p>
                             )}
                             {errors.faan && (
@@ -622,24 +643,49 @@ export default function PolaKartuBuilder({
                             )}
                         </div>
 
-                        <div>
-                            <label htmlFor="faan_asli" className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Faan Asli <span className="text-rose-500">*</span>
-                            </label>
-                            <input
-                                id="faan_asli"
-                                type="number"
-                                min={0}
-                                value={data.faan_asli}
-                                onChange={(event) => setData('faan_asli', event.target.value)}
-                                placeholder="Contoh: 8"
-                                required
-                                className={inputClass('faan_asli')}
-                            />
-                            {errors.faan_asli && (
-                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.faan_asli}</p>
-                            )}
-                        </div>
+                        {adalahPbOrama && (
+                            <div>
+                                <label htmlFor="point_pakai_joker" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                    Point pakai joker
+                                </label>
+                                <input
+                                    id="point_pakai_joker"
+                                    type="number"
+                                    min={0}
+                                    value={data.point_pakai_joker ?? ''}
+                                    onChange={(event) => setData('point_pakai_joker', event.target.value)}
+                                    placeholder="Kosongkan = ikut tanpa joker"
+                                    className={inputClass('point_pakai_joker')}
+                                />
+                                <p className="mt-1.5 text-xs text-slate-500">
+                                    Nilai point saat tangan memakai joker. Jika dikosongkan, dipakai nilai tanpa joker.
+                                </p>
+                                {errors.point_pakai_joker && (
+                                    <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.point_pakai_joker}</p>
+                                )}
+                            </div>
+                        )}
+
+                        {! adalahPbOrama && (
+                            <div>
+                                <label htmlFor="faan_asli" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                    Faan Asli <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    id="faan_asli"
+                                    type="number"
+                                    min={0}
+                                    value={data.faan_asli}
+                                    onChange={(event) => setData('faan_asli', event.target.value)}
+                                    placeholder="Contoh: 8"
+                                    required
+                                    className={inputClass('faan_asli')}
+                                />
+                                {errors.faan_asli && (
+                                    <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.faan_asli}</p>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     <div className="grid gap-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:grid-cols-2">

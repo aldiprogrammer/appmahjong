@@ -292,6 +292,7 @@ class PointController extends Controller
 
         $aturan = $this->aturanPoint($scan) ?? $this->aturanFaan->aturanAktif();
         $this->kombinasi->gunakanAturan($aturan);
+        $this->aturanFaan->gunakanJoker($this->memakaiJokerAturan($scan, $aturan));
 
         if (! $this->aturanFaan->terkonfigurasi($aturan)) {
             return back()->with('error', $this->pesanAturanPoint());
@@ -329,6 +330,7 @@ class PointController extends Controller
             'is_heavenly' => $opsi['heavenly'],
             'is_earthly' => $opsi['earthly'],
             'is_blessing' => $opsi['blessing'],
+            'is_using_joker' => (bool) $opsi['pakai_joker'],
         ];
 
         if ($this->kejadianSelfDraw($opsi)) {
@@ -342,9 +344,11 @@ class PointController extends Controller
             return back()->with('success', 'Kartu diperbarui. '.$analisa['message']);
         }
 
-        return back()->with('success', $analisa['scoring_mode'] === MahjongCombinationService::MODE_HK
-            ? 'Winning hand HK terdeteksi: '.$analisa['faan'].' faan. Konfirmasi untuk mengklaim point.'
-            : 'Winning hand terdeteksi. Konfirmasi untuk mengklaim point.');
+        return back()->with('success', match ($analisa['scoring_mode']) {
+            MahjongCombinationService::MODE_HK => 'Winning hand HK terdeteksi: '.$analisa['faan'].' faan. Konfirmasi untuk mengklaim point.',
+            MahjongCombinationService::MODE_PB_ORAMA => 'Winning hand PB ORAMA terdeteksi: '.$analisa['points'].' point. Konfirmasi untuk mengklaim point.',
+            default => 'Winning hand terdeteksi. Konfirmasi untuk mengklaim point.',
+        });
     }
 
     /**
@@ -636,11 +640,13 @@ class PointController extends Controller
     }
 
     /**
-     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, hkPoinDasar: int, hkPangkat: float, hkFaanDasar: int, faanValues: array<string, int>, kondisiTangan: array<int, array{key: string, label: string, hint: string, faan: int}>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string, id: int|null}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null, daftarAturan: array<int, array{id: int, kode: string, nama: string, sistem_penilaian: string}>, aturanId: int|null, aturanMain: array{mode: string, fixed: string|null, options: array<int, string>, current: string|null, can_change: bool}}
+     * @return array{chickenScoring: string, hkMinFaan: int, hkMaxFaan: int, hkKelipatan: bool, hkPoinDasar: int, hkPangkat: float, hkFaanDasar: int, pbMinPoint: int, pbMaxPoint: int|null, faanValues: array<string, int>, kondisiTangan: array<int, array{key: string, label: string, hint: string, faan: int}>, aturanPoint: array{tersedia: bool, nama: string|null, mode: string, id: int|null}, pembayaranPoint: array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null, daftarAturan: array<int, array{id: int, kode: string, nama: string, sistem_penilaian: string, minimal_faan: int, batas_faan: int, hitung_kelipatan: bool, poin_dasar: int, pangkat: float, faan_dasar: int, contoh_3_faan: int, minimal_point: int, maksimal_point: int|null}>, aturanId: int|null, aturanMain: array{mode: string, fixed: string|null, options: array<int, string>, current: string|null, can_change: bool}}
      */
     private function propsPenilaian(?MahjongScan $scan = null): array
     {
         $aturan = $this->aturanPoint($scan);
+        $mode = $this->aturanFaan->modePenilaian($aturan);
+        $this->aturanFaan->gunakanJoker($this->memakaiJokerAturan($scan, $aturan));
         $faan = $this->faanValues($aturan);
 
         return [
@@ -651,7 +657,10 @@ class PointController extends Controller
             'hkPoinDasar' => $this->aturanFaan->poinDasar($aturan),
             'hkPangkat' => $this->aturanFaan->pangkat($aturan),
             'hkFaanDasar' => $this->aturanFaan->faanDasar($aturan),
+            'pbMinPoint' => $this->aturanFaan->minimalPoint($aturan),
+            'pbMaxPoint' => $this->aturanFaan->maksimalPoint($aturan),
             'faanValues' => $faan,
+            'is_using_joker' => $this->memakaiJokerAturan($scan, $aturan),
             'kondisiTangan' => $this->kondisiTangan($aturan),
             'aturanPoint' => [
                 'tersedia' => $this->aturanFaan->terkonfigurasi($aturan),
@@ -689,6 +698,24 @@ class PointController extends Controller
         }
 
         return $this->aturanFaan->aturanAktif();
+    }
+
+    /**
+     * Apakah tangan memakai joker untuk aturan point yang dipakai. Hanya
+     * PB ORAMA yang punya nilai point alternatif saat memakai joker; mode
+     * lain selalu memakai nilai tanpa joker.
+     */
+    private function memakaiJokerAturan(?MahjongScan $scan, ?Aturanmahjong $aturan): bool
+    {
+        if ($this->aturanFaan->modePenilaian($aturan) !== MahjongCombinationService::MODE_PB_ORAMA) {
+            return false;
+        }
+
+        if ($scan === null) {
+            return false;
+        }
+
+        return (bool) ($scan->is_using_joker ?? false);
     }
 
     /**
@@ -1054,6 +1081,7 @@ class PointController extends Controller
             'is_heavenly' => $opsi['heavenly'],
             'is_earthly' => $opsi['earthly'],
             'is_blessing' => $opsi['blessing'],
+            'pakai_joker' => (bool) ($opsi['pakai_joker'] ?? false),
         ];
     }
 
@@ -1107,12 +1135,13 @@ class PointController extends Controller
             'heavenly' => ['nullable', 'boolean'],
             'earthly' => ['nullable', 'boolean'],
             'blessing' => ['nullable', 'boolean'],
+            'pakai_joker' => ['nullable', 'boolean'],
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, pakai_joker: bool}
      */
     private function opsiPermintaanKartu(array $validated, MahjongScan $scan): array
     {
@@ -1158,6 +1187,9 @@ class PointController extends Controller
             'blessing' => array_key_exists('blessing', $validated)
                 ? (bool) $validated['blessing']
                 : (bool) $scan->is_blessing,
+            'pakai_joker' => array_key_exists('pakai_joker', $validated)
+                ? (bool) $validated['pakai_joker']
+                : (bool) ($scan->is_using_joker ?? false),
         ];
 
         return $this->normalisasiKejadianKhusus($opsi);
@@ -1359,6 +1391,7 @@ class PointController extends Controller
             'is_heavenly' => (bool) $scan->is_heavenly,
             'is_earthly' => (bool) $scan->is_earthly,
             'is_blessing' => (bool) $scan->is_blessing,
+            'is_using_joker' => (bool) ($scan->is_using_joker ?? false),
             'status' => $scan->status,
         ];
     }

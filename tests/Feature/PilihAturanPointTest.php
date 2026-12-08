@@ -84,6 +84,71 @@ class PilihAturanPointTest extends TestCase
                 ->where('aturanPoint.id', $aturanKedua->id));
     }
 
+    public function test_daftar_aturan_mengirim_batas_faan_dan_rincian_hitungan_point(): void
+    {
+        $aturan = Aturanmahjong::query()->create([
+            'kode' => 'AM-DETAIL',
+            'nama_aturan' => 'Aturan Detail',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+
+        Aturandasarfaan::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'minimal_faan' => 3,
+            'batas_faan' => 13,
+            'hitung_kelipatan' => true,
+            'poin_dasar' => 2,
+            'pangkat' => 3,
+            'faan_dasar' => 1,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScanPending($pengguna);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('daftarAturan.0.minimal_faan', 3)
+                ->where('daftarAturan.0.batas_faan', 13)
+                ->where('daftarAturan.0.hitung_kelipatan', true)
+                ->where('daftarAturan.0.poin_dasar', 2)
+                ->where('daftarAturan.0.pangkat', 3)
+                ->where('daftarAturan.0.faan_dasar', 1)
+                ->where('daftarAturan.0.contoh_3_faan', 18));
+    }
+
+    public function test_daftar_aturan_mengirim_batas_point_pb_orama(): void
+    {
+        $aturan = Aturanmahjong::query()->create([
+            'kode' => 'AM-PB',
+            'nama_aturan' => 'PB ORAMA',
+            'sistem_penilaian' => 'pb_orama',
+            'is_active' => true,
+        ]);
+
+        Aturandasarfaan::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'minimal_faan' => 0,
+            'batas_faan' => 0,
+            'hitung_kelipatan' => false,
+            'minimal_point' => 7,
+            'maksimal_point' => 21,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+        $this->buatScanPending($pengguna);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('daftarAturan.0.sistem_penilaian', 'pb_orama')
+                ->where('daftarAturan.0.minimal_point', 7)
+                ->where('daftarAturan.0.maksimal_point', 21));
+    }
+
     public function test_user_bisa_memilih_aturan_main_di_halaman_point(): void
     {
         $pengguna = $this->buatPengguna();

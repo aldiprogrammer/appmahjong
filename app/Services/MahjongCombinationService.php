@@ -11,6 +11,10 @@ class MahjongCombinationService
 
     public const MODE_HK = 'hk';
 
+    public const MODE_PB_ORAMA = 'pb_orama';
+
+    public const TILE_JOKER = 'joker';
+
     public function __construct(private readonly AturanFaanService $aturanFaan) {}
 
     /**
@@ -24,6 +28,7 @@ class MahjongCombinationService
         'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9',
         'z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'z7',
         'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8',
+        'joker',
     ];
 
     /**
@@ -42,6 +47,7 @@ class MahjongCombinationService
         'f3' => 'Musim Gugur (Barat)', 'f4' => 'Musim Dingin (Utara)',
         'f5' => 'Bunga Plum (Timur)', 'f6' => 'Bunga Anggrek (Selatan)',
         'f7' => 'Bunga Krisan (Barat)', 'f8' => 'Bunga Bambu (Utara)',
+        'joker' => 'Joker (百搭)',
     ];
 
     /**
@@ -54,6 +60,7 @@ class MahjongCombinationService
         'z1' => 28, 'z2' => 29, 'z3' => 30, 'z4' => 31, 'z5' => 32, 'z6' => 33, 'z7' => 34,
         'f1' => 35, 'f2' => 36, 'f3' => 37, 'f4' => 38,
         'f5' => 39, 'f6' => 40, 'f7' => 41, 'f8' => 42,
+        'joker' => 43,
     ];
 
     /**
@@ -107,10 +114,26 @@ class MahjongCombinationService
 
     public function analisa(array $tiles, string $mode = self::MODE_CHICKEN, array $opsi = []): array
     {
-        $mode = $mode === self::MODE_HK ? self::MODE_HK : self::MODE_CHICKEN;
+        $mode = match ($mode) {
+            self::MODE_HK => self::MODE_HK,
+            self::MODE_PB_ORAMA => self::MODE_PB_ORAMA,
+            default => self::MODE_CHICKEN,
+        };
         $semua = $this->normalisasi($tiles);
         $flowers = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] === 'f'));
         $hand = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] !== 'f'));
+
+        // Joker hanya dijadikan wildcard untuk PB ORAMA. HK Klasik dan
+        // Chicken Hand tetap memakai perhitungan tanpa joker.
+        if ($mode !== self::MODE_PB_ORAMA) {
+            $hand = array_values(array_filter($hand, fn (string $tile): bool => $tile !== self::TILE_JOKER));
+        }
+
+        // Nilai joker hanya berlaku untuk PB ORAMA. Mode lain selalu memakai
+        // nilai tanpa joker agar HK dan Chicken tidak berubah.
+        $this->aturanFaan->gunakanJoker(
+            $mode === self::MODE_PB_ORAMA && (bool) ($opsi['pakai_joker'] ?? false),
+        );
 
         if (! $this->aturanFaan->terkonfigurasi()) {
             $hasil = $this->hasil(
@@ -134,9 +157,11 @@ class MahjongCombinationService
             return $hasil;
         }
 
-        $hasil = $mode === self::MODE_HK
-            ? $this->analisaHk($hand, $this->normalisasiOpsiHk($opsi), $flowers)
-            : $this->analisaChicken($hand, $flowers, $this->normalisasiOpsiHk($opsi)['seat_wind']);
+        $hasil = match ($mode) {
+            self::MODE_HK => $this->analisaHk($hand, $this->normalisasiOpsiHk($opsi), $flowers, self::MODE_HK),
+            self::MODE_PB_ORAMA => $this->analisaHk($hand, $this->normalisasiOpsiHk($opsi), $flowers, self::MODE_PB_ORAMA),
+            default => $this->analisaChicken($hand, $flowers, $this->normalisasiOpsiHk($opsi)['seat_wind']),
+        };
 
         $hasil['tiles'] = $semua;
         $hasil['flowers'] = $flowers;
@@ -310,17 +335,25 @@ class MahjongCombinationService
 
     /**
      * Penilaian HK klasik memakai batas faan dari aturan aktif di admin panel.
-     * Faan yang dihitung menjadi point.
+     * Faan yang dihitung menjadi point. Mode PB ORAMA memakai deteksi kondisi
+     * yang sama, tetapi nilai kondisi dibaca sebagai point dan dibatasi oleh
+     * minimal/maksimal point (maksimal opsional).
      *
      * @param  array<int, string>  $tiles
      * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<string, mixed>
      */
-    private function analisaHk(array $tiles, array $opsi, array $flowers = []): array
+    private function analisaHk(array $tiles, array $opsi, array $flowers = [], string $mode = self::MODE_HK): array
     {
         $counts = array_count_values($tiles);
         $jumlah = count($tiles);
+        $jumlahJoker = (int) ($counts[MahjongCombinationService::TILE_JOKER] ?? 0);
+
+        if ($mode === self::MODE_PB_ORAMA && $jumlahJoker > 0 && $jumlah >= 14 && $jumlah <= 18) {
+            return $this->analisaHkDenganJoker($tiles, $counts, $opsi, $flowers, $mode, $jumlahJoker);
+        }
+
         $kondisiTambahan = $this->faanKondisiTambahan($counts, $opsi, $flowers);
 
         // Kong memakai empat kartu fisik tetapi tetap satu meld, sehingga total
@@ -333,8 +366,8 @@ class MahjongCombinationService
                 false,
                 $combinations,
                 $unmatched,
-                'HK klasik membutuhkan 14 kartu (4 meld + 1 pair), ditambah satu kartu untuk setiap kong.',
-                self::MODE_HK,
+                $this->labelMode($mode).' membutuhkan 14 kartu (4 meld + 1 pair), ditambah satu kartu untuk setiap kong.',
+                $mode,
             );
         }
 
@@ -364,28 +397,28 @@ class MahjongCombinationService
             $faan = array_sum(array_column($details, 'faan'));
             $kombinasi = [$this->kombinasiKhusus('十三么 (Thirteen Orphans)', $tiles)];
 
-            if ($this->belumMemenuhiMinimal($faan)) {
+            if ($this->belumMemenuhiMinimal($faan, $mode)) {
                 return $this->hasil(
                     $tiles,
                     false,
                     $kombinasi,
                     [],
-                    $this->pesanMinimalFaan($faan),
-                    self::MODE_HK,
+                    $this->pesanMinimalNilai($faan, $mode),
+                    $mode,
                     $faan,
                     $details,
                 );
             }
 
-            $faan = min($this->aturanFaan->batasFaan(), $faan);
+            $faan = $this->batasiNilai($faan, $mode);
 
             return $this->hasil(
                 $tiles,
                 true,
                 $kombinasi,
                 [],
-                'HK klasik: 十三么 ('.$faan.' faan).',
-                self::MODE_HK,
+                $this->labelMode($mode).': 十三么 ('.$faan.' '.$this->satuanNilai($mode).').',
+                $mode,
                 $faan,
                 $details,
             );
@@ -404,28 +437,28 @@ class MahjongCombinationService
             $faan = array_sum(array_column($details, 'faan'));
             $kombinasi = [$this->kombinasiKhusus('九子連環 (Nine Gates)', $tiles)];
 
-            if ($this->belumMemenuhiMinimal($faan)) {
+            if ($this->belumMemenuhiMinimal($faan, $mode)) {
                 return $this->hasil(
                     $tiles,
                     false,
                     $kombinasi,
                     [],
-                    $this->pesanMinimalFaan($faan),
-                    self::MODE_HK,
+                    $this->pesanMinimalNilai($faan, $mode),
+                    $mode,
                     $faan,
                     $details,
                 );
             }
 
-            $faan = min($this->aturanFaan->batasFaan(), $faan);
+            $faan = $this->batasiNilai($faan, $mode);
 
             return $this->hasil(
                 $tiles,
                 true,
                 $kombinasi,
                 [],
-                'HK klasik: 九子連環 ('.$faan.' faan).',
-                self::MODE_HK,
+                $this->labelMode($mode).': 九子連環 ('.$faan.' '.$this->satuanNilai($mode).').',
+                $mode,
                 $faan,
                 $details,
             );
@@ -484,24 +517,24 @@ class MahjongCombinationService
                 $combinations[] = $this->kombinasi('pair', [$pair, $pair]);
             }
 
-            if ($this->belumMemenuhiMinimal($faan)) {
+            if ($this->belumMemenuhiMinimal($faan, $mode)) {
                 return $this->hasil(
                     $tiles,
                     false,
                     $combinations,
                     [],
-                    $this->pesanMinimalFaan($faan),
-                    self::MODE_HK,
+                    $this->pesanMinimalNilai($faan, $mode),
+                    $mode,
                     $faan,
                     $details,
                 );
             }
 
-            $faan = min($this->aturanFaan->batasFaan(), $faan);
+            $faan = $this->batasiNilai($faan, $mode);
 
             $pesan = $pakaiStandar
-                ? 'HK klasik: '.$faan.' faan.'
-                : 'HK klasik: tujuh pasang ('.$faan.' faan).';
+                ? $this->labelMode($mode).': '.$faan.' '.$this->satuanNilai($mode).'.'
+                : $this->labelMode($mode).': tujuh pasang ('.$faan.' '.$this->satuanNilai($mode).').';
 
             return $this->hasil(
                 $tiles,
@@ -509,7 +542,7 @@ class MahjongCombinationService
                 $combinations,
                 [],
                 $pesan,
-                self::MODE_HK,
+                $mode,
                 $faan,
                 $details,
             );
@@ -525,8 +558,8 @@ class MahjongCombinationService
                 false,
                 $combinations,
                 $unmatched,
-                'Susunan ini belum membentuk winning hand HK (4 meld + 1 pair, 7 pasang, atau 十三么).',
-                self::MODE_HK,
+                'Susunan ini belum membentuk winning hand '.$this->labelMode($mode).' (4 meld + 1 pair, 7 pasang, atau 十三么).',
+                $mode,
             );
         }
 
@@ -552,31 +585,175 @@ class MahjongCombinationService
         $pair = $terbaik['dekomposisi']['pair'];
         $combinations[] = $this->kombinasi('pair', [$pair, $pair]);
 
-        if ($this->belumMemenuhiMinimal($faan)) {
+        if ($this->belumMemenuhiMinimal($faan, $mode)) {
             return $this->hasil(
                 $tiles,
                 false,
                 $combinations,
                 [],
-                $this->pesanMinimalFaan($faan),
-                self::MODE_HK,
+                $this->pesanMinimalNilai($faan, $mode),
+                $mode,
                 $faan,
                 $details,
             );
         }
 
-        $faan = min($this->aturanFaan->batasFaan(), $faan);
+        $faan = $this->batasiNilai($faan, $mode);
 
         return $this->hasil(
             $tiles,
             true,
             $combinations,
             [],
-            'HK klasik: '.$faan.' faan.',
-            self::MODE_HK,
+            $this->labelMode($mode).': '.$faan.' '.$this->satuanNilai($mode).'.',
+            $mode,
             $faan,
             $details,
         );
+    }
+
+    /**
+     * PB ORAMA dengan joker: setiap joker sementara dianggap satu ubin agar
+     * mencari penyusunan menang, lalu kondisi dihitung pada penyusunan terbaik.
+     * Joker fisik tetap dihitung terpisah oleh kondisi `setiap_joker`.
+     *
+     * @param  array<int, string>  $tiles
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $opsi
+     * @param  array<int, string>  $flowers
+     * @return array<string, mixed>
+     */
+    private function analisaHkDenganJoker(array $tiles, array $counts, array $opsi, array $flowers, string $mode, int $jumlahJoker): array
+    {
+        $kandidatJoker = $this->uraikanSemuaDenganJoker($counts);
+
+        if ($kandidatJoker === []) {
+            return $this->hasil(
+                $tiles,
+                false,
+                [],
+                $tiles,
+                'Susunan ini belum membentuk winning hand '.$this->labelMode($mode).' (4 meld + 1 pair) meskipun memakai joker.',
+                $mode,
+            );
+        }
+
+        $terbaik = null;
+
+        foreach ($kandidatJoker as $item) {
+            $kandidat = $item['kandidat'];
+            $kandidat['jumlah_joker'] = $jumlahJoker;
+            $kandidat['shape'] = 'standard';
+            $skor = $this->skorHk($item['counts'], $kandidat, $opsi, $flowers);
+
+            if ($terbaik === null || $skor['faan'] > $terbaik['faan']) {
+                $terbaik = $skor + ['dekomposisi' => $kandidat];
+            }
+        }
+
+        $faan = (int) $terbaik['faan'];
+        $details = $terbaik['details'];
+        $combinations = [];
+
+        foreach ($terbaik['dekomposisi']['melds'] as $meld) {
+            $combinations[] = $this->kombinasi($meld['type'], $meld['tiles']);
+        }
+
+        $pair = (string) $terbaik['dekomposisi']['pair'];
+        $combinations[] = $this->kombinasi('pair', [$pair, $pair]);
+
+        if ($this->belumMemenuhiMinimal($faan, $mode)) {
+            return $this->hasil(
+                $tiles,
+                false,
+                $combinations,
+                [],
+                $this->pesanMinimalNilai($faan, $mode),
+                $mode,
+                $faan,
+                $details,
+            );
+        }
+
+        $faan = $this->batasiNilai($faan, $mode);
+
+        return $this->hasil(
+            $tiles,
+            true,
+            $combinations,
+            [],
+            $this->labelMode($mode).': '.$faan.' '.$this->satuanNilai($mode).'.',
+            $mode,
+            $faan,
+            $details,
+        );
+    }
+
+    /**
+     * Cari penyusunan menang dengan mencoba ubin pengganti joker. Setiap joker
+     * dibagi ke ubin nyata; pilihan yang menghasilkan faan/point tertinggi
+     * dipilih lagi oleh `analisaHkDenganJoker`.
+     *
+     * @param  array<string, int>  $counts
+     * @return array<int, array{counts: array<string, int>, kandidat: array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}}>
+     */
+    private function uraikanSemuaDenganJoker(array $counts): array
+    {
+        $jumlahJoker = (int) ($counts[self::TILE_JOKER] ?? 0);
+
+        if ($jumlahJoker === 0) {
+            $hasil = [];
+            foreach ($this->uraikanSemua($counts) as $kandidat) {
+                $hasil[] = ['counts' => $counts, 'kandidat' => $kandidat];
+            }
+
+            return $hasil;
+        }
+
+        $this->kurangi($counts, self::TILE_JOKER, $jumlahJoker);
+
+        $pool = [];
+        foreach (array_keys(self::RANK) as $tile) {
+            if ($tile === self::TILE_JOKER || $tile[0] === 'f') {
+                continue;
+            }
+            $pool[$tile] = true;
+        }
+        foreach (array_keys($counts) as $tile) {
+            if ($tile !== self::TILE_JOKER && ! str_starts_with($tile, 'f')) {
+                $pool[$tile] = true;
+            }
+        }
+        $pool = array_keys($pool);
+        usort($pool, fn (string $a, string $b): int => self::RANK[$a] <=> self::RANK[$b]);
+
+        $hasil = [];
+        $this->sebarJokerSemua($counts, $jumlahJoker, $pool, 0, $hasil);
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @param  array<int, string>  $pool
+     * @param  array<int, array{counts: array<string, int>, kandidat: array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}}>  $hasil
+     */
+    private function sebarJokerSemua(array $counts, int $sisaJoker, array $pool, int $mulaiPool, array &$hasil): void
+    {
+        if ($sisaJoker === 0) {
+            foreach ($this->uraikanSemua($counts) as $kandidat) {
+                $hasil[] = ['counts' => $counts, 'kandidat' => $kandidat];
+            }
+
+            return;
+        }
+
+        for ($indeks = $mulaiPool; $indeks < count($pool); $indeks++) {
+            $tile = $pool[$indeks];
+            $counts[$tile] = ($counts[$tile] ?? 0) + 1;
+            $this->sebarJokerSemua($counts, $sisaJoker - 1, $pool, $indeks, $hasil);
+            $this->kurangi($counts, $tile, 1);
+        }
     }
 
     /**
@@ -844,8 +1021,12 @@ class MahjongCombinationService
             'ujung_honor' => $this->ujungAtauHonor($counts),
             'jumlah_jenis' => $this->hitungSyarat($this->jumlahJenis($counts), $opsiSyarat),
             'lima_jenis' => $this->limaJenis($counts),
-            'ada_ubin', 'tanpa_ubin' => $tile !== null
-                && $this->hitungSyarat($counts[$tile] ?? 0, $opsiSyarat),
+            'ada_ubin' => $tile !== null
+                && $this->hitungSyarat($this->jumlahUbin($tile, $counts, $dekomposisi), $opsiSyarat),
+            'tanpa_ubin' => $tile !== null
+                && $this->hitungSyarat($this->jumlahUbin($tile, $counts, $dekomposisi), $opsiSyarat),
+            'setiap_joker' => ((int) ($counts[MahjongCombinationService::TILE_JOKER] ?? 0)
+                + (int) ($dekomposisi['jumlah_joker'] ?? 0)) > 0,
             'pung_dari' => $this->hitungSetSyarat($melds, $pairMelds, 'pung', $dari, $concealedHanya, $opsiSyarat, $opsi),
             'semua_pung' => $chows === [] && count($melds) === 4,
             'semua_chow' => count($chows) === 4,
@@ -891,6 +1072,19 @@ class MahjongCombinationService
             'semua' => $this->cocokSemuaSyarat($opsiSyarat, $counts, $dekomposisi, $opsi, $flowers),
             default => false,
         };
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $dekomposisi
+     */
+    private function jumlahUbin(string $tile, array $counts, array $dekomposisi): int
+    {
+        if ($tile !== self::TILE_JOKER) {
+            return (int) ($counts[$tile] ?? 0);
+        }
+
+        return (int) ($dekomposisi['jumlah_joker'] ?? $counts[self::TILE_JOKER] ?? 0);
     }
 
     /**
@@ -1762,7 +1956,7 @@ class MahjongCombinationService
         $detailBiasa = [];
         $detailLimit = [];
         foreach ($cocokAturan as $kode => $aturan) {
-            foreach ($this->detailDariAturan($kode, $dekomposisi, $opsi) as $detail) {
+            foreach ($this->detailDariAturan((string) $kode, $dekomposisi, $opsi, $counts) as $detail) {
                 if ($aturan['limit']) {
                     $detailLimit[] = $detail;
 
@@ -1898,15 +2092,28 @@ class MahjongCombinationService
      *
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
      * @param  array<string, mixed>  $opsi
+     * @param  array<string, int>  $counts
      * @return array<int, array{label: string, faan: int, nama_faan?: string}>
      */
-    private function detailDariAturan(string $kode, array $dekomposisi, array $opsi): array
+    private function detailDariAturan(string $kode, array $dekomposisi, array $opsi, array $counts = []): array
     {
         $aturan = $this->aturanFaan->aturan($kode);
         if ($aturan === null) {
             return [];
         }
         $label = (string) ($aturan['label_hasil'] ?? $aturan['nama'] ?? '');
+
+        if ($this->aturanMemuatSyarat($aturan, 'setiap_joker')) {
+            $jumlahJoker = max(0, (int) ($dekomposisi['jumlah_joker'] ?? $counts[MahjongCombinationService::TILE_JOKER] ?? 0));
+            $detail = [];
+
+            for ($indeks = 0; $indeks < $jumlahJoker; $indeks++) {
+                $detail[] = $this->buatDetail($label, $aturan);
+            }
+
+            return $detail;
+        }
+
         if ($aturan['per_kejadian']) {
             $ubin = $this->ubinPerKejadian($aturan, $dekomposisi, $opsi);
             if ($ubin === []) {
@@ -1921,6 +2128,30 @@ class MahjongCombinationService
         }
 
         return [$this->buatDetail($label, $aturan)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $aturan
+     */
+    private function aturanMemuatSyarat(array $aturan, string $kunci): bool
+    {
+        foreach (is_array($aturan['syarat'] ?? null) ? $aturan['syarat'] : [] as $syaratSatu) {
+            if (! is_array($syaratSatu)) {
+                continue;
+            }
+            if (($syaratSatu['kunci'] ?? '') === $kunci) {
+                return true;
+            }
+            if (in_array($syaratSatu['kunci'] ?? '', ['salah_satu', 'semua'], true)) {
+                $opsiSyarat = is_array($syaratSatu['opsi'] ?? null) ? $syaratSatu['opsi'] : [];
+                $anak = is_array($opsiSyarat['syarat'] ?? null) ? $opsiSyarat['syarat'] : [];
+                if ($this->aturanMemuatSyarat(['syarat' => $anak], $kunci)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -2643,14 +2874,53 @@ class MahjongCombinationService
         return [$combinations, $unmatched];
     }
 
-    private function belumMemenuhiMinimal(int $faan): bool
+    private function belumMemenuhiMinimal(int $nilai, string $mode = self::MODE_HK): bool
     {
-        return $faan < $this->aturanFaan->minimalFaan();
+        return $nilai < $this->nilaiMinimal($mode);
     }
 
-    private function pesanMinimalFaan(int $faan): string
+    private function pesanMinimalNilai(int $nilai, string $mode = self::MODE_HK): string
     {
-        return 'Belum bisa menang: total '.$faan.' faan, minimal '.$this->aturanFaan->minimalFaan().' faan.';
+        $satuan = $this->satuanNilai($mode);
+
+        return 'Belum bisa menang: total '.$nilai.' '.$satuan.', minimal '.$this->nilaiMinimal($mode).' '.$satuan.'.';
+    }
+
+    /**
+     * Ambang batas bawah nilai akhir. HK memakai faan, PB ORAMA memakai point.
+     */
+    private function nilaiMinimal(string $mode): int
+    {
+        return $mode === self::MODE_PB_ORAMA
+            ? $this->aturanFaan->minimalPoint()
+            : $this->aturanFaan->minimalFaan();
+    }
+
+    /**
+     * Batas atas nilai akhir. Null berarti tanpa batas maksimal (PB ORAMA).
+     */
+    private function nilaiMaksimal(string $mode): ?int
+    {
+        return $mode === self::MODE_PB_ORAMA
+            ? $this->aturanFaan->maksimalPoint()
+            : $this->aturanFaan->batasFaan();
+    }
+
+    private function batasiNilai(int $nilai, string $mode): int
+    {
+        $maksimal = $this->nilaiMaksimal($mode);
+
+        return $maksimal === null ? $nilai : min($maksimal, $nilai);
+    }
+
+    private function labelMode(string $mode): string
+    {
+        return $mode === self::MODE_PB_ORAMA ? 'PB ORAMA' : 'HK klasik';
+    }
+
+    private function satuanNilai(string $mode): string
+    {
+        return $mode === self::MODE_PB_ORAMA ? 'point' : 'faan';
     }
 
     /**
@@ -2685,11 +2955,13 @@ class MahjongCombinationService
         $points = 0;
 
         if ($winning) {
-            $faanDibatasi = min($this->aturanFaan->batasFaan(), (int) $faan);
+            $faanDibatasi = $this->batasiNilai((int) $faan, $mode);
 
-            $points = $mode === self::MODE_HK
-                ? $this->aturanFaan->poinFaan($faanDibatasi)
-                : $this->poinChicken($combinations) + $bonusChicken;
+            $points = match ($mode) {
+                self::MODE_HK => $this->aturanFaan->poinFaan($faanDibatasi),
+                self::MODE_PB_ORAMA => $faanDibatasi,
+                default => $this->poinChicken($combinations) + $bonusChicken,
+            };
         }
 
         return [
@@ -2701,7 +2973,7 @@ class MahjongCombinationService
             'unmatched' => $unmatched,
             'message' => $message,
             'scoring_mode' => $mode,
-            'faan' => $mode === self::MODE_HK ? $faan : null,
+            'faan' => in_array($mode, [self::MODE_HK, self::MODE_PB_ORAMA], true) ? $faan : null,
             'faan_details' => $faanDetails,
         ];
     }

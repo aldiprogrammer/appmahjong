@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import PilihAturanModal from '../../Components/PilihAturanModal';
 import UserLayout from '../../Layouts/UserLayout';
 
 const KUNCI_JAWABAN_BUKAAN = 'mahjong_bukaan_dijawab:';
@@ -11,6 +12,7 @@ const GRUP_KARTU = [
     { key: 'b', nama: 'Bambu', aksen: 'bg-emerald-600', glif: 'text-emerald-700' },
     { key: 'z', nama: 'Honor', aksen: 'bg-violet-600', glif: 'text-violet-700' },
     { key: 'f', nama: 'Bunga', aksen: 'bg-fuchsia-600', glif: 'text-fuchsia-700' },
+    { key: 'j', nama: 'Joker', aksen: 'bg-slate-600', glif: 'text-slate-700' },
 ];
 
 const KATEGORI_KARTU = [
@@ -34,6 +36,13 @@ const KATEGORI_KARTU = [
         keterangan: 'Bunga dan musim',
         aksen: 'from-fuchsia-500 to-pink-500',
         cocok: (code) => code?.[0] === 'f',
+    },
+    {
+        key: 'joker',
+        nama: 'Joker',
+        keterangan: 'Ubin pengganti',
+        aksen: 'from-slate-500 to-slate-700',
+        cocok: (code) => code === 'joker',
     },
 ];
 
@@ -74,6 +83,7 @@ const GLIF_KARTU = {
     f6: String.fromCodePoint(0x1F023),
     f7: String.fromCodePoint(0x1F024),
     f8: String.fromCodePoint(0x1F025),
+    joker: String.fromCodePoint(0x1F02A),
 };
 
 function infoKartu(code) {
@@ -140,6 +150,56 @@ const normalisasiKondisi = (kondisi) => {
 
     return hasil;
 };
+
+function angkaAman(nilai, fallback = 0) {
+    const angka = Number(nilai);
+
+    return Number.isFinite(angka) ? angka : fallback;
+}
+
+function formatAngka(nilai) {
+    const angka = angkaAman(nilai, 0);
+
+    return Number.isInteger(angka) ? String(angka) : String(Number(angka.toFixed(2)));
+}
+
+function ringkasanAturan(item) {
+    if (item?.sistem_penilaian === 'pb_orama') {
+        const minimalPoint = Math.max(0, angkaAman(item?.minimal_point, 0));
+        const maksimalPoint = item?.maksimal_point === null || item?.maksimal_point === undefined
+            ? null
+            : Math.max(minimalPoint, angkaAman(item?.maksimal_point, minimalPoint));
+        const baris = [
+            `Batas point: minimal ${formatAngka(minimalPoint)}`,
+            maksimalPoint === null
+                ? 'Maksimal point: tanpa batas'
+                : `Maksimal point: ${formatAngka(maksimalPoint)}`,
+            'Hitungan point: dijumlahkan dari kondisi tangan, tanpa faan',
+        ];
+
+        return baris.join('\n');
+    }
+
+    const minimalFaan = Math.max(0, angkaAman(item?.minimal_faan, 0));
+    const batasFaan = Math.max(minimalFaan, angkaAman(item?.batas_faan, minimalFaan));
+    const baris = [`Batas faan: ${formatAngka(minimalFaan)} sampai ${formatAngka(batasFaan)}`];
+
+    if (item?.sistem_penilaian === 'chicken') {
+        baris.push('Hitungan point: per meld, bukan faan');
+    } else if (item?.hitung_kelipatan) {
+        const poinDasar = Math.max(1, angkaAman(item?.poin_dasar, 1));
+        const pangkat = Math.max(1, angkaAman(item?.pangkat, 2));
+        const faanDasar = Math.max(0, angkaAman(item?.faan_dasar, 0));
+        const contoh3Faan = Math.max(0, angkaAman(item?.contoh_3_faan, poinDasar * (pangkat ** Math.max(0, 3 - faanDasar))));
+
+        baris.push(`Hitungan point: pangkat · ${formatAngka(poinDasar)} × ${formatAngka(pangkat)}^(faan − ${formatAngka(faanDasar)})`);
+        baris.push(`Contoh: 3 faan = ${formatAngka(Math.round(contoh3Faan))} point`);
+    } else {
+        baris.push('Hitungan point: mengikuti jumlah faan');
+    }
+
+    return baris.join('\n');
+}
 
 const normalisasiAngin = (kondisi, angin) => {
     if (kondisi.heavenly) {
@@ -389,11 +449,14 @@ export default function HasilPoint({
     chickenScoring = '',
     hkMinFaan = 3,
     hkMaxFaan = 13,
+    pbMinPoint = 0,
+    pbMaxPoint = null,
     hkKelipatan = false,
     hkPoinDasar = 1,
     hkPangkat = 2,
     hkFaanDasar = 0,
     faanValues = {},
+    isUsingJoker = false,
     kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     pembayaranPoint = null,
@@ -401,12 +464,18 @@ export default function HasilPoint({
     aturanId = null,
 }) {
     const { flash } = usePage().props;
-    const modePenilaian = aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
+    const modePenilaian = ['chicken', 'pb_orama'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
+    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama';
+    const satuanNilai = modePenilaian === 'pb_orama' ? 'point' : 'faan';
+    const labelMode = modePenilaian === 'hk' ? 'HK Klasik' : modePenilaian === 'pb_orama' ? 'PB ORAMA' : 'Chicken Hand';
+    const minimalNilai = modePenilaian === 'pb_orama' ? pbMinPoint : hkMinFaan;
+    const maksimalNilai = modePenilaian === 'pb_orama' ? pbMaxPoint : hkMaxFaan;
     const daftarKondisi = Array.isArray(kondisiTangan)
         ? kondisiTangan
         : KONDISI_HK.filter((item) => (faanValues[item.key] ?? 0) > 0);
     const [idAturanDipilih, setIdAturanDipilih] = useState(null);
     const aturanIdAktif = idAturanDipilih ?? aturanId ?? null;
+    const aturanDipilih = (daftarAturan ?? []).find((item) => String(item.id) === String(aturanIdAktif ?? '')) ?? null;
 
     const [tiles, setTiles] = useState(scan.tiles ?? []);
     const [seatWind, setSeatWind] = useState(scan.seat_wind ?? '');
@@ -414,6 +483,7 @@ export default function HasilPoint({
         selfDraw: Boolean(scan.is_self_draw),
         concealed: Boolean(scan.is_concealed),
         threeConcealedPungs: Boolean(scan.is_three_concealed_pungs),
+        pakaiJoker: Boolean(scan.is_using_joker ?? isUsingJoker),
         noFlowers: Boolean(scan.is_no_flowers),
         lastTile: Boolean(scan.is_last_tile),
         robbingKong: Boolean(scan.is_robbing_kong),
@@ -423,12 +493,14 @@ export default function HasilPoint({
         heavenly: Boolean(scan.is_heavenly),
         earthly: Boolean(scan.is_earthly),
         blessing: Boolean(scan.is_blessing),
+        pakaiJoker: Boolean(scan.is_using_joker),
     });
     const [winningTile, setWinningTile] = useState(scan.winning_tile ?? null);
     const [jenisBukaan, setJenisBukaan] = useState(null);
     const [pertanyaanTerbuka, setPertanyaanTerbuka] = useState(false);
     const [hasilTerbuka, setHasilTerbuka] = useState(false);
     const [konfirmasiTerbuka, setKonfirmasiTerbuka] = useState(false);
+    const [modalAturanTerbuka, setModalAturanTerbuka] = useState(false);
     const [bantuanBukaan, setBantuanBukaan] = useState('Foto tidak bisa membedakan, dan jawabannya mengubah skor.');
     const [bukaanCheckCount, setBukaanCheckCount] = useState(0);
     const [panelKartu, setPanelKartu] = useState('susunan');
@@ -475,7 +547,7 @@ export default function HasilPoint({
     const daftarKombinasi = scan.combinations ?? [];
     const daftarFaan = scan.faan_details ?? [];
     const jumlahKondisiAktif = daftarKondisi.filter((item) => kondisi[item.key]).length;
-    const targetFaanTercapai = (scan.faan ?? 0) >= hkMinFaan;
+    const targetFaanTercapai = (scan.faan ?? 0) >= minimalNilai;
 
     const opsiDariScan = (sumber) => ({
         seatWind: sumber?.seat_wind ?? '',
@@ -492,6 +564,7 @@ export default function HasilPoint({
             heavenly: Boolean(sumber?.is_heavenly),
             earthly: Boolean(sumber?.is_earthly),
             blessing: Boolean(sumber?.is_blessing),
+            pakaiJoker: Boolean(sumber?.is_using_joker),
         },
     });
 
@@ -512,6 +585,7 @@ export default function HasilPoint({
             heavenly: flags.heavenly ? 1 : 0,
             earthly: flags.earthly ? 1 : 0,
             blessing: flags.blessing ? 1 : 0,
+            pakai_joker: flags.pakaiJoker ? 1 : 0,
         };
     };
 
@@ -772,7 +846,7 @@ export default function HasilPoint({
                     <div className="mt-5 flex items-end justify-between gap-3">
                         <div className="min-w-0">
                             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-100/80">
-                                {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : 'Aturan aktif')}
+                                {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : labelMode)}
                             </p>
                             <h1 className="mt-1.5 text-4xl font-black leading-none tracking-tight" aria-live="polite">
                                 {modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `+${scan.points ?? 0} point`}
@@ -780,7 +854,9 @@ export default function HasilPoint({
                             <p className="mt-2 text-[11px] font-medium text-emerald-100/90">
                                 {modePenilaian === 'hk'
                                     ? `${scan.points ?? 0} point · ${hkKelipatan ? `point dengan pangkat ${hkPoinDasar} × ${hkPangkat}^(faan−${hkFaanDasar})` : 'point sesuai faan'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
-                                    : `Point dihitung per meld · ${chickenScoring}`}
+                                    : modePenilaian === 'pb_orama'
+                                        ? `${scan.points ?? 0} point · dijumlahkan dari kondisi tangan · minimal ${pbMinPoint} point${pbMaxPoint === null ? ' · tanpa maksimal' : ` · maksimal ${pbMaxPoint} point`}`
+                                        : `Point dihitung per meld · ${chickenScoring}`}
                             </p>
                         </div>
                         <span className={`shrink-0 rounded-2xl px-3 py-2 text-center text-[10px] font-black ring-1 ${scan.is_winning_hand
@@ -841,7 +917,7 @@ export default function HasilPoint({
                                 subtitle="Periksa kesimpulan scan sebelum mengklaim point."
                                 badge={
                                     <span className="max-w-[11rem] truncate rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-100">
-                                        {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : 'Aturan aktif')}
+                                        {aturanPoint?.nama || (modePenilaian === 'chicken' ? 'Chicken Hand' : labelMode)}
                                     </span>
                                 }
                             >
@@ -856,7 +932,7 @@ export default function HasilPoint({
 
                                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                                     <div className="rounded-2xl border border-fuchsia-100 bg-gradient-to-br from-fuchsia-50 to-white px-3 py-2.5">
-                                        <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-500/80">Faan</p>
+                                        <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-500/80">{modePenilaian === 'pb_orama' ? 'Total kondisi' : 'Faan'}</p>
                                         <p className="mt-0.5 text-xl font-black leading-none text-fuchsia-700">{scan.faan ?? 0}</p>
                                     </div>
                                     <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white px-3 py-2.5">
@@ -867,24 +943,36 @@ export default function HasilPoint({
 
                                 {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
                                     <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
-                                        <label className="block text-[10px] font-black uppercase tracking-wide text-emerald-700" htmlFor="aturan-point">
-                                            Aturan point
-                                        </label>
-                                        <select
-                                            id="aturan-point"
-                                            value={aturanIdAktif ?? ''}
-                                            onChange={(event) => pilihAturan(event.target.value)}
-                                            className={`mt-2 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm ${fokus}`}
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="block text-[10px] font-black uppercase tracking-wide text-emerald-700">
+                                                Aturan point
+                                            </p>
+                                            {aturanDipilih?.kode && (
+                                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-emerald-700">
+                                                    {aturanDipilih.kode}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setModalAturanTerbuka(true)}
+                                            className={`mt-2 flex w-full items-center gap-3 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-left shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50/50 ${fokus}`}
                                         >
-                                            {daftarAturan.map((item) => (
-                                                <option key={item.id} value={item.id}>
-                                                    {item.nama}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <p className="mt-1.5 text-[10px] font-medium text-slate-500">
-                                            Pilih aturan main aktif untuk menghitung ulang faan.
-                                        </p>
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                                                <SlidersIcon className="h-4 w-4" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-xs font-bold text-slate-700">
+                                                    {aturanDipilih?.nama || 'Pilih aturan main...'}
+                                                </span>
+                                                <span className="mt-0.5 block truncate text-[10px] font-medium text-slate-400">
+                                                    Pilih aturan main aktif untuk menghitung ulang faan.
+                                                </span>
+                                            </span>
+                                            <span className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-emerald-700">
+                                                Ubah
+                                            </span>
+                                        </button>
                                     </div>
                                 )}
 
@@ -1155,12 +1243,12 @@ export default function HasilPoint({
                                     : `Mode chicken menghitung point per meld: ${chickenScoring}. Pair tidak dihitung.`}
                                 badge={
                                     <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[9px] font-black text-fuchsia-700">
-                                        {scan.faan ?? 0} faan
+                                        {scan.faan ?? 0} {satuanNilai}
                                     </span>
                                 }
                                 tone="fuchsia"
                             >
-                                {modePenilaian === 'hk' ? (
+                                {modeFaan ? (
                                     <div className="space-y-4">
                                         <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
                                             <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
@@ -1168,13 +1256,15 @@ export default function HasilPoint({
                                             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
                                             <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                                                 <div>
-                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">Total Faan</p>
+                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">{modePenilaian === 'pb_orama' ? 'Total Point Kondisi' : 'Total Faan'}</p>
                                                     <div className="mt-2 flex items-end gap-2">
                                                         <span className="text-4xl font-black leading-none tracking-tight text-white">{scan.faan ?? 0}</span>
-                                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">faan</span>
+                                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">{satuanNilai}</span>
                                                     </div>
                                                     <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-emerald-50/85">
-                                                        Minimum {hkMinFaan} faan untuk dinyatakan memenuhi aturan.
+                                                        {modePenilaian === 'pb_orama'
+                                                            ? `Minimum ${minimalNilai} point${maksimalNilai === null ? ' · tanpa maksimal point' : ` · maksimal ${maksimalNilai} point`} untuk dinyatakan memenuhi aturan.`
+                                                            : `Minimum ${hkMinFaan} faan untuk dinyatakan memenuhi aturan.`}
                                                     </p>
                                                 </div>
 
@@ -1187,7 +1277,7 @@ export default function HasilPoint({
                                                         {targetFaanTercapai ? 'Memenuhi minimum' : 'Belum memenuhi minimum'}
                                                     </span>
                                                     <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
-                                                        {daftarFaan.length} item faan
+                                                        {daftarFaan.length} item {satuanNilai}
                                                     </span>
                                                     <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
                                                         {jumlahKondisiAktif} kondisi aktif
@@ -1206,7 +1296,7 @@ export default function HasilPoint({
                                                     : 'text-slate-500 hover:text-slate-700'
                                                     }`}
                                             >
-                                                Rincian Faan
+                                                Rincian {satuanNilai === 'point' ? 'Point' : 'Faan'}
                                             </button>
                                             <button
                                                 type="button"
@@ -1225,7 +1315,7 @@ export default function HasilPoint({
                                             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                                                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
                                                     <div>
-                                                        <h3 className="text-sm font-semibold text-slate-900">Item faan terhitung</h3>
+                                                        <h3 className="text-sm font-semibold text-slate-900">Item {satuanNilai} terhitung</h3>
                                                         <p className="mt-0.5 text-[11px] text-slate-500">Daftar ini mengikuti susunan dan kondisi yang dipilih.</p>
                                                     </div>
                                                     <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
@@ -1253,13 +1343,13 @@ export default function HasilPoint({
                                                                     </div>
                                                                     <div className="shrink-0 text-right">
                                                                         <p className="text-[13px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
-                                                                        <p className="mt-0.5 text-[10px] font-medium text-slate-400">faan</p>
+                                                                        <p className="mt-0.5 text-[10px] font-medium text-slate-400">{satuanNilai}</p>
                                                                     </div>
                                                                 </div>
                                                             ))}
                                                         </div>
                                                         <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
-                                                            <span className="text-[12px] font-semibold text-slate-700">Total faan</span>
+                                                            <span className="text-[12px] font-semibold text-slate-700">Total {satuanNilai}</span>
                                                             <span className="text-sm font-black tabular-nums text-slate-900">{scan.faan ?? 0}</span>
                                                         </div>
                                                     </div>
@@ -1268,7 +1358,7 @@ export default function HasilPoint({
                                                         <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                                                             <SlidersIcon className="h-5 w-5" />
                                                         </div>
-                                                        <p className="mt-3 text-sm font-semibold text-slate-700">Belum ada faan terhitung</p>
+                                                        <p className="mt-3 text-sm font-semibold text-slate-700">Belum ada {satuanNilai} terhitung</p>
                                                         <p className="mx-auto mt-1 max-w-xs text-[11px] leading-5 text-slate-500">
                                                             Coba lengkapi susunan ubin atau buka tab Pengaturan untuk memilih kondisi yang sesuai.
                                                         </p>
@@ -1330,6 +1420,25 @@ export default function HasilPoint({
                                                             {jumlahKondisiAktif}/{daftarKondisi.length}
                                                         </span>
                                                     </div>
+
+                                                    {modePenilaian === 'pb_orama' && (
+                                                        <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3">
+                                                            <label className="flex cursor-pointer items-start gap-3">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={Boolean(kondisi.pakaiJoker)}
+                                                                    onChange={(event) => ubahOpsi({ kondisi: { pakaiJoker: event.target.checked } })}
+                                                                    className="mt-0.5 h-4 w-4 accent-indigo-600"
+                                                                />
+                                                                <span className="min-w-0">
+                                                                    <span className="block text-[12px] font-semibold text-slate-900">Pakai joker</span>
+                                                                    <span className="mt-1 block text-[10px] leading-4 text-slate-500">
+                                                                        Gunakan nilai point kondisi yang dipilih untuk tangan memakai joker.
+                                                                    </span>
+                                                                </span>
+                                                            </label>
+                                                        </div>
+                                                    )}
 
                                                     <div className="max-h-[340px] overflow-y-auto p-2 sm:p-3">
                                                         {daftarKondisi.length === 0 ? (
@@ -1528,10 +1637,10 @@ export default function HasilPoint({
                         <div>
                             <h2 className="text-sm font-bold text-slate-900">Konfirmasi hasil scan?</h2>
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                                {modePenilaian === 'hk' && (
+                                {modeFaan && (
                                     <>
                                         Hasil {aturanPoint?.nama || 'aturan aktif'} sebesar{' '}
-                                        <span className="font-bold text-emerald-700">{scan.faan} faan</span>.{' '}
+                                        <span className="font-bold text-emerald-700">{scan.faan} {satuanNilai}</span>.{' '}
                                     </>
                                 )}
                                 Point sebesar{' '}
@@ -1546,7 +1655,7 @@ export default function HasilPoint({
                     </div>
 
                     <div className="mt-4 grid grid-cols-2 gap-2">
-                        <StatKecil label="Faan" nilai={scan.faan ?? 0} tone="fuchsia" />
+                        <StatKecil label={modePenilaian === 'pb_orama' ? 'Total kondisi' : 'Faan'} nilai={scan.faan ?? 0} tone="fuchsia" />
                         <StatKecil label="Point" nilai={scan.points ?? 0} />
                     </div>
 
@@ -1567,6 +1676,24 @@ export default function HasilPoint({
                         </button>
                     </div>
                 </ModalShell>
+            )}
+
+            {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
+                <PilihAturanModal
+                    open={modalAturanTerbuka}
+                    onClose={() => setModalAturanTerbuka(false)}
+                    title="Pilih aturan main"
+                    subtitle="Pilih aturan main aktif untuk menghitung ulang faan."
+                    options={(daftarAturan ?? []).map((item) => ({
+                        value: item.id,
+                        label: item.nama,
+                        kode: item.kode,
+                        sistem: item.sistem_penilaian,
+                        keterangan: ringkasanAturan(item),
+                    }))}
+                    value={aturanIdAktif ?? ''}
+                    onSelect={pilihAturan}
+                />
             )}
         </>
     );
