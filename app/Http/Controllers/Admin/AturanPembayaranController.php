@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Aturanmahjong;
 use App\Models\Aturanpembayaran;
+use App\Services\MahjongCombinationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -124,6 +125,9 @@ class AturanPembayaranController extends Controller
         $validated['is_active'] = $request->boolean('is_active');
         // Nilai dasar sudah tidak dipakai: pembayaran memakai point hasil scan langsung.
         $validated['pengali_nilai'] = 1;
+        $validated['mode_pembayaran'] = $request->input('mode_pembayaran') === Aturanpembayaran::MODE_ADDITIVE
+            ? Aturanpembayaran::MODE_ADDITIVE
+            : Aturanpembayaran::MODE_TRANSFER;
 
         $aturanOrma = Aturanmahjong::query()
             ->whereKey($request->input('id_aturanmahjong'))
@@ -132,6 +136,23 @@ class AturanPembayaranController extends Controller
 
         if ($aturanOrma) {
             return $validated;
+        }
+
+        // Chicken Hand memakai pembayaran nilai tetap: point hasil scan tidak
+        // dikalikan, jadi semua pengali dibuat 0. Nilai tetap diisi admin.
+        if ($request->boolean('mode_chicken')) {
+            $aturanChicken = Aturanmahjong::query()
+                ->whereKey($request->input('id_aturanmahjong'))
+                ->where('sistem_penilaian', MahjongCombinationService::MODE_CHICKEN)
+                ->exists();
+
+            if ($aturanChicken) {
+                $validated['kali_tarik_sendiri'] = 0;
+                $validated['kali_pembuang'] = 0;
+                $validated['kali_lainnya'] = 0;
+
+                return $validated;
+            }
         }
 
         return $this->terapkanPola($validated, $request);
@@ -215,6 +236,8 @@ class AturanPembayaranController extends Controller
                 ...array_keys(Aturanpembayaran::POLA_ZIMO),
                 Aturanpembayaran::POLA_MANUAL,
             ])],
+            'mode_chicken' => ['nullable', 'boolean'],
+            'mode_pembayaran' => ['nullable', 'string', 'in:transfer,additive'],
             'kali_tarik_sendiri' => ['required', 'integer', 'min:0', 'max:1000000'],
             'tetap_tarik_sendiri' => ['required', 'integer', 'min:0', 'max:1000000'],
             'kali_pembuang' => ['required', 'integer', 'min:0', 'max:1000000'],

@@ -268,13 +268,15 @@ class AdminAturanPembayaranTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/AturanPembayaran/Index')
-                ->has('opsiBuangan', 5)
+                ->has('opsiBuangan', 6)
                 ->where('opsiBuangan.0.value', 'pembuang_2_lainnya_1')
                 ->where('opsiBuangan.0.label', 'Yang buang 2×, lainnya 1×')
                 ->where('opsiBuangan.3.label', 'Yang buang tanggung semua')
-                ->has('opsiZimo', 3)
+                ->where('opsiBuangan.4.value', 'pembuang_6_lainnya_4')
+                ->has('opsiZimo', 4)
                 ->where('opsiZimo.0.label', 'Tiap pemain 1×')
                 ->where('opsiZimo.1.label', 'Tiap pemain 2×')
+                ->where('opsiZimo.2.value', 'tiap_6')
                 ->where('aturanPembayarans.data.0.pola_buangan', 'pembuang_2_lainnya_1')
                 ->where('aturanPembayarans.data.0.pola_zimo', 'tiap_1')
             );

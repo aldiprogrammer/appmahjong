@@ -53,6 +53,10 @@ export default function Wizard({
         nama_pembayaran: '',
         pola_buangan: 'pembuang_2_lainnya_1',
         pola_zimo: 'tiap_1',
+        tetap_tarik_sendiri: 6,
+        tetap_pembuang: 6,
+        tetap_lainnya: 4,
+        mode_pembayaran: 'transfer',
     });
 
     const [langkahAktif, setLangkahAktif] = useState(0);
@@ -60,6 +64,7 @@ export default function Wizard({
     const [polaSumberId, setPolaSumberId] = useState('');
 
     const pbOrama = data.sistem_penilaian === 'pb_orama';
+    const chicken = data.sistem_penilaian === 'chicken';
     const satuanNilai = pbOrama ? 'point' : 'faan';
 
     const pilihanFaan = useMemo(
@@ -372,7 +377,17 @@ export default function Wizard({
                                     </div>
                                 )}
 
-                                {!pbOrama && (
+                                {chicken && (
+                                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Chicken Hand</p>
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                            Faan tidak dihitung. Susunan kartu yang benar langsung dianggap menang,
+                                            lalu pembayaran memakai nilai tetap yang diatur pada langkah Pembayaran.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {!pbOrama && !chicken && (
                                     <>
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div>
@@ -689,6 +704,79 @@ export default function Wizard({
                                             </p>
                                         </div>
 
+                                        {chicken ? (
+                                            <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                                                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Nilai pembayaran tetap</p>
+                                                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                                                    Faan tidak dihitung. Tentukan nilai yang dibayar saat kemenangan.
+                                                </p>
+                                                <div className="mt-3">
+                                                    <label htmlFor="mode_pembayaran" className="mb-1.5 block text-sm font-semibold text-slate-700">Model pembayaran</label>
+                                                    <select
+                                                        id="mode_pembayaran"
+                                                        value={data.mode_pembayaran ?? 'transfer'}
+                                                        onChange={(event) => setData('mode_pembayaran', event.target.value)}
+                                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                    >
+                                                        <option value="transfer">Pembayaran antar pemain</option>
+                                                        <option value="additive">Tambah point tanpa minus</option>
+                                                    </select>
+                                                </div>
+                                                <div className={`mt-3 grid gap-4 ${data.mode_pembayaran === 'additive' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+                                                    <div>
+                                                        <label htmlFor="tetap_tarik_sendiri" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                            {data.mode_pembayaran === 'additive' ? 'Zimo total' : 'Zimo per lawan'}
+                                                        </label>
+                                                        <input
+                                                            id="tetap_tarik_sendiri"
+                                                            type="number"
+                                                            min="0"
+                                                            value={data.tetap_tarik_sendiri}
+                                                            onChange={(event) => setData('tetap_tarik_sendiri', event.target.value)}
+                                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label htmlFor="tetap_pembuang" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                            {data.mode_pembayaran === 'additive' ? 'HU total' : 'HU — pembuang'}
+                                                        </label>
+                                                        <input
+                                                            id="tetap_pembuang"
+                                                            type="number"
+                                                            min="0"
+                                                            value={data.tetap_pembuang}
+                                                            onChange={(event) => setData('tetap_pembuang', event.target.value)}
+                                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                        />
+                                                    </div>
+                                                    {data.mode_pembayaran !== 'additive' && (
+                                                    <div>
+                                                        <label htmlFor="tetap_lainnya" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                                            HU — pemain lain
+                                                        </label>
+                                                        <input
+                                                            id="tetap_lainnya"
+                                                            type="number"
+                                                            min="0"
+                                                            value={data.tetap_lainnya}
+                                                            onChange={(event) => setData('tetap_lainnya', event.target.value)}
+                                                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                        />
+                                                    </div>
+                                                    )}
+                                                </div>
+                                                {data.mode_pembayaran === 'additive' ? (
+                                                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                                                        Pemenang menerima total yang disetel untuk Zimo/HU; pembuang dan pemain lain tidak mendapat pengurangan.
+                                                    </p>
+                                                ) : (
+                                                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                                                        Zimo: tiap lawan membayar nilai zimo. HU: pembuang membayar nilai pembuang, pemain lain membayar nilai lainnya.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        ) : (
+                                        <>
                                         <div className="space-y-3">
                                             <div className="rounded-xl border border-slate-200 bg-white p-4">
                                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -770,6 +858,8 @@ export default function Wizard({
                                                 <li>Zimo: tiap lawan −{5 * Number(polaZimoTerpilih?.nilai?.kali_tarik_sendiri ?? 0)}.</li>
                                             </ul>
                                         </div>
+                                        </>
+                                        )}
                                     </>
                                 )}
                             </div>
@@ -791,14 +881,18 @@ export default function Wizard({
                                         <p className="mt-1 text-sm font-bold text-slate-800">
                                             {pbOrama
                                                 ? `${minimalPoint} – ${maksimalPoint === null ? 'tanpa maksimal' : maksimalPoint} point`
-                                                : `${minimal} – ${batas} faan`}
+                                                : chicken
+                                                    ? 'Tanpa faan'
+                                                    : `${minimal} – ${batas} faan`}
                                         </p>
                                         <p className="mt-1 text-xs text-slate-600">
                                             {pbOrama
                                                 ? 'Point dijumlahkan dari kondisi tangan, tanpa faan'
-                                                : data.hitung_kelipatan
-                                                    ? `Sistem point ${data.poin_dasar} × ${data.pangkat}^(faan−${data.faan_dasar})`
-                                                    : 'Poin = faan'}
+                                                : chicken
+                                                    ? 'Susunan kartu menentukan kemenangan, faan tidak dihitung'
+                                                    : data.hitung_kelipatan
+                                                        ? `Sistem point ${data.poin_dasar} × ${data.pangkat}^(faan−${data.faan_dasar})`
+                                                        : 'Poin = faan'}
                                         </p>
                                     </div>
                                 </div>
@@ -854,7 +948,17 @@ export default function Wizard({
                                             </p>
                                             <p>Buangan: {polaBuanganTerpilih?.label ?? data.pola_buangan}</p>
                                             <p>Zimo: {polaZimoTerpilih?.label ?? data.pola_zimo}</p>
-                                            <p className="text-emerald-700">Poin dihitung langsung dari point hasil scan (tanpa nilai dasar).</p>
+                                            {chicken ? (
+                                                <div className="mt-1 space-y-1">
+                                                    <p>{data.mode_pembayaran === 'additive' ? `Zimo total: ${data.tetap_tarik_sendiri}` : `Zimo per lawan: ${data.tetap_tarik_sendiri}`}</p>
+                                                    <p>{data.mode_pembayaran === 'additive'
+                                                ? `HU total: ${data.tetap_pembuang} · Tanpa pengurangan pemain lain`
+                                                : `HU pembuang: ${data.tetap_pembuang} · HU pemain lain: ${data.tetap_lainnya}`}</p>
+                                                    <p className="text-emerald-700">Pembayaran nilai tetap; faan tidak dihitung.</p>
+                                                </div>
+                                            ) : (
+                                                <p className="text-emerald-700">Poin dihitung langsung dari point hasil scan (tanpa nilai dasar).</p>
+                                            )}
                                         </div>
                                     ) : (
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
@@ -869,6 +973,11 @@ export default function Wizard({
                                         <p className="mt-2 text-xs leading-relaxed text-slate-600">
                                             Total point bergantung pada nilai tiap kondisi tangan yang dipilih.
                                             Hasil akhir minimal {minimalPoint} point{maksimalPoint === null ? ' tanpa batas maksimal' : ` dan maksimal ${maksimalPoint} point`}.
+                                        </p>
+                                    ) : chicken ? (
+                                        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+                                            Faan tidak dipakai. Setiap tangan yang susunannya benar dianggap menang,
+                                            lalu dibayar memakai nilai tetap zimo/HU di atas.
                                         </p>
                                     ) : (
                                         <div className="mt-3 grid grid-cols-3 gap-2 text-center">

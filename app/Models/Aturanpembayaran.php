@@ -10,6 +10,10 @@ class Aturanpembayaran extends Model
 {
     public const POLA_MANUAL = 'manual';
 
+    public const MODE_TRANSFER = 'transfer';
+
+    public const MODE_ADDITIVE = 'additive';
+
     /**
      * @var array<string, array{label: string, deskripsi: string, nilai: array<string, int>}>
      */
@@ -54,6 +58,17 @@ class Aturanpembayaran extends Model
                 'tetap_lainnya' => 0,
             ],
         ],
+        // Dipakai aturan Chicken Hand: pembayaran tetap, tidak ikut point hasil scan.
+        'pembuang_6_lainnya_4' => [
+            'label' => 'Yang buang 6, lainnya 4',
+            'deskripsi' => 'Pemenang dapat 14 nilai. Yang buang minus 6, dua pemain lain masing-masing 4.',
+            'nilai' => [
+                'kali_pembuang' => 0,
+                'tetap_pembuang' => 6,
+                'kali_lainnya' => 0,
+                'tetap_lainnya' => 4,
+            ],
+        ],
     ];
 
     /**
@@ -74,6 +89,15 @@ class Aturanpembayaran extends Model
             'nilai' => [
                 'kali_tarik_sendiri' => 2,
                 'tetap_tarik_sendiri' => 0,
+            ],
+        ],
+        // Dipakai aturan Chicken Hand: zimo tetap 6 per lawan.
+        'tiap_6' => [
+            'label' => 'Tiap pemain 6',
+            'deskripsi' => 'Tiga lawan masing-masing minus 6 nilai. Pemenang dapat 18 nilai.',
+            'nilai' => [
+                'kali_tarik_sendiri' => 0,
+                'tetap_tarik_sendiri' => 6,
             ],
         ],
     ];
@@ -97,6 +121,7 @@ class Aturanpembayaran extends Model
         'tetap_pembuang',
         'kali_lainnya',
         'tetap_lainnya',
+        'mode_pembayaran',
         'orama_kali_zimo',
         'orama_kali_makan_buangan',
         'orama_kali_lainnya',

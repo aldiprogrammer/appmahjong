@@ -1016,7 +1016,7 @@ class PointScanTest extends TestCase
             ]);
     }
 
-    public function test_bandingkan_bukaan_melewati_pertanyaan_saat_skor_sama(): void
+    public function test_bandingkan_bukaan_chicken_bertanya_karena_faan_berubah(): void
     {
         $this->seed(FaanRuleSeeder::class);
 
@@ -1027,6 +1027,8 @@ class PointScanTest extends TestCase
         $pengguna = $this->buatPengguna();
         $scan = $this->buatScan($pengguna, self::WINNING_TILES, MahjongCombinationService::MODE_CHICKEN);
 
+        // Rincian faan Chicken Hand mengikuti pola faan hand (mis. Concealed
+        // Hand), jadi Concealed/Exposed tetap ditanyakan walau pembayaran tetap.
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.bandingkan', $scan), [
                 'tiles' => self::WINNING_TILES,
@@ -1036,9 +1038,9 @@ class PointScanTest extends TestCase
             ])
             ->assertOk()
             ->assertJson([
-                'perlu_ditanya' => false,
+                'perlu_ditanya' => true,
                 'paksa_tertutup' => false,
-                'alasan' => 'sama',
+                'alasan' => 'foto',
             ]);
     }
 

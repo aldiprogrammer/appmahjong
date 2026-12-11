@@ -81,19 +81,44 @@ export default function AturanPembayaranForm({
 }) {
     const aturanMahjongDipilih = aturanMahjongs.find((item) => String(item.id) === String(data.id_aturanmahjong));
     const adalahOrma = aturanMahjongDipilih?.sistem_penilaian === 'pb_orama';
-    const modePembayaran = adalahOrma ? 'pb_orama' : 'hk_klasik';
+    const adalahChicken = aturanMahjongDipilih?.sistem_penilaian === 'chicken';
+    const modePembayaran = adalahOrma ? 'pb_orama' : adalahChicken ? 'chicken' : 'hk_klasik';
     const adaAturanHkKlasik = aturanMahjongs.some((item) => item.sistem_penilaian === 'hk');
+    const adaAturanChicken = aturanMahjongs.some((item) => item.sistem_penilaian === 'chicken');
     const adaAturanOrma = aturanMahjongs.some((item) => item.sistem_penilaian === 'pb_orama');
+
+    const ubahAturan = (id) => {
+        const target = aturanMahjongs.find((item) => String(item.id) === String(id));
+        const chicken = target?.sistem_penilaian === 'chicken';
+
+        setData({
+            ...data,
+            id_aturanmahjong: id,
+            mode_chicken: chicken,
+            ...(chicken
+                ? {
+                    kali_tarik_sendiri: 0,
+                    kali_pembuang: 0,
+                    kali_lainnya: 0,
+                    tetap_tarik_sendiri: Number(data.tetap_tarik_sendiri) || 6,
+                    tetap_pembuang: Number(data.tetap_pembuang) || 6,
+                    tetap_lainnya: Number(data.tetap_lainnya) || 4,
+                }
+                : {}),
+        });
+    };
 
     const pilihMode = (mode) => {
         const aturanTujuan = aturanMahjongs.find((item) => (
             mode === 'pb_orama'
                 ? item.sistem_penilaian === 'pb_orama'
-                : item.sistem_penilaian === 'hk'
+                : mode === 'chicken'
+                    ? item.sistem_penilaian === 'chicken'
+                    : item.sistem_penilaian === 'hk'
         ));
 
         if (aturanTujuan) {
-            setData('id_aturanmahjong', String(aturanTujuan.id));
+            ubahAturan(String(aturanTujuan.id));
         }
     };
 
@@ -121,7 +146,7 @@ export default function AturanPembayaranForm({
                     id="id_aturanmahjong"
                     ref={aturanSelectRef}
                     value={data.id_aturanmahjong}
-                    onChange={(event) => setData('id_aturanmahjong', event.target.value)}
+                    onChange={(event) => ubahAturan(event.target.value)}
                     required
                     className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
                         errors.id_aturanmahjong ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
@@ -150,12 +175,15 @@ export default function AturanPembayaranForm({
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 >
                     <option value="hk_klasik" disabled={!adaAturanHkKlasik}>HK Klasik</option>
+                    <option value="chicken" disabled={!adaAturanChicken}>Chicken Hand</option>
                     <option value="pb_orama" disabled={!adaAturanOrma}>ORAMA</option>
                 </select>
                 <p className="mt-1 text-xs text-slate-500">
                     {adalahOrma
                         ? 'Pengaturan khusus ORAMA. Kartu tidak dikurangi dari pemain lain.'
-                        : 'Pengaturan pembayaran klasik HK.'}
+                        : adalahChicken
+                            ? 'Chicken Hand: faan tidak dihitung, pembayaran memakai nilai tetap.'
+                            : 'Pengaturan pembayaran klasik HK.'}
                 </p>
             </div>
 
@@ -195,7 +223,116 @@ export default function AturanPembayaranForm({
                 </div>
             </div>
 
-            {adalahOrma ? (
+            {adalahChicken ? (
+                <section className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Pengaturan pembayaran Chicken Hand</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Faan tidak dihitung. Kemenangan ditentukan oleh susunan kartu; nominal pembayaran mengikuti aturan di bawah ini.
+                    </p>
+
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <label className={`cursor-pointer rounded-xl border px-3.5 py-3 transition ${
+                            data.mode_pembayaran !== 'additive'
+                                ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/30'
+                                : 'border-slate-200 bg-white hover:bg-emerald-50/30'
+                        }`}
+                        >
+                            <input
+                                type="radio"
+                                name="mode_pembayaran"
+                                value="transfer"
+                                checked={data.mode_pembayaran !== 'additive'}
+                                onChange={() => setData('mode_pembayaran', 'transfer')}
+                                className="mr-2 accent-emerald-600"
+                            />
+                            <span className="text-sm font-bold text-slate-800">Pembayaran antar pemain</span>
+                            <span className="mt-1 block pl-6 text-[11px] leading-relaxed text-slate-500">Pemenang +X, pemain yang membayar −X.</span>
+                        </label>
+                        <label className={`cursor-pointer rounded-xl border px-3.5 py-3 transition ${
+                            data.mode_pembayaran === 'additive'
+                                ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/30'
+                                : 'border-slate-200 bg-white hover:bg-emerald-50/30'
+                        }`}
+                        >
+                            <input
+                                type="radio"
+                                name="mode_pembayaran"
+                                value="additive"
+                                checked={data.mode_pembayaran === 'additive'}
+                                onChange={() => setData('mode_pembayaran', 'additive')}
+                                className="mr-2 accent-emerald-600"
+                            />
+                            <span className="text-sm font-bold text-slate-800">Tambah point tanpa minus</span>
+                            <span className="mt-1 block pl-6 text-[11px] leading-relaxed text-slate-500">Pemenang +X; pemain lain tidak berubah.</span>
+                        </label>
+                    </div>
+
+                    {errors.mode_pembayaran && <p className="mt-2 text-xs font-medium text-rose-600">{errors.mode_pembayaran}</p>}
+
+                    {data.mode_pembayaran === 'additive' ? (
+                        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                            <FieldAngka
+                                label="Zimo total"
+                                name="tetap_tarik_sendiri"
+                                data={data}
+                                setData={setData}
+                                errors={errors}
+                                min={0}
+                                help="Total point untuk pemenang; tidak ada pemotongan ke lawan."
+                            />
+                            <FieldAngka
+                                label="HU total"
+                                name="tetap_pembuang"
+                                data={data}
+                                setData={setData}
+                                errors={errors}
+                                min={0}
+                                help="Total point untuk pemenang; pembuang/pemain lain tidak minus."
+                            />
+                            <div className="sm:col-span-2 rounded-lg border border-emerald-100 bg-white/80 p-3 text-xs leading-relaxed text-slate-600">
+                                <p><strong>Zimo + HU:</strong> total point bisa diatur sendiri.</p>
+                                <p className="mt-1"><strong>Pembuang / pemain lain:</strong> tidak relevan karena tidak ada minus; pemenang langsung menerima point.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                                <FieldAngka
+                                    label="Zimo per lawan"
+                                    name="tetap_tarik_sendiri"
+                                    data={data}
+                                    setData={setData}
+                                    errors={errors}
+                                    min={0}
+                                    help="Tiap lawan membayar nilai ini saat pemenang zimo."
+                                />
+                                <FieldAngka
+                                    label="HU — pembuang"
+                                    name="tetap_pembuang"
+                                    data={data}
+                                    setData={setData}
+                                    errors={errors}
+                                    min={0}
+                                    help="Pemain yang membuang kartu membayar nilai ini."
+                                />
+                                <FieldAngka
+                                    label="HU — pemain lain"
+                                    name="tetap_lainnya"
+                                    data={data}
+                                    setData={setData}
+                                    errors={errors}
+                                    min={0}
+                                    help="Pemain lain masing-masing membayar nilai ini."
+                                />
+                            </div>
+                            <div className="mt-3 rounded-lg bg-white/70 p-3 text-xs leading-relaxed text-slate-600">
+                                <p><strong>Zimo:</strong> pemenang menerima nilai zimo dari tiap lawan.</p>
+                                <p className="mt-1"><strong>Makan Buangan (HU):</strong> pembuang membayar nilai pembuang, pemain lain membayar nilai lainnya.</p>
+                            </div>
+                        </>
+                    )}
+                </section>
+            ) : adalahOrma ? (
                 <section className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
                     <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Pengaturan pembayaran ORAMA</p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">

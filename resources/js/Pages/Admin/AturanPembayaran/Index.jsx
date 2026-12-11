@@ -23,6 +23,8 @@ const dataAwal = {
     id_aturanmahjong: '',
     nama: '',
     kode: '',
+    mode_chicken: false,
+    mode_pembayaran: 'transfer',
     pola_buangan: 'pembuang_2_lainnya_1',
     pola_zimo: 'tiap_1',
     kali_tarik_sendiri: 1,
@@ -43,6 +45,10 @@ function labelPola(kunci, opsi) {
 
 function adalahOrma(aturan) {
     return aturan.aturan_mahjong?.sistem_penilaian === 'pb_orama';
+}
+
+function adalahChicken(aturan) {
+    return aturan.aturan_mahjong?.sistem_penilaian === 'chicken';
 }
 
 function jenisAturan(aturan) {
@@ -103,6 +109,8 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
             id_aturanmahjong: aturan.id_aturanmahjong,
             nama: aturan.nama,
             kode: aturan.kode ?? '',
+            mode_chicken: aturan.aturan_mahjong?.sistem_penilaian === 'chicken',
+            mode_pembayaran: aturan.mode_pembayaran ?? 'transfer',
             pola_buangan: aturan.pola_buangan ?? dataAwal.pola_buangan,
             pola_zimo: aturan.pola_zimo ?? dataAwal.pola_zimo,
             kali_tarik_sendiri: aturan.kali_tarik_sendiri,
@@ -334,7 +342,11 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5 text-slate-600">
-                                                    {adalahOrma(aturan) ? 'Poin ORAMA' : `×${aturan.pengali_nilai}`}
+                                                    {adalahOrma(aturan)
+                                                        ? 'Poin ORAMA'
+                                                        : adalahChicken(aturan)
+                                                            ? (aturan.mode_pembayaran === 'additive' ? 'Tanpa minus' : 'Nilai tetap')
+                                                            : `×${aturan.pengali_nilai}`}
                                                 </td>
                                                 <td className="px-5 py-3.5 text-slate-600">
                                                     {adalahOrma(aturan) ? (
@@ -344,6 +356,15 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                                             </span>
                                                             <span className="mt-0.5 block text-xs text-slate-500">
                                                                 Pembuang 0 · Lainnya ×{aturan.orama_kali_lainnya ?? 1}
+                                                            </span>
+                                                        </>
+                                                    ) : adalahChicken(aturan) ? (
+                                                        <>
+                                                            <span className="block font-medium text-slate-700">
+                                                                {aturan.mode_pembayaran === 'additive' ? 'Pemenang +' : 'Pembuang '}{aturan.tetap_pembuang ?? 0}
+                                                            </span>
+                                                            <span className="mt-0.5 block text-xs text-slate-500">
+                                                                {aturan.mode_pembayaran === 'additive' ? 'Pembuang/pemain lain tidak minus' : `Lainnya ${aturan.tetap_lainnya ?? 0}`}
                                                             </span>
                                                         </>
                                                     ) : (
@@ -360,6 +381,10 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                                             </span>
                                                             <span className="mt-0.5 block text-xs text-slate-500">Lawan tidak berubah</span>
                                                         </>
+                                                    ) : adalahChicken(aturan) ? (
+                                                        <span className="block font-medium text-slate-700">
+                                                            {aturan.mode_pembayaran === 'additive' ? 'Pemenang +' : 'Tiap lawan '}{aturan.tetap_tarik_sendiri ?? 0}
+                                                        </span>
                                                     ) : (
                                                         <span className="block font-medium text-slate-700">
                                                             {labelPola(aturan.pola_zimo, opsiZimo)}

@@ -87,9 +87,9 @@ class AdminAturanWizardTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/AturanMahjong/Wizard')
-                ->has('opsiBuangan', 4)
+                ->has('opsiBuangan', 5)
                 ->where('opsiBuangan.0.value', 'pembuang_2_lainnya_1')
-                ->has('opsiZimo', 2)
+                ->has('opsiZimo', 3)
                 ->where('opsiZimo.0.value', 'tiap_1')
             );
     }

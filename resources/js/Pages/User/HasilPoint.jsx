@@ -446,6 +446,238 @@ function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) 
     );
 }
 
+function RincianPembayaranMeja({
+    anggota = [],
+    pemenang = null,
+    scan = {},
+    pembayaranPratinjau = null,
+    kapasitasMeja = 4,
+    totalPemenang = 0,
+}) {
+    const members = Array.isArray(anggota) ? anggota : [];
+    const idPemenang = String(scan?.id_pemenang ?? pemenang?.id ?? '');
+    const idPembuang = String(scan?.id_pembuang ?? '');
+    const makanBuangan = scan?.sumber_kemenangan === 'makan_buangan';
+    const tanpaMinus = pembayaranPratinjau?.tanpa_minus === true;
+
+    const pembayaranPerPemain = {};
+
+    if (pembayaranPratinjau) {
+        if (pembayaranPratinjau.jenis === 'makan_buangan') {
+            const pembuangBayar = pembayaranPratinjau.pembuang ?? 0;
+            const lainnyaBayar = pembayaranPratinjau.lainnya ?? 0;
+
+            members.forEach((anggotaMeja) => {
+                const id = String(anggotaMeja.id_pengguna ?? anggotaMeja.id ?? '');
+
+                if (!id || id === idPemenang) {
+                    return;
+                }
+
+                pembayaranPerPemain[id] = id === idPembuang ? pembuangBayar : lainnyaBayar;
+            });
+        } else {
+            const perLawan = pembayaranPratinjau.per_lawan ?? 0;
+
+            members.forEach((anggotaMeja) => {
+                const id = String(anggotaMeja.id_pengguna ?? anggotaMeja.id ?? '');
+
+                if (!id || id === idPemenang) {
+                    return;
+                }
+
+                pembayaranPerPemain[id] = perLawan;
+            });
+        }
+    }
+
+    const totalDibayar = Object.values(pembayaranPerPemain).reduce((jumlah, nilai) => jumlah + Number(nilai ?? 0), 0);
+
+    const inisial = (nama) => String(nama ?? '?')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((bagian) => bagian[0]?.toUpperCase() ?? '')
+        .join('') || '?';
+
+    const memberRows = members.map((anggotaMeja, index) => {
+        const id = String(anggotaMeja.id_pengguna ?? anggotaMeja.id ?? `kursi-${index}`);
+        const isPemenang = id === idPemenang;
+        const isPembuang = makanBuangan && id === idPembuang;
+        const pembayaran = isPemenang ? 0 : Number(pembayaranPerPemain[id] ?? 0);
+        const perubahan = isPemenang ? totalPemenang : -pembayaran;
+        const pointSekarang = Number(anggotaMeja.points ?? 0);
+        const pointAkhir = pointSekarang + perubahan;
+        const peran = [
+            isPemenang ? 'Pemenang' : null,
+            isPembuang ? 'Pembuang' : null,
+            anggotaMeja.kamu ? 'Kamu' : null,
+            !isPemenang && !isPembuang ? 'Pemain lain' : null,
+        ].filter(Boolean).join(' · ');
+        const nama = anggotaMeja.nama ?? anggotaMeja.kode_user ?? `Kursi ${index + 1}`;
+
+        return {
+            id,
+            nama,
+            kode_user: anggotaMeja.kode_user || 'Anggota meja',
+            kamu: Boolean(anggotaMeja.kamu),
+            arah_duduk: anggotaMeja.arah_duduk ?? anggotaMeja.seat_wind ?? null,
+            isPemenang,
+            isPembuang,
+            pembayaran,
+            perubahan,
+            pointSekarang,
+            pointAkhir,
+            peran: peran || 'Pemain lain',
+        };
+    });
+
+    const ARAH_DUDUK = [
+        { key: 'z1', label: 'Timur', hanzi: '東' },
+        { key: 'z2', label: 'Selatan', hanzi: '南' },
+        { key: 'z3', label: 'Barat', hanzi: '西' },
+        { key: 'z4', label: 'Utara', hanzi: '北' },
+    ];
+
+    const jumlahSlot = Math.max(4, kapasitasMeja ?? 4);
+    const slots = Array.from({ length: jumlahSlot }, () => null);
+    const sudahDitempatkan = new Set();
+
+    memberRows.forEach((member) => {
+        const indeks = ARAH_DUDUK.findIndex((arah) => arah.key === member.arah_duduk);
+
+        if (indeks >= 0 && indeks < slots.length && !slots[indeks]) {
+            slots[indeks] = member;
+            sudahDitempatkan.add(member.id);
+        }
+    });
+
+    const kamu = memberRows.find((member) => member.kamu);
+    if (kamu && !sudahDitempatkan.has(kamu.id)) {
+        const indeksSendiri = Math.max(0, ARAH_DUDUK.findIndex((arah) => arah.key === (scan?.seat_wind ?? 'z1')));
+        const indeksKosong = slots.findIndex((slot, index) => !slot && index === indeksSendiri) >= 0
+            ? indeksSendiri
+            : slots.findIndex((slot) => !slot);
+
+        if (indeksKosong >= 0 && !slots[indeksKosong]) {
+            slots[indeksKosong] = kamu;
+            sudahDitempatkan.add(kamu.id);
+        }
+    }
+
+    const sisaPemain = memberRows.filter((member) => !sudahDitempatkan.has(member.id));
+    let indeksSisa = 0;
+    slots.forEach((slot, index) => {
+        if (slot || indeksSisa >= sisaPemain.length) {
+            return;
+        }
+
+        slots[index] = sisaPemain[indeksSisa];
+        indeksSisa++;
+    });
+
+    const jumlahKosong = slots.filter((slot) => !slot).length;
+
+    return (
+        <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3">
+                <div>
+                    <h3 className="text-sm font-bold text-slate-900">Susunan meja</h3>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                        {members.length}/{kapasitasMeja ?? 4} pemain
+                        {makanBuangan ? ' · HU' : ' · Zimo'}
+                    </p>
+                </div>
+                <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black text-emerald-700">
+                    +{totalPemenang}
+                </span>
+            </div>
+
+            {members.length === 0 ? (
+                <div className="px-4 py-8 text-center text-xs font-semibold text-slate-500">
+                    Belum ada daftar main. Tambahkan pemain sebelum konfirmasi.
+                </div>
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-4">
+                        {slots.slice(0, 4).map((member, index) => {
+                            const arah = ARAH_DUDUK[index] ?? { label: `Kursi ${index + 1}`, hanzi: '' };
+                            const key = member?.id ?? `kosong-${index}`;
+                            const warna = [
+                                { border: 'border-emerald-300', bg: 'bg-emerald-50', text: 'text-emerald-700', chip: 'bg-emerald-600 text-white' },
+                                { border: 'border-sky-300', bg: 'bg-sky-50', text: 'text-sky-700', chip: 'bg-sky-600 text-white' },
+                                { border: 'border-violet-300', bg: 'bg-violet-50', text: 'text-violet-700', chip: 'bg-violet-600 text-white' },
+                                { border: 'border-amber-300', bg: 'bg-amber-50', text: 'text-amber-700', chip: 'bg-amber-600 text-white' },
+                            ][index] ?? { border: 'border-slate-200', bg: 'bg-white', text: 'text-slate-600', chip: 'bg-slate-500 text-white' };
+
+                            if (!member) {
+                                return (
+                                    <article key={key} className="min-w-0 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-slate-400">
+                                        <div className="flex items-center justify-between gap-1 text-[9px] font-black uppercase tracking-wide">
+                                            <span>{arah.hanzi} {arah.label}</span>
+                                            <span>Kosong</span>
+                                        </div>
+                                        <p className="mt-3 text-[11px] font-semibold">Kursi kosong</p>
+                                    </article>
+                                );
+                            }
+
+                            const peranSingkat = member.isPemenang
+                                ? 'Pemenang'
+                                : member.isPembuang
+                                    ? 'Pembuang'
+                                    : member.kamu
+                                        ? 'Kamu'
+                                        : 'Pemain';
+                            const peranWarna = member.isPemenang
+                                ? 'bg-emerald-600 text-white'
+                                : member.isPembuang
+                                    ? 'bg-rose-500 text-white'
+                                    : member.kamu
+                                        ? 'bg-violet-500 text-white'
+                                        : warna.chip;
+
+                            return (
+                                <article key={key} className={`min-w-0 rounded-xl border p-3 shadow-sm ${warna.border} ${warna.bg}`}>
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className={`truncate text-[9px] font-black uppercase tracking-wide ${warna.text}`}>
+                                            {arah.hanzi} {arah.label}
+                                        </span>
+                                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold ${peranWarna}`}>{peranSingkat}</span>
+                                    </div>
+
+                                    <div className="mt-2 flex min-w-0 items-center gap-2">
+                                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-black ${warna.chip}`}>
+                                            {inisial(member.nama)}
+                                        </span>
+                                        <p className="truncate text-[11px] font-bold text-slate-900">{member.nama}</p>
+                                    </div>
+
+                                    <div className="mt-2 flex items-center justify-between gap-1 rounded-lg bg-white/80 px-2 py-1.5 text-[10px]">
+                                        <span className="tabular-nums text-slate-500">{member.pointSekarang}→{member.pointAkhir}</span>
+                                        <strong className={`tabular-nums ${
+                                            member.perubahan > 0 ? 'text-emerald-700' : member.perubahan < 0 ? 'text-rose-600' : 'text-slate-400'
+                                        }`}
+                                        >
+                                            {member.perubahan > 0 ? `+${member.perubahan}` : member.perubahan}
+                                        </strong>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 bg-emerald-50/50 px-3 py-2 text-[10px]">
+                        <span className="font-semibold text-slate-600">{members.length} aktif · {jumlahKosong} kosong</span>
+                        <span className="font-bold text-emerald-700">{tanpaMinus ? `Pemenang +${totalPemenang} · Tanpa pengurangan` : `Pemenang +${totalPemenang} · Keluar -${totalDibayar}`}</span>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
 export default function HasilPoint({
     scan,
     pemenang = null,
@@ -465,6 +697,9 @@ export default function HasilPoint({
     kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     pembayaranPoint = null,
+    pembayaranPratinjau = null,
+    daftarMain = [],
+    kapasitasMeja = 4,
     daftarAturan = [],
     aturanId = null,
 }) {
@@ -561,6 +796,20 @@ export default function HasilPoint({
     const targetFaanTercapai = modePenilaian === 'pb_orama'
         ? Boolean(scan.is_winning_hand)
         : (scan.faan ?? 0) >= hkMinFaan;
+    const totalPembayaran = pembayaranPratinjau?.total ?? 0;
+    const makanBuangan = scan?.sumber_kemenangan === 'makan_buangan';
+    const namaAturanAktif = aturanPoint?.nama || 'aturan aktif';
+    const namaPemenangKonfirmasi = pemenang?.kamu ? 'akunmu' : (pemenang?.nama ?? 'pemenang yang dipilih');
+    const nilaiDitambahkanPemenang = modePenilaian === 'pb_orama'
+        ? (scan?.points ?? 0)
+        : (pembayaranPratinjau?.total ?? scan?.points ?? 0);
+    const ringkasanPembayaranChicken = pembayaranPratinjau
+        ? pembayaranPratinjau.tanpa_minus
+            ? `${pembayaranPratinjau.jenis === 'makan_buangan' ? 'HU' : 'Zimo'}: pemenang +${pembayaranPratinjau.total} · tanpa pengurangan`
+            : pembayaranPratinjau.jenis === 'makan_buangan'
+                ? `HU: pembuang ${pembayaranPratinjau.pembuang} + ${pembayaranPratinjau.jumlah_lainnya ?? 2} pemain lain ${pembayaranPratinjau.lainnya} → pemenang +${pembayaranPratinjau.total}`
+                : `Zimo: ${pembayaranPratinjau.jumlah_lawan ?? 3} lawan × ${pembayaranPratinjau.per_lawan} → pemenang +${pembayaranPratinjau.total}`
+        : 'Pembayaran mengikuti aturan Chicken Hand yang aktif';
 
     const opsiDariScan = (sumber) => ({
         seatWind: sumber?.seat_wind ?? '',
@@ -892,14 +1141,14 @@ export default function HasilPoint({
                             <h1 className="mt-1.5 text-4xl font-black leading-none tracking-tight" aria-live="polite">
                                 {modePenilaian === 'pb_orama'
                                     ? `${scan.faan ?? 0} poin ORAMA · +${scan.points ?? 0} match`
-                                    : modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `+${scan.points ?? 0} point`}
+                                    : modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `${scan.faan ?? 0} faan · +${totalPembayaran} point`}
                             </h1>
                             <p className="mt-2 text-[11px] font-medium text-emerald-100/90">
                                 {modePenilaian === 'pb_orama'
                                     ? `35 kombinasi · minimal ${pbMinPoint} poin · semua poin dijumlah · konversi ORAMA${pbMaxPoint === null ? ' · tanpa maksimal' : ` · maksimal ${pbMaxPoint} poin`}`
                                     : modePenilaian === 'hk'
                                         ? `${scan.points ?? 0} point · ${hkKelipatan ? `point dengan pangkat ${hkPoinDasar} × ${hkPangkat}^(faan−${hkFaanDasar})` : 'point sesuai faan'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
-                                        : `Point dihitung per meld · ${chickenScoring}`}
+                                        : ringkasanPembayaranChicken}
                             </p>
                         </div>
                         <span className={`shrink-0 rounded-2xl px-3 py-2 text-center text-[10px] font-black ring-1 ${scan.is_winning_hand
@@ -982,11 +1231,47 @@ export default function HasilPoint({
                                     </div>
                                     <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white px-3 py-2.5">
                                         <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/80">
-                                            {modePenilaian === 'pb_orama' ? 'Match' : 'Point'}
+                                            {modePenilaian === 'pb_orama' ? 'Match' : modePenilaian === 'chicken' ? 'Pembayaran' : 'Point'}
                                         </p>
-                                        <p className="mt-0.5 text-xl font-black leading-none text-emerald-700">{scan.points ?? 0}</p>
+                                        <p className="mt-0.5 text-xl font-black leading-none text-emerald-700">
+                                            {modePenilaian === 'chicken' ? `+${totalPembayaran}` : (scan.points ?? 0)}
+                                        </p>
                                     </div>
                                 </div>
+
+                                {modePenilaian === 'chicken' && pembayaranPratinjau && (
+                                    <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
+                                        <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">
+                                            Hitungan pembayaran Chicken Hand
+                                        </p>
+                                        <p className="mt-1 text-xs font-bold text-slate-700">{pembayaranPratinjau.label}</p>
+                                        {pembayaranPratinjau.tanpa_minus ? (
+                                            <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-slate-600">
+                                                <p className="font-bold text-emerald-700">
+                                                    Pemenang menerima +{pembayaranPratinjau.total} point
+                                                </p>
+                                                <p>Pembuang / pemain lain tidak mendapat pengurangan.</p>
+                                                <p className="text-slate-500">Sumber menang: {pembayaranPratinjau.jenis === 'makan_buangan' ? 'Makan buangan (HU)' : 'Zimo'}</p>
+                                            </div>
+                                        ) : pembayaranPratinjau.jenis === 'makan_buangan' ? (
+                                            <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-slate-600">
+                                                <p>Pembuang membayar <span className="font-bold text-slate-800">{pembayaranPratinjau.pembuang}</span></p>
+                                                <p>{pembayaranPratinjau.jumlah_lainnya ?? 2} pemain lain masing-masing membayar <span className="font-bold text-slate-800">{pembayaranPratinjau.lainnya}</span></p>
+                                                <p className="font-bold text-emerald-700">
+                                                    Pemenang menerima +{pembayaranPratinjau.total} point
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-slate-600">
+                                                <p>Tiap lawan membayar <span className="font-bold text-slate-800">{pembayaranPratinjau.per_lawan}</span></p>
+                                                <p>{pembayaranPratinjau.jumlah_lawan ?? 3} lawan × {pembayaranPratinjau.per_lawan}</p>
+                                                <p className="font-bold text-emerald-700">
+                                                    Pemenang menerima +{pembayaranPratinjau.total} point
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
                                     <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
@@ -1289,7 +1574,7 @@ export default function HasilPoint({
                                     ? '35 kombinasi ORAMA; kombinasi saling memangkas; joker bisa menggantikan kartu apa pun.'
                                     : modePenilaian === 'hk'
                                         ? 'Ubah posisi duduk atau kondisi tangan; skor dihitung kembali otomatis.'
-                                        : `Mode chicken menghitung point per meld: ${chickenScoring}. Pair tidak dihitung.`}
+                                        : 'Rincian faan per meld tetap ditampilkan. Pembayaran memakai nilai tetap aturan Chicken Hand.'}
                                 badge={
                                     <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[9px] font-black text-fuchsia-700">
                                         {scan.faan ?? 0} {modePenilaian === 'pb_orama' ? 'poin' : 'faan'}
@@ -1586,9 +1871,79 @@ export default function HasilPoint({
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="rounded-2xl bg-slate-50 px-3 py-3 text-[11px] leading-relaxed text-slate-600">
-                                        <p className="font-bold text-slate-700">Perhitungan chicken hand</p>
-                                        <p className="mt-1">Skor dihitung dari meld yang terbentuk. Pair tidak mendapat point.</p>
+                                    <div className="space-y-4">
+                                        <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
+                                            <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
+                                            <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                                                <div>
+                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">Total Faan</p>
+                                                    <div className="mt-2 flex items-end gap-2">
+                                                        <span className="text-4xl font-black leading-none tracking-tight text-white">{scan.faan ?? 0}</span>
+                                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">faan</span>
+                                                    </div>
+                                                    <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-emerald-50/85">
+                                                        Faan ditampilkan sebagai rincian. Kemenangan dan pembayaran mengikuti susunan tangan serta nilai tetap Chicken Hand.
+                                                    </p>
+                                                </div>
+                                                <span className="inline-flex items-center rounded-full bg-white/12 px-3 py-1.5 text-[11px] font-semibold text-white/95 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
+                                                    {daftarFaan.length} item faan
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                                            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5">
+                                                <div>
+                                                    <h3 className="text-sm font-semibold text-slate-900">Item faan terhitung</h3>
+                                                    <p className="mt-0.5 text-[11px] text-slate-500">Rincian mengikuti susunan dan nilai faan aturan Chicken Hand yang aktif.</p>
+                                                </div>
+                                                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                                                    Total {scan.faan ?? 0}
+                                                </span>
+                                            </div>
+
+                                            {daftarFaan.length > 0 ? (
+                                                <div className="max-h-[340px] overflow-y-auto">
+                                                    <div className="divide-y divide-slate-100">
+                                                        {daftarFaan.map((detail, index) => (
+                                                            <div key={`${detail.label}-${index}`} className="flex items-start justify-between gap-4 px-4 py-3.5">
+                                                                <div className="flex min-w-0 items-start gap-3">
+                                                                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
+                                                                        {index + 1}
+                                                                    </span>
+                                                                    <div className="min-w-0">
+                                                                        <p className="text-[13px] font-semibold leading-5 text-slate-800">
+                                                                            {detail.nama_faan ?? detail.label}
+                                                                        </p>
+                                                                        <p className="mt-0.5 text-[11px] leading-5 text-slate-500">
+                                                                            {detail.nama_faan && detail.nama_faan !== detail.label ? detail.label : 'Dihitung dari susunan saat ini'}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
+                                                                <div className="shrink-0 text-right">
+                                                                    <p className="text-[13px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
+                                                                    <p className="mt-0.5 text-[10px] font-medium text-slate-400">faan</p>
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
+                                                        <span className="text-[12px] font-semibold text-slate-700">Total faan</span>
+                                                        <span className="text-sm font-black tabular-nums text-slate-900">{scan.faan ?? 0}</span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="px-4 py-8 text-center">
+                                                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                                                        <SlidersIcon className="h-5 w-5" />
+                                                    </div>
+                                                    <p className="mt-3 text-sm font-semibold text-slate-700">Belum ada faan terhitung</p>
+                                                    <p className="mx-auto mt-1 max-w-xs text-[11px] leading-5 text-slate-500">
+                                                        Nilai faan aturan Chicken Hand saat ini 0. Kemenangan tetap sah selama susunan membentuk tangan menang.
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </section>
                                     </div>
                                 )}
                             </SectionCard>
@@ -1723,29 +2078,109 @@ export default function HasilPoint({
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                             <StarIcon />
                         </span>
-                        <div>
+                        <div className="min-w-0 flex-1">
                             <h2 className="text-sm font-bold text-slate-900">Konfirmasi hasil scan?</h2>
-                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                                {modeFaan && (
-                                    <>
-                                        Hasil {aturanPoint?.nama || 'aturan aktif'} sebesar{' '}
-                                        <span className="font-bold text-emerald-700">{scan.faan} {satuanNilai}</span>.{' '}
-                                    </>
-                                )}
-                                {modePenilaian === 'pb_orama' ? 'Match' : 'Point'} sebesar{' '}
-                                <span className="font-bold text-emerald-700">{scan.points} {modePenilaian === 'pb_orama' ? 'match' : 'point'}</span>{' '}
-                                akan ditambahkan ke{' '}
-                                <span className="font-bold text-slate-800">
-                                    {pemenang?.kamu ? 'akunmu' : (pemenang?.nama ?? 'pemenang yang dipilih')}
-                                </span>{' '}
-                                setelah kamu menyetujui susunan ini.
-                            </p>
+                            {modePenilaian === 'chicken' ? (
+                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                    <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
+                                    memakai pembayaran nilai tetap; faan hanya rincian. Total{' '}
+                                    <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
+                                    akan ditambahkan ke{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
+                                    setelah kamu menyetujui susunan ini.
+                                </p>
+                            ) : modePenilaian === 'pb_orama' ? (
+                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                    <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
+                                    menghasilkan{' '}
+                                    <span className="font-bold text-emerald-700">{scan.faan ?? 0} poin ORAMA</span>. Match{' '}
+                                    <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang}</span>{' '}
+                                    akan ditambahkan ke{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
+                                    setelah kamu menyetujui susunan ini.
+                                </p>
+                            ) : (
+                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                    <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
+                                    menghasilkan{' '}
+                                    <span className="font-bold text-emerald-700">{scan.faan ?? 0} faan</span>. Total pembayaran{' '}
+                                    <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
+                                    akan ditambahkan ke{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
+                                    setelah kamu menyetujui susunan ini.
+                                </p>
+                            )}
                         </div>
                     </div>
 
+                    {modePenilaian === 'hk' && (
+                        pembayaranPratinjau ? (
+                            <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-relaxed text-slate-600">
+                                <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">
+                                    Hitungan pembayaran HK Klasik
+                                </p>
+                                <p className="mt-1 font-bold text-slate-700">{pembayaranPratinjau.label}</p>
+                                {pembayaranPratinjau.jenis === 'makan_buangan' ? (
+                                    <div className="mt-1.5 space-y-1">
+                                        <p>Pembuang membayar <strong className="text-slate-800">{pembayaranPratinjau.pembuang}</strong></p>
+                                        <p>{pembayaranPratinjau.jumlah_lainnya ?? 2} pemain lain masing-masing membayar <strong className="text-slate-800">{pembayaranPratinjau.lainnya}</strong></p>
+                                        <p className="font-bold text-emerald-700">
+                                            Pemenang menerima +{pembayaranPratinjau.total} point
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="mt-1.5 space-y-1">
+                                        <p>Tiap lawan membayar <strong className="text-slate-800">{pembayaranPratinjau.per_lawan}</strong></p>
+                                        <p>{pembayaranPratinjau.jumlah_lawan ?? 3} lawan × {pembayaranPratinjau.per_lawan}</p>
+                                        <p className="font-bold text-emerald-700">
+                                            Pemenang menerima +{pembayaranPratinjau.total} point
+                                        </p>
+                                    </div>
+                                )}
+                                {pembayaranPoint?.nama && (
+                                    <p className="mt-1.5 text-[10px] text-slate-400">Aturan pembayaran: {pembayaranPoint.nama}</p>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+                                <p className="font-bold text-slate-700">Tidak ada aturan pembayaran terpasang</p>
+                                <p className="mt-1">
+                                    Pemenang +{scan.points ?? 0} point; tidak ada pemotongan pembayaran.
+                                </p>
+                            </div>
+                        )
+                    )}
+
+                    {modePenilaian === 'chicken' && (
+                        <RincianPembayaranMeja
+                            anggota={daftarMain}
+                            pemenang={pemenang}
+                            scan={scan}
+                            pembayaranPratinjau={pembayaranPratinjau}
+                            kapasitasMeja={kapasitasMeja}
+                            totalPemenang={nilaiDitambahkanPemenang}
+                        />
+                    )}
+
+                    {modePenilaian === 'pb_orama' && pembayaranPoint && (
+                        <div className="mt-4 rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 p-3 text-xs leading-relaxed text-slate-600">
+                            <p className="text-[10px] font-black uppercase tracking-wide text-fuchsia-700">Ketentuan pembayaran ORAMA</p>
+                            <p className="mt-1 font-bold text-slate-700">{pembayaranPoint.nama}</p>
+                            <div className="mt-1.5 space-y-1">
+                                <p className="font-bold text-fuchsia-700">Pemenang menerima +{nilaiDitambahkanPemenang} match</p>
+                                <p>Poin ORAMA dasar: <strong className="text-slate-800">{scan.faan ?? 0}</strong></p>
+                                <p>{makanBuangan ? pembayaranPoint.pembuang : pembayaranPoint.tarikSendiri}</p>
+                                {makanBuangan && <p>{pembayaranPoint.lainnya}</p>}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="mt-4 grid grid-cols-2 gap-2">
                         <StatKecil label={modePenilaian === 'pb_orama' ? 'Poin ORAMA' : 'Faan'} nilai={scan.faan ?? 0} tone="fuchsia" />
-                        <StatKecil label={modePenilaian === 'pb_orama' ? 'Match' : 'Point'} nilai={scan.points ?? 0} />
+                        <StatKecil
+                            label={modePenilaian === 'pb_orama' ? 'Match pemenang' : modePenilaian === 'hk' ? 'Point pemenang' : 'Pembayaran pemenang'}
+                            nilai={nilaiDitambahkanPemenang}
+                        />
                     </div>
 
                     <div className="mt-5 flex gap-2">

@@ -8,6 +8,7 @@ use App\Models\Aturanmahjong;
 use App\Models\Aturanpembayaran;
 use App\Models\Faanhand;
 use App\Services\AturanFaanService;
+use App\Services\MahjongCombinationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,8 +140,10 @@ class AturanMahjongController extends Controller
     {
         $validated = $request->validate($this->wizardValidasi(), $this->wizardPesanValidasi());
 
-        $minimal = (int) $validated['minimal_faan'];
-        $batas = (int) $validated['batas_faan'];
+        $chicken = $validated['sistem_penilaian'] === MahjongCombinationService::MODE_CHICKEN;
+
+        $minimal = $chicken ? 0 : (int) $validated['minimal_faan'];
+        $batas = $chicken ? 0 : (int) $validated['batas_faan'];
         $minimalPoint = max(0, (int) ($validated['minimal_point'] ?? 0));
         $maksimalPoint = $validated['maksimal_point'] ?? null;
         $maksimalPoint = $maksimalPoint === null || $maksimalPoint === ''
@@ -160,10 +163,10 @@ class AturanMahjongController extends Controller
         }
 
         $aktif = $request->boolean('is_active');
-        $hitungKelipatan = $request->boolean('hitung_kelipatan');
+        $hitungKelipatan = $chicken ? false : $request->boolean('hitung_kelipatan');
         $poinDasar = max(1, (int) ($validated['poin_dasar'] ?? 1));
         $pangkat = max(1.0, (float) ($validated['pangkat'] ?? 2));
-        $faanDasar = max(0, (int) ($validated['faan_dasar'] ?? 0));
+        $faanDasar = $chicken ? 0 : max(0, (int) ($validated['faan_dasar'] ?? 0));
         $pilihan = collect($validated['faan_pilihan'] ?? [])
             ->unique('id_faan_sumber')
             ->values();
@@ -180,7 +183,22 @@ class AturanMahjongController extends Controller
             $namaPembayaran = $validated['nama_aturan'].' - Pembayaran';
         }
 
-        DB::transaction(function () use ($validated, $minimal, $batas, $minimalPoint, $maksimalPoint, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $polaBuangan, $polaZimo, $namaPembayaran): void {
+        $nilaiPembayaran = $chicken
+            ? [
+                'kali_tarik_sendiri' => 0,
+                'tetap_tarik_sendiri' => max(0, (int) ($validated['tetap_tarik_sendiri'] ?? 6)),
+                'kali_pembuang' => 0,
+                'tetap_pembuang' => max(0, (int) ($validated['tetap_pembuang'] ?? 6)),
+                'kali_lainnya' => 0,
+                'tetap_lainnya' => max(0, (int) ($validated['tetap_lainnya'] ?? 4)),
+                'mode_pembayaran' => ($validated['mode_pembayaran'] ?? 'transfer') === 'additive' ? 'additive' : 'transfer',
+            ]
+            : [
+                ...Aturanpembayaran::POLA_BUANGAN[$polaBuangan]['nilai'],
+                ...Aturanpembayaran::POLA_ZIMO[$polaZimo]['nilai'],
+            ];
+
+        DB::transaction(function () use ($validated, $minimal, $batas, $minimalPoint, $maksimalPoint, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $namaPembayaran, $nilaiPembayaran): void {
             $aturan = Aturanmahjong::create([
                 'kode' => $this->kodeMahjongBaru(),
                 'nama_aturan' => $validated['nama_aturan'],
@@ -221,7 +239,9 @@ class AturanMahjongController extends Controller
                     'menggantikan' => $sumber->menggantikan,
                     'per_kejadian' => $sumber->per_kejadian,
                     'faan_asli' => $sumber->faan_asli,
-                    'faan' => (string) $item['faan'],
+                    'faan' => $validated['sistem_penilaian'] === MahjongCombinationService::MODE_CHICKEN
+                        ? '0'
+                        : (string) $item['faan'],
                     'point_pakai_joker' => $item['point_pakai_joker'] ?? $sumber->point_pakai_joker,
                 ]);
             }
@@ -236,8 +256,7 @@ class AturanMahjongController extends Controller
                     'nama' => $namaPembayaran,
                     'pengali_nilai' => 1,
                     'is_active' => true,
-                    ...Aturanpembayaran::POLA_BUANGAN[$polaBuangan]['nilai'],
-                    ...Aturanpembayaran::POLA_ZIMO[$polaZimo]['nilai'],
+                    ...$nilaiPembayaran,
                 ]);
             }
         });
@@ -351,6 +370,10 @@ class AturanMahjongController extends Controller
             'nama_pembayaran' => ['nullable', 'string', 'max:100'],
             'pola_buangan' => ['nullable', 'string', Rule::in(array_keys(Aturanpembayaran::POLA_BUANGAN))],
             'pola_zimo' => ['nullable', 'string', Rule::in(array_keys(Aturanpembayaran::POLA_ZIMO))],
+            'tetap_tarik_sendiri' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'tetap_pembuang' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'tetap_lainnya' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'mode_pembayaran' => ['nullable', 'string', 'in:transfer,additive'],
         ];
     }
 

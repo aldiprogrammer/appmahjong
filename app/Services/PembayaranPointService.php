@@ -70,6 +70,23 @@ class PembayaranPointService
             $anggotaMeja,
         )));
         $nilaiDasar = (int) $scan->points;
+
+        // Chicken Hand additive: pemenang menerima nilai tetap, tidak ada
+        // pemotongan ke pembuang/pemain lain. Baik Zimo maupun HU bisa
+        // memiliki total masuk sendiri sesuai aturan admin.
+        if ($this->modeAdditive($aturan)) {
+            $total = $scan->sumber_kemenangan === self::MAKAN_BUANGAN
+                ? max(0, (int) $aturan->tetap_pembuang)
+                : max(0, (int) $aturan->tetap_tarik_sendiri);
+
+            return [
+                'ok' => true,
+                'message' => null,
+                'transfers' => [],
+                'total' => $total,
+            ];
+        }
+
         $transfer = [];
 
         if ($scan->sumber_kemenangan === self::MAKAN_BUANGAN) {
@@ -128,6 +145,85 @@ class PembayaranPointService
         ];
     }
 
+    private function modeAdditive(Aturanpembayaran $aturan): bool
+    {
+        return ($aturan->mode_pembayaran ?? Aturanpembayaran::MODE_TRANSFER) === Aturanpembayaran::MODE_ADDITIVE
+            && ($aturan->aturanMahjong?->sistem_penilaian ?? '') === MahjongCombinationService::MODE_CHICKEN;
+    }
+
+    /**
+     * Pratinjau nilai yang akan dibayar pada scan ini tanpa mengubah point.
+     * Dipakai halaman hasil agar pemain melihat hitungan zimo/HU sebelum
+     * konfirmasi. Nilai mengikuti aturan pembayaran yang aktif.
+     *
+     * @param  array<int, string>  $anggotaMeja
+     * @return array{jenis: string, label: string, mode?: string, tanpa_minus?: bool, per_lawan?: int, jumlah_lawan?: int, pembuang?: int, lainnya?: int, jumlah_lainnya?: int, total: int}|null
+     */
+    public function pratinjau(MahjongScan $scan, ?Aturanmahjong $aturan = null, array $anggotaMeja = []): ?array
+    {
+        $aturan = $this->aturanAktif($aturan);
+
+        if ($aturan === null || ! $scan->is_winning_hand) {
+            return null;
+        }
+
+        if (($aturan->aturanMahjong?->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            return null;
+        }
+
+        $anggota = array_values(array_unique(array_map(
+            fn (mixed $id): string => (string) $id,
+            $anggotaMeja,
+        )));
+
+        // Tanpa daftar peserta, pakai meja penuh. Pemanggilan nyata dari
+        // halaman user mengirim daftar main supaya pembagian mengikuti
+        // jumlah pemain yang benar.
+        $jumlahPemain = count($anggota) > 0 ? count($anggota) : 4;
+
+        $makanBuangan = $scan->sumber_kemenangan === self::MAKAN_BUANGAN;
+
+        if ($this->modeAdditive($aturan)) {
+            $total = max(0, (int) ($makanBuangan ? $aturan->tetap_pembuang : $aturan->tetap_tarik_sendiri));
+
+            return [
+                'jenis' => $makanBuangan ? self::MAKAN_BUANGAN : 'tarik_sendiri',
+                'label' => $makanBuangan ? 'Makan buangan (HU)' : 'Zimo (tarik sendiri)',
+                'mode' => Aturanpembayaran::MODE_ADDITIVE,
+                'tanpa_minus' => true,
+                'total' => $total,
+            ];
+        }
+
+        $nilaiDasar = (int) $scan->points;
+
+        if ($makanBuangan) {
+            $pembuang = max(0, $nilaiDasar * (int) $aturan->kali_pembuang + (int) $aturan->tetap_pembuang);
+            $lainnya = max(0, $nilaiDasar * (int) $aturan->kali_lainnya + (int) $aturan->tetap_lainnya);
+            $jumlahLainnya = max(0, $jumlahPemain - 2);
+
+            return [
+                'jenis' => self::MAKAN_BUANGAN,
+                'label' => 'Makan buangan (HU)',
+                'pembuang' => $pembuang,
+                'lainnya' => $lainnya,
+                'jumlah_lainnya' => $jumlahLainnya,
+                'total' => $pembuang + ($lainnya * $jumlahLainnya),
+            ];
+        }
+
+        $perLawan = max(0, $nilaiDasar * (int) $aturan->kali_tarik_sendiri + (int) $aturan->tetap_tarik_sendiri);
+        $jumlahLawan = max(0, $jumlahPemain - 1);
+
+        return [
+            'jenis' => 'tarik_sendiri',
+            'label' => 'Zimo (tarik sendiri)',
+            'per_lawan' => $perLawan,
+            'jumlah_lawan' => $jumlahLawan,
+            'total' => $perLawan * $jumlahLawan,
+        ];
+    }
+
     /**
      * @return array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null
      */
@@ -150,6 +246,27 @@ class PembayaranPointService
                 'tarikSendiri' => 'Pemenang +'.$kaliZimo.'× poin; lawan tidak berkurang',
                 'pembuang' => 'Makan Buangan (HU): pemenang +'.$kaliMakanBuangan.'× poin; pembuang 0; dua pemain lain +'.$kaliLainnya.'×',
                 'lainnya' => 'Dua pemain lain mendapat +'.$kaliLainnya.'× poin saat HU; pemenang +'.$kaliMakanBuangan.'×',
+            ];
+        }
+
+        if (($aturan->mode_pembayaran ?? Aturanpembayaran::MODE_TRANSFER) === Aturanpembayaran::MODE_ADDITIVE
+            && ($aturan->aturanMahjong?->sistem_penilaian ?? '') === MahjongCombinationService::MODE_CHICKEN) {
+            return [
+                'nama' => (string) $aturan->nama,
+                'nilai' => 'Pemenang +X; tidak ada pengurangan pemain lain',
+                'tarikSendiri' => 'Zimo pemenang +'.(int) $aturan->tetap_tarik_sendiri,
+                'pembuang' => 'Makan buangan pemenang +'.(int) $aturan->tetap_pembuang.'; pembuang/pemain lain tidak minus',
+                'lainnya' => 'Tidak ada pembayaran keluar',
+            ];
+        }
+
+        if (($aturan->aturanMahjong?->sistem_penilaian ?? '') === MahjongCombinationService::MODE_CHICKEN) {
+            return [
+                'nama' => (string) $aturan->nama,
+                'nilai' => 'Nilai tetap (faan tidak dihitung)',
+                'tarikSendiri' => 'Tiap lawan membayar '.(int) $aturan->tetap_tarik_sendiri,
+                'pembuang' => 'Pembuang membayar '.(int) $aturan->tetap_pembuang,
+                'lainnya' => 'Dua pemain lain masing-masing membayar '.(int) $aturan->tetap_lainnya,
             ];
         }
 

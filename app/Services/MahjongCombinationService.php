@@ -192,6 +192,31 @@ class MahjongCombinationService
             default => $this->analisaChicken($hand, $flowers, $this->normalisasiOpsiHk($opsi)['seat_wind']),
         };
 
+        // Chicken Hand tetap memakai deteksi susunan sendiri untuk kemenangan
+        // dan pembayaran. Namun rincian faan mengikuti pola faan hand (mis.
+        // All Chows 1 faan, No Flowers 1 faan), bukan menjumlah nilai per meld.
+        // Dengan begitu halaman hasil menampilkan faan yang sama seperti HK
+        // tanpa mengubah nominal pembayaran tetap.
+        if ($mode === self::MODE_CHICKEN) {
+            if ($hasil['is_winning_hand']) {
+                $hasilFaan = $this->analisaHk(
+                    $hand,
+                    $this->normalisasiOpsiHk($opsi),
+                    $flowers,
+                    self::MODE_CHICKEN,
+                );
+
+                // Jangan pakai faan hasil HK karena mode chicken memakai
+                // batas_faan 0. Ambil rinciannya lalu jumlahkan langsung.
+                $details = $hasilFaan['faan_details'] ?? [];
+                $hasil['faan_details'] = $details;
+                $hasil['faan'] = (int) array_sum(array_column($details, 'faan'));
+            } else {
+                $hasil['faan'] = 0;
+                $hasil['faan_details'] = [];
+            }
+        }
+
         $hasil['tiles'] = $semua;
         $hasil['flowers'] = $flowers;
 
@@ -313,6 +338,33 @@ class MahjongCombinationService
             'label' => 'Set bunga kursi '.self::LABEL_KARTU[$seatWind ?? 'z1'],
             'tiles' => $bungaSendiri,
         ];
+
+        // Chicken Hand tetap mengenali bentuk khusus yang sama seperti HK
+        // Klasik supaya susunan yang sah tidak ditolak hanya karena faan tidak
+        // dipakai.
+        if ($this->tigaBelasYatim($counts)) {
+            $combinations = [$this->kombinasiKhusus('十三么 (Thirteen Orphans)', $tiles)];
+            $pesan = 'Winning hand: tiga belas yatim (Thirteen Orphans).';
+
+            if ($bonusBunga > 0) {
+                $combinations[] = $kombinasiBunga;
+                $pesan .= ' Set bunga kursi +'.$bonusBunga.' point.';
+            }
+
+            return $this->hasil($tiles, true, $combinations, [], $pesan, self::MODE_CHICKEN, null, [], $bonusBunga);
+        }
+
+        if ($this->sembilanGerbang($counts)) {
+            $combinations = [$this->kombinasiKhusus('九子連環 (Nine Gates)', $tiles)];
+            $pesan = 'Winning hand: sembilan gerbang (Nine Gates).';
+
+            if ($bonusBunga > 0) {
+                $combinations[] = $kombinasiBunga;
+                $pesan .= ' Set bunga kursi +'.$bonusBunga.' point.';
+            }
+
+            return $this->hasil($tiles, true, $combinations, [], $pesan, self::MODE_CHICKEN, null, [], $bonusBunga);
+        }
 
         if ($this->tujuhPasang($counts, count($tiles))) {
             $combinations = [];
@@ -3051,7 +3103,7 @@ class MahjongCombinationService
             'unmatched' => $unmatched,
             'message' => $message,
             'scoring_mode' => $mode,
-            'faan' => in_array($mode, [self::MODE_HK, self::MODE_PB_ORAMA], true) ? $faan : null,
+            'faan' => $faan ?? (int) array_sum(array_column($faanDetails, 'faan')),
             'faan_details' => $faanDetails,
         ];
     }
