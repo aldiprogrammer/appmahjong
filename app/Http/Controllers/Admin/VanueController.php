@@ -8,6 +8,8 @@ use App\Models\Vanue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -47,6 +49,7 @@ class VanueController extends Controller
         }
 
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         $validated['logo'] = $request->file('logo')->store('vanues', 'public');
 
@@ -68,6 +71,7 @@ class VanueController extends Controller
         $this->batasiAksesVanue($request, (int) $vanue->id);
 
         $validated = $request->validate($this->aturanValidasi(false), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         if ($request->hasFile('logo')) {
             if ($vanue->logo) {
@@ -152,6 +156,9 @@ class VanueController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'status' => ['nullable', 'in:aktif,nonaktif'],
+            'aturan_main_mode' => ['nullable', 'string', Rule::in(['tetap', 'bebas'])],
+            'aturan_main_default' => ['nullable', 'string', 'max:255'],
+            'aturan_main_options_text' => ['nullable', 'string', 'max:1000'],
             'logo' => [$logoWajib ? 'required' : 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'banner' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];
@@ -174,6 +181,9 @@ class VanueController extends Controller
             'longitude.numeric' => 'Longitude harus berupa angka.',
             'longitude.between' => 'Longitude harus di antara -180 sampai 180.',
             'status.in' => 'Status venue tidak valid.',
+            'aturan_main_mode.in' => 'Mode aturan main venue tidak valid.',
+            'aturan_main_default.max' => 'Aturan main venue maksimal 255 karakter.',
+            'aturan_main_options_text.max' => 'Daftar aturan main venue terlalu panjang.',
             'logo.required' => 'Logo venue wajib diunggah.',
             'logo.image' => 'File logo harus berupa gambar.',
             'logo.mimes' => 'Logo harus berformat JPG, JPEG, PNG, atau WEBP.',
@@ -182,5 +192,35 @@ class VanueController extends Controller
             'banner.mimes' => 'Banner harus berformat JPG, JPEG, PNG, atau WEBP.',
             'banner.max' => 'Ukuran banner maksimal 5 MB.',
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function normalisasiAturanMain(array $validated): array
+    {
+        $mode = (string) ($validated['aturan_main_mode'] ?? 'tetap');
+        $opsi = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['aturan_main_options_text'] ?? '')))
+            ->map(fn ($item) => trim((string) $item))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $validated['aturan_main_mode'] = in_array($mode, ['tetap', 'bebas'], true) ? $mode : 'tetap';
+        $validated['aturan_main_default'] = $validated['aturan_main_mode'] === 'tetap'
+            ? (trim((string) ($validated['aturan_main_default'] ?? '')) ?: null)
+            : null;
+        $validated['aturan_main_options'] = $validated['aturan_main_mode'] === 'bebas' ? $opsi : null;
+        unset($validated['aturan_main_options_text']);
+
+        if ($validated['aturan_main_mode'] === 'bebas' && $opsi === []) {
+            throw ValidationException::withMessages([
+                'aturan_main_options_text' => 'Isi minimal satu pilihan aturan main venue (satu baris satu aturan).',
+            ]);
+        }
+
+        return $validated;
     }
 }

@@ -99,6 +99,7 @@ class AdminMejaTest extends TestCase
                 'kode_meja' => 'MJ-01',
                 'nama_meja' => 'Meja VIP 1',
                 'vanue_id' => $vanue->id,
+                'aturan_main_mode' => 'ikut_venue',
             ])
             ->assertRedirect(route('admin.mejas.index'))
             ->assertSessionHasNoErrors();
@@ -186,6 +187,7 @@ class AdminMejaTest extends TestCase
                 'kode_meja' => 'MJ-JKT-2',
                 'nama_meja' => 'Meja Jakarta VIP',
                 'vanue_id' => $jakarta->id,
+                'aturan_main_mode' => 'ikut_venue',
             ])
             ->assertRedirect(route('admin.mejas.index'))
             ->assertSessionHasNoErrors();
@@ -195,6 +197,7 @@ class AdminMejaTest extends TestCase
                 'kode_meja' => 'MJ-JKT-2',
                 'nama_meja' => 'Meja Jakarta VIP',
                 'vanue_id' => $surabaya->id,
+                'aturan_main_mode' => 'ikut_venue',
             ])
             ->assertForbidden();
 

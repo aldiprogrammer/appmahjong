@@ -195,6 +195,15 @@ function PrinterMenuIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function QrCodeVenueIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 3.75 9.375v-4.5ZM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 0 1-1.125-1.125v-4.5ZM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0 1 13.5 9.375v-4.5Z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 6.75h.008v.008H6.75V6.75Zm0 9.75h.008v.008H6.75v-.008Zm9.75-9.75h.008v.008h-.008V6.75ZM13.5 13.5h1.125m1.125 0H18m-4.5 2.25H15m1.5 0h.75m-3.75 2.25H15m1.5 0H18m0-2.25v2.25m0-6.75V15" />
+        </svg>
+    );
+}
+
 function SuplayerFoodIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
@@ -228,6 +237,14 @@ function PostIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function PanggilanStaffIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0M3.124 7.5A8.969 8.969 0 0 1 5.292 3m13.416 0a8.969 8.969 0 0 1 2.168 4.5" />
+        </svg>
+    );
+}
+
 /**
  * Ikon tiap menu panel admin. Kuncinya sama dengan kunci pada prop `adminMenus`
  * (segmen nama rute setelah "admin.").
@@ -235,6 +252,7 @@ function PostIcon({ className = 'h-5 w-5' }) {
 const menuIcons = {
     dashboard: DashboardIcon,
     kasir: KasirIcon,
+    'panggilan-staffs': PanggilanStaffIcon,
     mejas: MejaIcon,
     vanues: VenueIcon,
     'jam-mains': JamMainIcon,
@@ -256,6 +274,7 @@ const menuIcons = {
     vouchers: VoucherIcon,
     admins: AdminIcon,
     printers: PrinterMenuIcon,
+    qrcodevenues: QrCodeVenueIcon,
     'suplayer-foods': SuplayerFoodIcon,
     pembayarans: PembayaranIcon,
     'verifikasi-whatsapps': VerifikasiWhatsappIcon,
@@ -303,6 +322,10 @@ const menuGroups = {
         icon: VoucherIcon,
     },
     printers: {
+        label: 'Pengaturan',
+        icon: PrinterMenuIcon,
+    },
+    qrcodevenues: {
         label: 'Pengaturan',
         icon: PrinterMenuIcon,
     },

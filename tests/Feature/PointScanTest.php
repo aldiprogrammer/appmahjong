@@ -13,6 +13,7 @@ use App\Models\Pengguna;
 use App\Models\Rank;
 use App\Models\TemanBermain;
 use App\Services\MahjongCombinationService;
+use App\Services\PbOrmaScoringService;
 use Database\Seeders\FaanRuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -27,6 +28,12 @@ class PointScanTest extends TestCase
     use RefreshDatabase;
 
     private const WINNING_TILES = ['w1', 'w2', 'w3', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z1', 'z1', 'z1', 't9', 't9'];
+
+    /**
+     * Tangan dengan kondisi faan berlimpah (full flush + all pungs = 10 faan)
+     * agar point PB ORAMA tidak nol dan batas minimal/maksimal bisa diuji.
+     */
+    private const PB_TILES = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
 
     public function test_service_mendeteksi_winning_hand_dan_menghitung_point(): void
     {
@@ -483,6 +490,26 @@ class PointScanTest extends TestCase
         $this->assertTrue($hasil['is_winning_hand']);
         $this->assertSame(5, $hasil['faan']);
         $this->assertSame(32, $hasil['points']);
+    }
+
+    public function test_hk_sistem_point_memakai_poin_dasar_dan_pangkat_dari_aturan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Aturandasarfaan::query()->update([
+            'hitung_kelipatan' => true,
+            'poin_dasar' => 8,
+            'pangkat' => 2,
+            'faan_dasar' => 1,
+        ]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa([
+            'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1', 'f5',
+        ], MahjongCombinationService::MODE_HK, ['seat_wind' => 'z1']);
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(5, $hasil['faan']);
+        $this->assertSame(128, $hasil['points']);
     }
 
     public function test_hk_kelipatan_mengubah_limit_tiga_belas_faan_menjadi_delapan_ribu_poin(): void
@@ -3110,7 +3137,7 @@ class PointScanTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('User/HasilPoint')
                 ->where('pembayaranPoint.nama', 'HK pembuang dua kali')
-                ->where('pembayaranPoint.nilai', 'Point hasil scan × 2')
+                ->where('pembayaranPoint.nilai', 'Point hasil scan')
                 ->where('pembayaranPoint.tarikSendiri', '1× nilai + 3')
                 ->where('pembayaranPoint.pembuang', '2× nilai')
                 ->where('pembayaranPoint.lainnya', '1× nilai')
@@ -3139,5 +3166,371 @@ class PointScanTest extends TestCase
             ->get(route('point.hasil'))
             ->assertRedirect(route('point'))
             ->assertSessionHas('error', 'Belum ada susunan mahjong yang menunggu diperiksa.');
+    }
+
+    public function test_pb_orama_menjumlahkan_point_dari_kondisi_tanpa_faan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $hasilHk = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_HK,
+        );
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(MahjongCombinationService::MODE_PB_ORAMA, $hasil['scoring_mode']);
+        $this->assertSame(10, $hasilHk['faan']);
+
+        // ORAMA menjumlahkan poin dari kombinasi ORAMA, bukan menyalin faan HK.
+        $this->assertSame(
+            array_sum(array_column($hasil['faan_details'], 'faan')),
+            $hasil['faan'],
+        );
+        $this->assertSame(
+            app(PbOrmaScoringService::class)->konversiMatchOrma($hasil['faan'], true),
+            $hasil['points'],
+        );
+    }
+
+    public function test_pb_orama_membatasi_point_dengan_maksimal_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => 6,
+            ]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(6, $hasil['faan']);
+        $this->assertSame(
+            app(PbOrmaScoringService::class)->konversiMatchOrma(6, true),
+            $hasil['points'],
+        );
+    }
+
+    public function test_pb_orama_belum_menang_saat_point_di_bawah_minimal_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 999,
+                'maksimal_point' => null,
+            ]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $this->assertFalse($hasil['is_winning_hand']);
+        $this->assertSame(0, $hasil['points']);
+        $this->assertStringContainsString('minimal 999 poin', $hasil['message']);
+    }
+
+    public function test_daftar_kartu_menyediakan_ubin_joker(): void
+    {
+        $kartu = app(MahjongCombinationService::class)->daftarKartu();
+
+        $this->assertContains('joker', array_column($kartu, 'code'));
+    }
+
+    public function test_pb_orama_ubin_joker_mengisi_ubin_yang_kurang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $tiles = self::PB_TILES;
+        $tiles[0] = 'joker';
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            $tiles,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+    }
+
+    public function test_pb_orama_setiap_joker_menambahkan_point_per_joker(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $kategori = Kategorifaan::query()->where('nama', 'Combo Tangan')->firstOrFail();
+        Faanhand::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'id_kategorifaan' => (string) $kategori->id,
+            'kode' => 'setiap-joker',
+            'nama_faan' => 'Setiap Joker',
+            'inggris' => 'Each Joker',
+            'label_hasil' => 'Setiap Joker',
+            'syarat' => [['grup' => 'ubin', 'kunci' => 'setiap_joker', 'opsi' => []]],
+            'is_active' => true,
+            'faan_asli' => '1',
+            'faan' => '1',
+        ]);
+
+        $tiles = self::PB_TILES;
+        $tiles[0] = 'joker';
+        $tiles[1] = 'joker';
+        $tiles[2] = 'joker';
+
+        $dasar = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            $tiles,
+            MahjongCombinationService::MODE_PB_ORAMA,
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertGreaterThan($dasar['faan'], $hasil['faan']);
+        $this->assertNotEmpty(array_filter(
+            $hasil['faan_details'],
+            fn (array $detail): bool => str_contains(strtolower((string) $detail['label']), 'joker'),
+        ));
+    }
+
+    public function test_hk_klasik_dan_chicken_mengabaikan_ubin_joker(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $tiles = self::PB_TILES;
+        $tiles[0] = 'joker';
+
+        $kombinasi = app(MahjongCombinationService::class);
+        $hk = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK);
+        $chicken = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_CHICKEN);
+
+        $this->assertFalse($hk['is_winning_hand']);
+        $this->assertFalse($chicken['is_winning_hand']);
+    }
+
+    public function test_pb_orama_memakai_nilai_pakai_joker_dari_faan_hand(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->whereIn('inggris', ['All Pungs', 'Pure one suit'])
+            ->get()
+            ->each(function (Faanhand $faanHand): void {
+                $faanHand->update($faanHand->inggris === 'All Pungs'
+                    ? ['faan' => 3]
+                    : ['faan' => 15, 'faan_asli' => 25]);
+            });
+
+        $tanpaJoker = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+            ['pakai_joker' => false],
+        );
+
+        $tilesDenganJoker = self::PB_TILES;
+        $tilesDenganJoker[13] = 'j';
+
+        $denganJoker = app(MahjongCombinationService::class)->analisa(
+            $tilesDenganJoker,
+            MahjongCombinationService::MODE_PB_ORAMA,
+            ['pakai_joker' => true],
+        );
+
+        $this->assertTrue($tanpaJoker['is_winning_hand']);
+        $this->assertTrue($denganJoker['is_winning_hand']);
+
+        $detailTanpa = collect($tanpaJoker['faan_details'])->firstWhere('id', 'pure-one-suit');
+        $detailDengan = collect($denganJoker['faan_details'])->firstWhere('id', 'pure-one-suit');
+
+        $this->assertNotNull($detailTanpa);
+        $this->assertNotNull($detailDengan);
+        $this->assertSame(25, $detailTanpa['faan']);
+        $this->assertSame(15, $detailDengan['faan']);
+    }
+
+    public function test_pb_orama_jika_nilai_pakai_joker_kosong_menggunakan_nilai_tanpa_joker(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->whereIn('inggris', ['All Pungs', 'Pure one suit'])
+            ->get()
+            ->each(function (Faanhand $faanHand): void {
+                $faanHand->update($faanHand->inggris === 'All Pungs'
+                    ? ['faan' => 3]
+                    : ['faan' => 15, 'faan_asli' => 0]);
+            });
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+            ['pakai_joker' => true],
+        );
+
+        $detail = collect($hasil['faan_details'])->firstWhere('id', 'pure-one-suit');
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertNotNull($detail);
+        $this->assertSame(25, $detail['faan']);
+    }
+
+    public function test_hk_klasik_tetap_memakai_nilai_saat_pakai_joker(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_HK,
+            ['pakai_joker' => true],
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(10, $hasil['faan']);
+        $this->assertSame(10, $hasil['points']);
+    }
+
+    public function test_kartu_menyimpan_flag_pakai_joker_dan_menghitung_ulang_point_pb_orama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->whereIn('inggris', ['All Pungs', 'Pure one suit'])
+            ->get()
+            ->each(function (Faanhand $faanHand): void {
+                $faanHand->update($faanHand->inggris === 'All Pungs'
+                    ? ['faan' => 3]
+                    : ['faan' => 15, 'faan_asli' => 25]);
+            });
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::PB_TILES, MahjongCombinationService::MODE_PB_ORAMA);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'pakai_joker' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertFalse((bool) $scan->is_using_joker);
+        $poinTanpaJoker = (int) $scan->points;
+        $this->assertGreaterThan(0, $poinTanpaJoker);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'pakai_joker' => 1,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertTrue((bool) $scan->is_using_joker);
+        $this->assertSame($poinTanpaJoker, (int) $scan->points);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('is_using_joker', true)
+            );
+    }
+
+    public function test_hk_klasik_tetap_memakai_batas_faan_saat_aturan_pb_orama_ada(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_faan' => 3,
+                'batas_faan' => 13,
+                'minimal_point' => 999,
+            ]);
+
+        $hasil = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_HK,
+        );
+
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertSame(MahjongCombinationService::MODE_HK, $hasil['scoring_mode']);
+        $this->assertSame(10, $hasil['faan']);
     }
 }

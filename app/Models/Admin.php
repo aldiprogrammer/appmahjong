@@ -21,6 +21,7 @@ class Admin extends Model
         'dashboard' => 'Dashboard',
         'bookings' => 'Booking',
         'kasir' => 'Kasir',
+        'panggilan-staffs' => 'Panggil Staff',
         'mejas' => 'Meja',
         'vanues' => 'Venue',
         'jam-mains' => 'Jam Main',
@@ -42,6 +43,7 @@ class Admin extends Model
         'vouchers' => 'Voucher',
         'admins' => 'Akun Admin',
         'printers' => 'Printer',
+        'qrcodevenues' => 'QR Code Venue',
         'pembayarans' => 'Pembayaran',
         'verifikasi-whatsapps' => 'Verifikasi WhatsApp',
     ];

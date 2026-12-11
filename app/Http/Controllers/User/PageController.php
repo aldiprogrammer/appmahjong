@@ -11,6 +11,7 @@ use App\Models\Meja;
 use App\Models\Menu;
 use App\Models\NotifikasiBooking;
 use App\Models\paket_hargajammain;
+use App\Models\PanggilanStaff;
 use App\Models\Pembayaran;
 use App\Models\Pengguna;
 use App\Models\Post;
@@ -57,14 +58,61 @@ class PageController extends Controller
     {
         $pengguna = $this->currentPengguna($request);
 
+        $panggilanStaffTerakhir = null;
+        $panggilan = null;
+
+        if ($pengguna?->kode_user) {
+            $panggilan = PanggilanStaff::query()
+                ->with('vanue:id,nama')
+                ->where('kode_user', $pengguna->kode_user)
+                ->where('status', PanggilanStaff::STATUS_BARU)
+                ->latest('jam_panggilan')
+                ->first();
+        }
+
+        if (! $panggilan) {
+            $sessionId = $request->session()->get('panggilan_staff_terakhir_id');
+
+            if ($sessionId) {
+                $panggilan = PanggilanStaff::query()
+                    ->with('vanue:id,nama')
+                    ->whereKey($sessionId)
+                    ->where('status', PanggilanStaff::STATUS_BARU)
+                    ->first();
+            }
+        }
+
+        if ($panggilan) {
+            $panggilanStaffTerakhir = [
+                'id' => $panggilan->id,
+                'vanue_id' => $panggilan->vanue_id,
+                'vanue_nama' => $panggilan->vanue?->nama,
+                'jenis_panggilan' => $panggilan->jenis_panggilan,
+                'label' => $panggilan->labelJenis(),
+                'nomor_meja' => $panggilan->nomor_meja,
+                'jam_panggilan' => $panggilan->jam_panggilan?->format('H:i'),
+                'status' => $panggilan->status,
+            ];
+        }
+
+        $vanues = Vanue::query()
+            ->where('status', Vanue::STATUS_AKTIF)
+            ->orderBy('nama')
+            ->get(['id', 'nama']);
+
         return Inertia::render('User/Home', [
             'pengguna' => $pengguna,
             'mejas' => Meja::query()->orderBy('nama_meja')->take(4)->get(['id', 'kode_meja', 'nama_meja']),
+            'vanues' => $vanues,
+            'mejasPanggilStaff' => Meja::query()
+                ->orderBy('nama_meja')
+                ->get(['id', 'kode_meja', 'nama_meja', 'vanue_id']),
             'hargas' => hargajammain::query()
                 ->orderBy('hari')
                 ->orderBy('harga')
                 ->take(4)
                 ->get(),
+            'panggilanStaffTerakhir' => $panggilanStaffTerakhir,
         ]);
     }
 
@@ -210,7 +258,19 @@ class PageController extends Controller
             // Bila hanya ada satu venue aktif, halaman langsung membuka pilihan
             // meja venue tersebut tanpa melewati langkah pilih venue.
             'vanueAwalId' => $vanues->count() === 1 ? (string) $vanues->first()->id : null,
-            'mejas' => Inertia::defer(fn () => Meja::query()->orderBy('nama_meja')->get(['id', 'kode_meja', 'nama_meja', 'vanue_id'])),
+            'mejas' => Inertia::defer(fn () => Meja::query()->with('vanue:id,aturan_main_mode,aturan_main_default,aturan_main_options')->orderBy('nama_meja')->get(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'aturan_main_mode', 'aturan_main', 'aturan_main_options'])->map(function (Meja $meja): array {
+                $efektif = $meja->aturanMainEfektif();
+
+                return [
+                    'id' => $meja->id,
+                    'kode_meja' => $meja->kode_meja,
+                    'nama_meja' => $meja->nama_meja,
+                    'vanue_id' => $meja->vanue_id,
+                    'aturan_main_mode' => $efektif['mode'],
+                    'aturan_main' => $efektif['fixed'],
+                    'aturan_main_options' => $efektif['options'],
+                ];
+            })->values()),
             'jamMains' => Inertia::defer(fn () => jam_main::query()
                 ->where('status', 'aktif')
                 ->orderBy('jam_mulai')
@@ -268,6 +328,7 @@ class PageController extends Controller
             'kode_voucher' => ['nullable', 'string', 'max:50'],
             'tipe_booking' => ['nullable', 'string', Rule::in(['public', 'private'])],
             'kode_pembayaran' => ['nullable', 'string', 'max:100'],
+            'aturan_main' => ['nullable', 'string', 'max:255'],
         ]);
 
         $pengguna = $this->currentPengguna($request);
@@ -283,6 +344,9 @@ class PageController extends Controller
         }
 
         $validated['tipe_booking'] = $this->resolveTipeBooking($validated['tipe_booking'] ?? null);
+
+        $meja = Meja::query()->with('vanue:id,aturan_main_mode,aturan_main_default,aturan_main_options')->findOrFail($validated['meja_id']);
+        $validated['aturan_main'] = $this->resolveAturanMainBooking($meja, $validated['aturan_main'] ?? null);
 
         if (filled($validated['kode_pembayaran'] ?? null)) {
             return $this->tambahSesiPembayaran($validated, $pengguna, (string) $validated['kode_pembayaran']);
@@ -300,6 +364,7 @@ class PageController extends Controller
             'tgl_main' => (string) $validated['tgl_main'],
             'kode_voucher' => $validated['kode_voucher'] ?? null,
             'tipe_booking' => $validated['tipe_booking'] ?? null,
+            'aturan_main' => $validated['aturan_main'],
             'kode_pembayaran' => $kodePembayaran,
             'kode_room' => $rincian['kode_room'],
             'dibuat_pada' => now()->toDateTimeString(),
@@ -510,6 +575,7 @@ class PageController extends Controller
                     'nama_pengguna' => $pertama->nama_pengguna,
                     'no_wa' => $pertama->no_wa,
                     'id_meja' => $sesi['id_meja'],
+                    'aturan_main' => $pertama->aturan_main,
                     'jam_mulai' => $sesi['jam_mulai'],
                     'jam_selesai' => $sesi['jam_selesai'],
                     'tgl_main' => $sesi['tgl_main'],
@@ -865,7 +931,7 @@ class PageController extends Controller
 
     /**
      * @param  array<string, mixed>  $draft
-     * @return array{meja_id:string, jam_main_ids:array<int,string>, tgl_main:string, kode_voucher:string|null, tipe_booking:string|null}
+     * @return array{meja_id:string, jam_main_ids:array<int,string>, tgl_main:string, kode_voucher:string|null, tipe_booking:string|null, aturan_main:string|null}
      */
     private function validatedDariDraft(array $draft): array
     {
@@ -875,11 +941,37 @@ class PageController extends Controller
             'tgl_main' => (string) $draft['tgl_main'],
             'kode_voucher' => $draft['kode_voucher'] ?? null,
             'tipe_booking' => $draft['tipe_booking'] ?? null,
+            'aturan_main' => isset($draft['aturan_main']) ? trim((string) $draft['aturan_main']) ?: null : null,
         ];
 
         $validated['tipe_booking'] = $this->resolveTipeBooking($validated['tipe_booking']);
 
         return $validated;
+    }
+
+    private function resolveAturanMainBooking(Meja $meja, ?string $aturanMain): ?string
+    {
+        $efektif = $meja->aturanMainEfektif();
+        $mode = (string) ($efektif['mode'] ?? 'tetap');
+        $aturanMain = trim((string) $aturanMain);
+
+        if ($mode === 'bebas') {
+            $opsi = collect($efektif['options'] ?? [])->map(fn ($item) => trim((string) $item))->filter()->values()->all();
+
+            if ($opsi === []) {
+                return $aturanMain !== '' ? $aturanMain : null;
+            }
+
+            if ($aturanMain === '' || ! in_array($aturanMain, $opsi, true)) {
+                throw ValidationException::withMessages([
+                    'aturan_main' => 'Pilih aturan main yang tersedia untuk meja ini.',
+                ]);
+            }
+
+            return $aturanMain;
+        }
+
+        return $efektif['fixed'] ?? null;
     }
 
     public function roomBooking(Request $request): Response
@@ -1018,6 +1110,7 @@ class PageController extends Controller
                     'mode_pembayaran' => $this->modePembayaranRoom($sesi),
                     'id_pengguna' => (string) $pengguna->id,
                     'id_meja' => $sesi->id_meja,
+                    'aturan_main' => $sesi->aturan_main,
                     'jam_mulai' => $jamMulai,
                     'jam_selesai' => $jamSelesai,
                     'tgl_main' => $sesi->tgl_main,
@@ -1435,6 +1528,7 @@ class PageController extends Controller
                     'mode_pembayaran' => $rincian['mode_pembayaran'],
                     'id_pengguna' => (string) $pengguna->id,
                     'id_meja' => $sesi['id_meja'],
+                    'aturan_main' => $validated['aturan_main'] ?? null,
                     'jam_mulai' => $sesi['jam_mulai'],
                     'jam_selesai' => $sesi['jam_selesai'],
                     'tgl_main' => $sesi['tgl_main'],

@@ -204,7 +204,7 @@ class AdminAturanMahjongTest extends TestCase
             );
     }
 
-    public function test_hanya_satu_aturan_yang_bisa_aktif(): void
+    public function test_lebih_dari_satu_aturan_yang_bisa_aktif(): void
     {
         $pertama = $this->buatAturan(['is_active' => true]);
         $kedua = $this->buatAturan([
@@ -221,7 +221,8 @@ class AdminAturanMahjongTest extends TestCase
             ->assertRedirect(route('admin.aturan-mahjongs.index'))
             ->assertSessionHasNoErrors();
 
-        $this->assertFalse($pertama->refresh()->is_active);
+        // Lebih dari satu aturan dapat aktif secara bersamaan.
+        $this->assertTrue($pertama->refresh()->is_active);
         $this->assertTrue($kedua->refresh()->is_active);
     }
 

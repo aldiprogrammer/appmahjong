@@ -182,7 +182,7 @@ class PbOrmaMinMaxPointTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $dasar = Aturandasarfaan::query()->where('id_aturanmahjong', (string) $aturan->id)->firstOrFail();
-        $this->assertNull($dasar->minimal_point);
+        $this->assertSame(0, (int) $dasar->minimal_point);
         $this->assertNull($dasar->maksimal_point);
     }
 

@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PilihAturanModal from '../../Components/PilihAturanModal';
 import ScanQrTeman from '../../Components/ScanQrTeman';
 import UserLayout from '../../Layouts/UserLayout';
 
@@ -90,6 +91,14 @@ function ScanIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function BookIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.866 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
+        </svg>
+    );
+}
+
 function StarIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
@@ -120,9 +129,12 @@ export default function Point({
     points = 0,
     pendingScan = null,
     riwayat = [],
+    aturanMain = null,
     chickenScoring = 'Chow 1 point · Pung 2 point · Kong 1 point · Own Flowers 1 point · Own Season 1 point',
     hkMinFaan = 3,
     hkMaxFaan = 13,
+    pbMinPoint = 0,
+    pbMaxPoint = null,
     faanValues = {},
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     temanBermain = [],
@@ -131,9 +143,10 @@ export default function Point({
     kapasitasMeja = 4,
 }) {
     const { flash, errors } = usePage().props;
-    const modePenilaian = aturanPoint?.mode === 'pb_orama'
-        ? 'pb_orama'
-        : aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
+    const modePenilaian = ['chicken', 'pb_orama'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
+    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama';
+    const labelMode = modePenilaian === 'hk' ? 'HK Klasik' : modePenilaian === 'pb_orama' ? 'PB ORAMA' : 'Chicken Hand';
+    const satuanNilai = modePenilaian === 'pb_orama' ? 'point' : 'faan';
     const fileRef = useRef(null);
 
     const [kodeBooking, setKodeBooking] = useState(() => {
@@ -160,6 +173,7 @@ export default function Point({
     const [pembuangId, setPembuangId] = useState(
         pendingScan?.id_pembuang ? String(pendingScan.id_pembuang) : '',
     );
+    const [modalAturanMainTerbuka, setModalAturanMainTerbuka] = useState(false);
 
     const [modalTemanTerbuka, setModalTemanTerbuka] = useState(false);
     const [scanTemanTerbuka, setScanTemanTerbuka] = useState(false);
@@ -195,6 +209,24 @@ export default function Point({
         if (typeof window !== 'undefined') {
             window.localStorage.setItem(KUNCI_KODE_BOOKING, kode);
         }
+    };
+
+    const pilihAturanMain = (nilai) => {
+        if (!pendingScan) {
+            return;
+        }
+
+        const aturanMain = String(nilai ?? '').trim();
+
+        if (aturanMain === '') {
+            return;
+        }
+
+        router.post(
+            `/point/scan/${pendingScan.id}/aturan-main`,
+            { aturan_main: aturanMain },
+            { preserveScroll: true },
+        );
     };
 
     const periksaKodeBooking = async (kode) => {
@@ -550,6 +582,64 @@ export default function Point({
                     </div>
                 )}
 
+                {pendingScan && aturanMain && (
+                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <div className="flex items-start gap-3 px-4 pt-4">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                                <BookIcon className="h-5 w-5" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                                <h2 className="text-sm font-bold text-slate-800">Aturan main</h2>
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                                    {aturanMain.can_change
+                                        ? 'Pilih aturan main yang berlaku untuk sesi ini.'
+                                        : aturanMain.mode === 'tetap'
+                                            ? 'Aturan main sudah ditetapkan untuk meja ini.'
+                                            : 'Aturan main mengikuti pengaturan venue/meja.'}
+                                </p>
+                            </div>
+                            {aturanMain.can_change && (
+                                <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-violet-700 ring-1 ring-violet-100">
+                                    Bisa diubah
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="px-4 pb-4 pt-3">
+                            {aturanMain.can_change ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setModalAturanMainTerbuka(true)}
+                                    className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left shadow-sm transition hover:border-violet-300 hover:bg-violet-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 focus-visible:ring-offset-2"
+                                >
+                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                                        <BookIcon className="h-4 w-4" />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-semibold text-slate-800">
+                                            {aturanMain.current || 'Pilih aturan main...'}
+                                        </span>
+                                        <span className="mt-0.5 block truncate text-[10px] font-medium text-slate-400">
+                                            {aturanMain.options?.length > 0
+                                                ? `${aturanMain.options.length} pilihan · Ketuk untuk mengubah`
+                                                : 'Ketuk untuk menulis aturan main'}
+                                        </span>
+                                    </span>
+                                    <span className="shrink-0 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-bold text-white transition hover:bg-violet-700">
+                                        Pilih
+                                    </span>
+                                </button>
+                            ) : (
+                                <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5">
+                                    <p className="text-sm font-semibold text-slate-800">
+                                        {aturanMain.current || aturanMain.fixed || 'Aturan belum ditentukan (mengikuti pengaturan venue/meja).'}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </section>
+                )}
+
                 {pendingScan && (
                     <Link
                         href="/point/hasil"
@@ -557,12 +647,14 @@ export default function Point({
                     >
                         <span className="min-w-0">
                             <span className="block text-[10px] font-bold uppercase tracking-wide text-fuchsia-700">
-                                Hasil faan menunggu diperiksa
+                                {modePenilaian === 'pb_orama' ? 'Hasil point menunggu diperiksa' : 'Hasil faan menunggu diperiksa'}
                             </span>
                             <span className="mt-0.5 block truncate text-xs font-semibold text-slate-700">
                                 {modePenilaian === 'hk'
                                     ? `${pendingScan.faan ?? 0} faan · ${pendingScan.points ?? 0} point`
-                                    : `+${pendingScan.points ?? 0} point · Chicken Hand`}
+                                    : modePenilaian === 'pb_orama'
+                                        ? `${pendingScan.points ?? 0} point · PB ORAMA`
+                                        : `+${pendingScan.points ?? 0} point · Chicken Hand`}
                                 {' · '}
                                 {pendingScan.is_winning_hand ? 'Winning Hand' : 'Belum Winning'}
                             </span>
@@ -583,10 +675,12 @@ export default function Point({
                             <p className="mt-1 text-xs leading-relaxed text-slate-500">
                                 {modePenilaian === 'hk'
                                     ? `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Faan HK klasik ${hkMinFaan}-${hkMaxFaan} faan dihitung di halaman hasil.`
-                                    : `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Point dihitung per meld: ${chickenScoring}.`}
+                                    : modePenilaian === 'pb_orama'
+                                        ? `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Point dijumlahkan dari kondisi tangan, minimal ${pbMinPoint} point${pbMaxPoint === null ? '' : `, maksimal ${pbMaxPoint} point`}.`
+                                        : `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Point dihitung per meld: ${chickenScoring}.`}
                             </p>
                             <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
-                                Aturan aktif: {aturanPoint?.nama || '-'} · {modePenilaian === 'hk' ? 'HK Klasik' : 'Chicken Hand'}
+                                Aturan aktif: {aturanPoint?.nama || '-'} · {labelMode}
                             </p>
                         </div>
                     </div>
@@ -599,8 +693,8 @@ export default function Point({
                                     Posisi duduk <span className="text-rose-500">*</span>
                                 </p>
                                 <span className="text-[10px] font-semibold text-fuchsia-700">
-                                    {modePenilaian === 'hk'
-                                        ? `+${faanValues.seatWindPung ?? 0} faan angin kursi · +${faanValues.prevailingWindPung ?? 0} faan angin meja`
+                                    {modeFaan
+                                        ? `+${faanValues.seatWindPung ?? 0} ${satuanNilai} angin kursi · +${faanValues.prevailingWindPung ?? 0} ${satuanNilai} angin meja`
                                         : 'Wajib dipilih sebelum scan'}
                                 </span>
                             </div>
@@ -963,7 +1057,11 @@ export default function Point({
                                             {item.combinations?.map((kombinasi) => kombinasi.type).join(' · ') || 'Winning hand'}
                                         </p>
                                         <p className="text-[10px] text-slate-400">
-                                            {item.scoring_mode === 'hk' ? `HK Klasik · ${item.faan ?? item.points} faan` : 'Chicken Hand'}
+                                            {item.scoring_mode === 'hk'
+                                                ? `HK Klasik · ${item.faan ?? item.points} faan`
+                                                : item.scoring_mode === 'pb_orama'
+                                                    ? `PB ORAMA · ${item.points} point`
+                                                    : 'Chicken Hand'}
                                             {' · '}
                                             {formatTanggal(item.confirmed_at)}
                                         </p>
@@ -1141,6 +1239,22 @@ export default function Point({
                         </div>
                     </div>
                 </div>
+            )}
+
+            {pendingScan && aturanMain?.can_change && (
+                <PilihAturanModal
+                    open={modalAturanMainTerbuka}
+                    onClose={() => setModalAturanMainTerbuka(false)}
+                    title="Pilih aturan main"
+                    subtitle="Pilih aturan main yang berlaku untuk sesi ini."
+                    options={aturanMain.options?.length > 0
+                        ? aturanMain.options.map((nama) => ({ value: nama, label: nama }))
+                        : []}
+                    value={aturanMain.current ?? ''}
+                    onSelect={pilihAturanMain}
+                    allowCustom={!aturanMain.options || aturanMain.options.length === 0}
+                    customPlaceholder="Tulis aturan main..."
+                />
             )}
 
             {modalKodeTerbuka && (

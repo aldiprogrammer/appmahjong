@@ -165,7 +165,7 @@ class AdminBookingManualTest extends TestCase
         $this->assertNull($booking->id_pengguna);
     }
 
-    public function test_transfer_dan_qris_belum_bayar_sampai_verifikasi(): void
+    public function test_transfer_dan_qris_dari_admin_langsung_lunas(): void
     {
         $vanue = $this->buatVanue('Mahjong Center Surabaya');
         $tanggal = Carbon::tomorrow();
@@ -192,8 +192,8 @@ class AdminBookingManualTest extends TestCase
         $bookings = Booking::query()->orderBy('id')->get();
 
         $this->assertCount(2, $bookings);
-        $this->assertSame(['belum_bayar', 'belum_bayar'], $bookings->pluck('status_pembayaran')->all());
-        $this->assertNull($bookings->first()->dibayar_pada);
+        $this->assertSame(['lunas', 'lunas'], $bookings->pluck('status_pembayaran')->all());
+        $this->assertNotNull($bookings->first()->dibayar_pada);
         $this->assertSame('200', $bookings->first()->status_booking);
     }
 
@@ -238,7 +238,7 @@ class AdminBookingManualTest extends TestCase
             [25.0, 25.0, 25.0],
             $bookings->pluck('diskon_paket_persen')->map(fn ($persen): float => (float) $persen)->all(),
         );
-        $this->assertSame('belum_bayar', $bookings->first()->status_pembayaran);
+        $this->assertSame('lunas', $bookings->first()->status_pembayaran);
     }
 
     public function test_diskon_manual_nominal_diterapkan(): void

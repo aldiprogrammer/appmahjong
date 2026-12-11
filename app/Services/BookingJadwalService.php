@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Booking;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -104,5 +105,56 @@ class BookingJadwalService
             'valid' => true,
             'message' => 'Kode booking valid. Silakan lanjutkan '.$aktivitas.'.',
         ];
+    }
+
+    /**
+     * Booking aktif terbaru untuk sebuah kode booking. Kode booking bisa
+     * dipakai bersama oleh beberapa sesi (mis. 18-19 dan 19-20), sehingga sesi
+     * dengan waktu selesai paling akhir yang dipilih.
+     */
+    public function bookingAktif(string $kodeBooking): ?Booking
+    {
+        $daftar = $this->daftarBookingAktif($kodeBooking);
+
+        if ($daftar->isEmpty()) {
+            return null;
+        }
+
+        // Satu kode booking dipakai bersama oleh seluruh rangkaian sesi main.
+        // Ambil sesi dengan waktu selesi paling akhir agar kode tetap valid
+        // selama seluruh rangkaian sesi main, bukan hanya sesi terakhir yang
+        // tersimpan.
+        return $daftar
+            ->sortByDesc(fn (Booking $item): string => substr((string) $item->tgl_main, 0, 10).' '.substr((string) $item->jam_selesi, 0, 5))
+            ->first();
+    }
+
+    /**
+     * Sesi awal untuk sebuah kode booking, yaitu sesi dengan jam mulai paling
+     * dini. Kode booking baru berlaku sejak sesi ini, bukan sebelum jam main
+     * dimulai.
+     */
+    public function bookingAwal(string $kodeBooking): ?Booking
+    {
+        $daftar = $this->daftarBookingAktif($kodeBooking);
+
+        if ($daftar->isEmpty()) {
+            return null;
+        }
+
+        return $daftar
+            ->sortBy(fn (Booking $item): string => substr((string) $item->tgl_main, 0, 10).' '.substr((string) $item->jam_mulai, 0, 5))
+            ->first();
+    }
+
+    /**
+     * @return Collection<int, Booking>
+     */
+    private function daftarBookingAktif(string $kodeBooking): Collection
+    {
+        return Booking::query()
+            ->where('kode_booking', $kodeBooking)
+            ->where('status_hapus', '!=', '1')
+            ->get();
     }
 }

@@ -25,7 +25,6 @@ const dataAwal = {
     kode: '',
     pola_buangan: 'pembuang_2_lainnya_1',
     pola_zimo: 'tiap_1',
-    pengali_nilai: 1,
     kali_tarik_sendiri: 1,
     tetap_tarik_sendiri: 0,
     kali_pembuang: 2,
@@ -106,7 +105,6 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
             kode: aturan.kode ?? '',
             pola_buangan: aturan.pola_buangan ?? dataAwal.pola_buangan,
             pola_zimo: aturan.pola_zimo ?? dataAwal.pola_zimo,
-            pengali_nilai: aturan.pengali_nilai,
             kali_tarik_sendiri: aturan.kali_tarik_sendiri,
             tetap_tarik_sendiri: aturan.tetap_tarik_sendiri,
             kali_pembuang: aturan.kali_pembuang,
@@ -459,7 +457,7 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                     {editingAturan ? 'Edit Aturan Pembayaran' : 'Tambah Aturan Pembayaran'}
                                 </h2>
                                 <p className="mt-0.5 text-sm text-slate-500">
-                                    Pilih pola yang paling mirip aturan venue kamu, lalu tentukan nilai dasarnya.
+                                    Pilih pola pembayaran yang paling mirip aturan venue kamu. Nilai dihitung langsung dari point hasil scan.
                                 </p>
                             </div>
                             <button

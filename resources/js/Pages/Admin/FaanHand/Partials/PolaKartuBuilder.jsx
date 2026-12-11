@@ -13,6 +13,7 @@ const GRUP_KARTU = [
     { key: 'b', label: 'Bambu', aksen: 'bg-emerald-50', glif: 'text-emerald-700' },
     { key: 'z', label: 'Angin & naga', aksen: 'bg-slate-50', glif: 'text-slate-700' },
     { key: 'f', label: 'Bunga & musim', aksen: 'bg-fuchsia-50', glif: 'text-fuchsia-700' },
+    { key: 'j', label: 'Joker', aksen: 'bg-slate-50', glif: 'text-slate-700' },
 ];
 
 function deretGlif(awal, jumlah, prefiks) {
@@ -37,6 +38,7 @@ const GLIF_KARTU = {
     f6: String.fromCodePoint(0x1f023),
     f7: String.fromCodePoint(0x1f024),
     f8: String.fromCodePoint(0x1f025),
+    joker: String.fromCodePoint(0x1f02a),
 };
 
 function glifKartu(code) {
@@ -247,6 +249,7 @@ export default function PolaKartuBuilder({
     const aturanDipilih = aturanMahjongs.find((aturan) => String(aturan.id) === String(data.id_aturanmahjong));
     const adalahLimit = String(kategoriTerpilih?.nama ?? '').toLowerCase().includes('limit');
     const adalahOrma = aturanDipilih?.sistem_penilaian === 'pb_orama';
+    const adalahPbOrama = adalahOrma;
     const labelKartu = Object.fromEntries(daftarKartu.map((kartu) => [kartu.code, kartu.label]));
 
     const pilihPresetFaan = (kode) => {
@@ -265,6 +268,7 @@ export default function PolaKartuBuilder({
         setData('label_hasil', preset.label_hasil);
         setData('faan', preset.faan);
         setData('faan_asli', preset.faan);
+        setData('point_pakai_joker', '');
         setData('pola_kartu', '');
         setData('syarat', preset.syarat ?? []);
 

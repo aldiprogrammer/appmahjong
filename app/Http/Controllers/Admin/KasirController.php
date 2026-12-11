@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\VanueScope;
 use App\Http\Controllers\Controller;
 use App\Models\Meja;
 use App\Models\Menu;
+use App\Models\PanggilanStaff;
 use App\Models\Pesanan;
 use App\Models\Printer;
 use App\Services\StokMenuService;
@@ -228,7 +229,7 @@ class KasirController extends Controller
     }
 
     /**
-     * Endpoint ringan untuk pengecekan pesanan baru oleh halaman kasir.
+     * Endpoint ringan untuk pengecekan pesanan baru dan panggilan staff oleh halaman kasir.
      */
     public function notifikasi(Request $request): JsonResponse
     {
@@ -243,9 +244,30 @@ class KasirController extends Controller
             ->take(10)
             ->get(['id', 'kode_pesanan', 'nomor_meja', 'tipe_pesanan', 'nama_pemesan']);
 
+        $panggilanQuery = PanggilanStaff::query()
+            ->with('vanue:id,nama')
+            ->where('status', PanggilanStaff::STATUS_BARU)
+            ->when($vanueTerbatas !== null, fn ($query) => $query->where('vanue_id', $vanueTerbatas));
+
+        $panggilanBaru = (clone $panggilanQuery)
+            ->latest('id')
+            ->take(10)
+            ->get(['id', 'vanue_id', 'jenis_panggilan', 'nomor_meja', 'jam_panggilan'])
+            ->map(fn (PanggilanStaff $panggilan) => [
+                'id' => $panggilan->id,
+                'vanue_id' => $panggilan->vanue_id,
+                'vanue_nama' => $panggilan->vanue?->nama,
+                'jenis_panggilan' => $panggilan->jenis_panggilan,
+                'label_jenis' => $panggilan->labelJenis(),
+                'nomor_meja' => $panggilan->nomor_meja,
+                'jam_panggilan' => $panggilan->jam_panggilan?->toIso8601String(),
+            ]);
+
         return response()->json([
             'jumlah_baru' => $pesananQuery->count(),
             'pesanan' => $pesananBaru,
+            'jumlah_panggilan_staff' => $panggilanQuery->count(),
+            'panggilan_staff' => $panggilanBaru,
         ]);
     }
 

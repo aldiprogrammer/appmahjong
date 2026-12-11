@@ -234,6 +234,56 @@ export default function VanueForm({
                 {errors.status && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.status}</p>}
             </div>
 
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <p className="text-sm font-semibold text-slate-800">Aturan Main Venue</p>
+                <p className="mt-1 text-xs text-slate-500">Atur default aturan main untuk venue ini. Meja yang mode-nya "Ikut venue" akan mengikuti pengaturan ini.</p>
+
+                <div className="mt-3">
+                    <label htmlFor="aturan_main_mode" className="mb-1.5 block text-sm font-medium text-slate-700">Mode Aturan Venue</label>
+                    <select
+                        id="aturan_main_mode"
+                        value={data.aturan_main_mode ?? 'tetap'}
+                        onChange={(event) => setData('aturan_main_mode', event.target.value)}
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${errors.aturan_main_mode ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'}`}
+                    >
+                        <option value="tetap">Tetap (aturan sama untuk venue/meja yang ikut venue)</option>
+                        <option value="bebas">Bebas pilih (user memilih saat booking)</option>
+                    </select>
+                    {errors.aturan_main_mode && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_mode}</p>}
+                </div>
+
+                {data.aturan_main_mode === 'tetap' && (
+                    <div className="mt-3">
+                        <label htmlFor="aturan_main_default" className="mb-1.5 block text-sm font-medium text-slate-700">Aturan Main Default</label>
+                        <input
+                            id="aturan_main_default"
+                            type="text"
+                            value={data.aturan_main_default ?? ''}
+                            onChange={(event) => setData('aturan_main_default', event.target.value)}
+                            placeholder="Contoh: Mahjong Klasik tanpa pangkat"
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${errors.aturan_main_default ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'}`}
+                        />
+                        {errors.aturan_main_default && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_default}</p>}
+                        <p className="mt-1.5 text-xs text-slate-500">Kosongkan jika belum ingin menetapkan aturan.</p>
+                    </div>
+                )}
+
+                {data.aturan_main_mode === 'bebas' && (
+                    <div className="mt-3">
+                        <label htmlFor="aturan_main_options_text" className="mb-1.5 block text-sm font-medium text-slate-700">Pilihan Aturan (satu baris satu aturan) <span className="text-rose-500">*</span></label>
+                        <textarea
+                            id="aturan_main_options_text"
+                            value={data.aturan_main_options_text ?? ''}
+                            onChange={(event) => setData('aturan_main_options_text', event.target.value)}
+                            rows={4}
+                            placeholder={"Mahjong Klasik tanpa pangkat\nMahjong Klasik dengan pangkat"}
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${errors.aturan_main_options_text ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'}`}
+                        />
+                        {errors.aturan_main_options_text && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_options_text}</p>}
+                    </div>
+                )}
+            </div>
+
             <div>
                 <label htmlFor="logo" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Logo Venue {!isEditing && <span className="text-rose-500">*</span>}

@@ -4,14 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\VanueScope;
 use App\Http\Controllers\Controller;
+use App\Models\Booking;
 use App\Models\Meja;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,6 +42,83 @@ class MejaController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        $sekarang = Carbon::now();
+        $hariIni = $sekarang->toDateString();
+        $jamSekarang = $sekarang->format('H:i');
+
+        $kodeMejas = $mejas->getCollection()
+            ->pluck('kode_meja')
+            ->filter()
+            ->values()
+            ->all();
+        $idMejas = $mejas->getCollection()
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->values()
+            ->all();
+        $kunciMeja = array_values(array_unique(array_merge($kodeMejas, $idMejas)));
+
+        $bookings = Booking::query()
+            ->with('pengguna:id,nama_depan,nama_balakang,kode_user')
+            ->whereIn('id_meja', $kunciMeja)
+            ->where('status_hapus', '!=', '1')
+            ->where('status_booking', '!=', '400')
+            ->where('tgl_main', '>=', $hariIni)
+            ->orderBy('tgl_main')
+            ->orderBy('jam_mulai')
+            ->get();
+
+        $bookingsByMeja = $bookings->groupBy(fn (Booking $booking) => (string) $booking->id_meja);
+
+        $mejas->getCollection()->transform(function (Meja $meja) use ($bookingsByMeja, $hariIni, $jamSekarang) {
+            $items = collect($bookingsByMeja->get((string) $meja->kode_meja, collect()))
+                ->merge($bookingsByMeja->get((string) $meja->id, collect()))
+                ->unique('id')
+                ->sortBy([
+                    ['tgl_main', 'asc'],
+                    ['jam_mulai', 'asc'],
+                ])
+                ->values();
+
+            $mapped = $items->map(function (Booking $booking) use ($hariIni, $jamSekarang) {
+                $jamMulai = substr((string) $booking->jam_mulai, 0, 5);
+                $jamSelesai = substr((string) $booking->jam_selesai, 0, 5);
+                $isToday = (string) $booking->tgl_main === $hariIni;
+                $sedangBerjalan = $isToday && $jamMulai <= $jamSekarang && $jamSekarang < $jamSelesai;
+                $sudahLewat = ((string) $booking->tgl_main < $hariIni) || ($isToday && $jamSelesai <= $jamSekarang);
+
+                $nama = $booking->pengguna
+                    ? trim(($booking->pengguna->nama_depan ?? '').' '.($booking->pengguna->nama_balakang ?? ''))
+                    : null;
+
+                return [
+                    'id' => $booking->id,
+                    'kode_booking' => $booking->kode_booking,
+                    'nama_pemesan' => $nama !== '' ? $nama : ($booking->nama_pengguna ?: 'Pelanggan'),
+                    'kode_user' => $booking->pengguna?->kode_user,
+                    'tgl_main' => $booking->tgl_main,
+                    'jam_mulai' => $jamMulai,
+                    'jam_selesai' => $jamSelesai,
+                    'status_booking' => (string) $booking->status_booking,
+                    'status_pembayaran' => $booking->status_pembayaran,
+                    'sedang_berjalan' => $sedangBerjalan,
+                    'sudah_lewat' => $sudahLewat,
+                ];
+            });
+
+            $berjalan = $mapped->where('sedang_berjalan', true)->values();
+            $akanDatang = $mapped
+                ->filter(fn (array $item) => ! $item['sedang_berjalan'] && ! $item['sudah_lewat'])
+                ->take(8)
+                ->values();
+
+            $meja->setAttribute('booking_berjalan', $berjalan);
+            $meja->setAttribute('booking_akan_datang', $akanDatang);
+            $meja->setAttribute('jumlah_booking_akan_datang', $mapped->filter(fn (array $item) => ! $item['sedang_berjalan'] && ! $item['sudah_lewat'])->count());
+
+            return $meja;
+        });
+
         return Inertia::render('Admin/Meja/Index', [
             'mejas' => $mejas,
             'vanues' => $this->daftarVanueTersedia($request),
@@ -52,6 +132,7 @@ class MejaController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         $this->batasiAksesVanue($request, (int) $validated['vanue_id']);
 
@@ -69,6 +150,7 @@ class MejaController extends Controller
         $this->batasiAksesVanue($request, $meja->vanue_id !== null ? (int) $meja->vanue_id : null);
 
         $validated = $request->validate($this->aturanValidasi($meja), $this->pesanValidasi());
+        $validated = $this->normalisasiAturanMain($validated);
 
         $this->batasiAksesVanue($request, (int) $validated['vanue_id']);
 
@@ -182,6 +264,9 @@ class MejaController extends Controller
             ],
             'nama_meja' => ['required', 'string', 'max:50'],
             'vanue_id' => ['required', 'integer', Rule::exists('vanues', 'id')],
+            'aturan_main_mode' => ['required', 'string', Rule::in(['ikut_venue', 'tetap', 'bebas'])],
+            'aturan_main' => ['nullable', 'string', 'max:255'],
+            'aturan_main_options_text' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -199,7 +284,44 @@ class MejaController extends Controller
             'vanue_id.required' => 'Venue wajib dipilih untuk setiap meja.',
             'vanue_id.integer' => 'Venue yang dipilih tidak valid.',
             'vanue_id.exists' => 'Venue yang dipilih tidak ditemukan.',
+            'aturan_main_mode.required' => 'Mode aturan main wajib dipilih.',
+            'aturan_main_mode.in' => 'Mode aturan main tidak valid.',
+            'aturan_main.max' => 'Aturan main maksimal 255 karakter.',
+            'aturan_main_options_text.max' => 'Daftar aturan main terlalu panjang.',
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function normalisasiAturanMain(array $validated): array
+    {
+        $mode = (string) ($validated['aturan_main_mode'] ?? 'ikut_venue');
+        $opsi = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['aturan_main_options_text'] ?? '')))
+            ->map(fn ($item) => trim((string) $item))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $validated['aturan_main'] = $mode === 'tetap' ? (trim((string) ($validated['aturan_main'] ?? '')) ?: null) : null;
+        $validated['aturan_main_options'] = $mode === 'bebas' ? $opsi : null;
+        unset($validated['aturan_main_options_text']);
+
+        if ($mode === 'tetap' && $validated['aturan_main'] === null) {
+            throw ValidationException::withMessages([
+                'aturan_main' => 'Isi aturan main untuk mode aturan tetap.',
+            ]);
+        }
+
+        if ($mode === 'bebas' && $opsi === []) {
+            throw ValidationException::withMessages([
+                'aturan_main_options_text' => 'Isi minimal satu pilihan aturan main (satu baris satu aturan).',
+            ]);
+        }
+
+        return $validated;
     }
 
     /**

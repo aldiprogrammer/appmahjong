@@ -89,7 +89,7 @@ export default function AturanMahjongForm({
                 <span>
                     <span className="block text-sm font-medium text-slate-800">Jadikan aturan aktif</span>
                     <span className="mt-0.5 block text-xs text-slate-500">
-                        Hanya satu aturan yang aktif. Aturan ini yang dipakai untuk menghitung point user.
+                        Bisa mengaktifkan lebih dari satu aturan. Aturan ini yang dipakai untuk menghitung point user.
                     </span>
                     {errors.is_active && (
                         <span className="mt-1 block text-xs font-medium text-rose-600">{errors.is_active}</span>

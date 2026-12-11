@@ -24,15 +24,19 @@ class FaanHandController extends Controller
     public function index(Request $request, MahjongCombinationService $kombinasi, AturanFaanService $aturanFaan): Response
     {
         $search = trim((string) $request->query('search', ''));
+        $aturanId = trim((string) $request->query('aturan', ''));
         $kartu = $kombinasi->daftarKartu();
 
         if ($aturanFaan->modePenilaian() === MahjongCombinationService::MODE_PB_ORMA) {
-            $kartu[] = ['code' => 'j', 'label' => 'Joker (百搭)'];
+            $kartu[] = ['code' => 'j', 'label' => 'Joker (J / 百搭)'];
         }
 
         $faanHands = Faanhand::query()
-            ->with('aturanMahjong:id,kode,nama_aturan')
+            ->with('aturanMahjong:id,kode,nama_aturan,sistem_penilaian')
             ->with('kategoriFaan:id,nama')
+            ->when($aturanId !== '', function ($query) use ($aturanId) {
+                $query->where('id_aturanmahjong', $aturanId);
+            })
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('nama_faan', 'like', "%{$search}%")
@@ -57,6 +61,7 @@ class FaanHandController extends Controller
         return Inertia::render('Admin/FaanHand/Index', [
             'faanHands' => $faanHands,
             'aturanMahjongs' => Aturanmahjong::query()
+                ->withCount('faanHands')
                 ->orderBy('nama_aturan')
                 ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian']),
             'kategoriFaans' => Kategorifaan::query()
@@ -68,6 +73,7 @@ class FaanHandController extends Controller
             'menggantikanPilihan' => $this->menggantikanPilihan(),
             'filters' => [
                 'search' => $search,
+                'aturan' => $aturanId,
             ],
         ]);
     }
@@ -239,6 +245,27 @@ class FaanHandController extends Controller
             ->with('success', 'Faan hand berhasil dihapus.');
     }
 
+    public function destroyBulk(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['required', 'integer', Rule::exists('faanhands', 'id')],
+        ], [
+            'ids.required' => 'Pilih minimal satu faan hand untuk dihapus.',
+            'ids.array' => 'Daftar faan hand tidak valid.',
+            'ids.min' => 'Pilih minimal satu faan hand untuk dihapus.',
+            'ids.*.exists' => 'Sebagian faan hand yang dipilih tidak ditemukan.',
+        ]);
+
+        $jumlah = Faanhand::query()
+            ->whereIn('id', $validated['ids'])
+            ->delete();
+
+        return redirect()
+            ->route('admin.faan-hands.index')
+            ->with('success', $jumlah.' faan hand berhasil dihapus.');
+    }
+
     /**
      * @return array<string, array<int, mixed>>
      */
@@ -260,6 +287,7 @@ class FaanHandController extends Controller
             'per_kejadian' => ['nullable', 'boolean'],
             'faan_asli' => ['required', 'integer', 'min:0'],
             'faan' => ['required', 'integer', 'min:0'],
+            'point_pakai_joker' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ];
     }
 
@@ -413,6 +441,9 @@ class FaanHandController extends Controller
             'faan.required' => 'Faan wajib diisi.',
             'faan.integer' => 'Faan harus berupa angka bulat.',
             'faan.min' => 'Faan tidak boleh kurang dari 0.',
+            'point_pakai_joker.integer' => 'Point pakai joker harus berupa angka bulat.',
+            'point_pakai_joker.min' => 'Point pakai joker tidak boleh kurang dari 0.',
+            'point_pakai_joker.max' => 'Point pakai joker maksimal 9999.',
         ];
     }
 }

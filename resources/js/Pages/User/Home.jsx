@@ -1,4 +1,5 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import UserLayout from '../../Layouts/UserLayout';
 
 function formatRupiah(value) {
@@ -74,6 +75,14 @@ function VoucherMenuIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function PanggilStaffIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0M3.124 7.5A8.969 8.969 0 0 1 5.292 3m13.416 0a8.969 8.969 0 0 1 2.168 4.5" />
+        </svg>
+    );
+}
+
 const menuCepat = [
     {
         label: 'Pesan',
@@ -82,6 +91,14 @@ const menuCepat = [
         icon: FoodIcon,
         bg: 'from-amber-400 to-orange-500',
         shadow: 'shadow-orange-500/30',
+    },
+    {
+        label: 'Panggil Staff',
+        note: 'Bantuan & layanan',
+        action: 'panggil-staff',
+        icon: PanggilStaffIcon,
+        bg: 'from-emerald-500 to-teal-600',
+        shadow: 'shadow-emerald-500/30',
     },
     {
         label: 'Aturan',
@@ -128,11 +145,145 @@ function MahjongTile({ label, tone, className = '' }) {
     );
 }
 
-export default function Home({ pengguna, hargas }) {
+const opsiPanggilStaff = [
+    {
+        value: 'bantuan',
+        label: 'Bantuan',
+        desc: 'Butuh bantuan dari staff',
+        icon: (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
+            </svg>
+        ),
+        tone: 'bg-sky-50 text-sky-600 ring-sky-100',
+    },
+    {
+        value: 'tagihan',
+        label: 'Tagihan',
+        desc: 'Minta tagihan ke meja',
+        icon: (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 14.25h6m-6 3h3M4.5 6.75h15A1.5 1.5 0 0 1 21 8.25v9A1.5 1.5 0 0 1 19.5 18.75h-15A1.5 1.5 0 0 1 3 17.25v-9A1.5 1.5 0 0 1 4.5 6.75Zm1.5-2.25h12" />
+            </svg>
+        ),
+        tone: 'bg-amber-50 text-amber-600 ring-amber-100',
+    },
+    {
+        value: 'pesan_makanan',
+        label: 'Pesan Makanan',
+        desc: 'Pesan menu dari meja',
+        icon: <FoodIcon className="h-5 w-5" />,
+        tone: 'bg-emerald-50 text-emerald-600 ring-emerald-100',
+    },
+];
+
+export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff = [], panggilanStaffTerakhir = null }) {
     const { flash } = usePage().props;
     const nama = namaPengguna(pengguna);
     const inisial = nama.trim().charAt(0).toUpperCase() || 'M';
     const maxDiskon = Math.max(...hargas.map((harga) => Number(harga.diskon) || 0), 0);
+
+    const vanueAwalId = vanues.length === 1 ? String(vanues[0].id) : '';
+
+    const [panggilStaffTerbuka, setPanggilStaffTerbuka] = useState(false);
+    const [vanueIdPanggil, setVanueIdPanggil] = useState(vanueAwalId);
+    const [opsiPanggil, setOpsiPanggil] = useState('');
+    const [nomorMejaPanggil, setNomorMejaPanggil] = useState('');
+    const [panggilanAktif, setPanggilanAktif] = useState(panggilanStaffTerakhir);
+    const [panggilStaffBaruSaja, setPanggilStaffBaruSaja] = useState(null);
+    const [panggilStaffDiproses, setPanggilStaffDiproses] = useState(false);
+    const [panggilStaffError, setPanggilStaffError] = useState(null);
+
+    const mejasUntukVanue = mejasPanggilStaff.filter((meja) => String(meja.vanue_id) === String(vanueIdPanggil));
+
+    useEffect(() => {
+        if (panggilanStaffTerakhir) {
+            setPanggilanAktif(panggilanStaffTerakhir);
+        }
+    }, [panggilanStaffTerakhir]);
+
+    const batalkanPanggilanStaff = () => {
+        if (!panggilanAktif?.id || panggilStaffDiproses) {
+            return;
+        }
+
+        setPanggilStaffError(null);
+
+        router.patch(
+            `/panggil-staff/${panggilanAktif.id}/batal`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setPanggilStaffDiproses(true),
+                onSuccess: () => {
+                    setPanggilanAktif(null);
+                    setPanggilStaffBaruSaja(null);
+                    setPanggilStaffTerbuka(false);
+                },
+                onError: () => {
+                    setPanggilStaffError('Gagal membatalkan panggilan. Coba lagi.');
+                },
+                onFinish: () => setPanggilStaffDiproses(false),
+            },
+        );
+    };
+
+    const tutupPanggilStaff = () => {
+        if (panggilStaffDiproses) {
+            return;
+        }
+
+        setPanggilStaffTerbuka(false);
+        setVanueIdPanggil(vanueAwalId);
+        setOpsiPanggil('');
+        setNomorMejaPanggil('');
+        setPanggilStaffError(null);
+    };
+
+    const kirimPanggilStaff = (event) => {
+        event.preventDefault();
+
+        if (!vanueIdPanggil || !opsiPanggil || !nomorMejaPanggil.trim() || panggilStaffDiproses) {
+            return;
+        }
+
+        const label = opsiPanggilStaff.find((item) => item.value === opsiPanggil)?.label ?? 'Panggilan';
+        const nomorMeja = nomorMejaPanggil.trim();
+        const namaVanue = vanues.find((vanue) => String(vanue.id) === String(vanueIdPanggil))?.nama ?? null;
+        setPanggilStaffError(null);
+
+        router.post(
+            '/panggil-staff',
+            {
+                vanue_id: vanueIdPanggil,
+                jenis_panggilan: opsiPanggil,
+                nomor_meja: nomorMeja,
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setPanggilStaffDiproses(true),
+                onSuccess: () => {
+                    const sekarang = new Date();
+                    const jam = `${String(sekarang.getHours()).padStart(2, '0')}:${String(sekarang.getMinutes()).padStart(2, '0')}`;
+
+                    setPanggilStaffBaruSaja({ label, nomorMeja, jam_panggilan: jam, vanue_nama: namaVanue });
+                    setPanggilStaffTerbuka(false);
+                    setVanueIdPanggil(vanueAwalId);
+                    setOpsiPanggil('');
+                    setNomorMejaPanggil('');
+                },
+                onError: (errors) => {
+                    setPanggilStaffError(
+                        errors?.vanue_id ??
+                            errors?.nomor_meja ??
+                            errors?.jenis_panggilan ??
+                            'Gagal memanggil staff. Coba lagi.',
+                    );
+                },
+                onFinish: () => setPanggilStaffDiproses(false),
+            },
+        );
+    };
 
     return (
         <>
@@ -195,6 +346,36 @@ export default function Home({ pengguna, hargas }) {
                             </svg>
                         </span>
                         <p className="font-medium leading-relaxed">{flash.success}</p>
+                    </div>
+                )}
+
+                {panggilStaffBaruSaja && (
+                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800 shadow-sm">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.4} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                            </svg>
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="font-medium leading-relaxed">
+                                Permintaan <span className="font-bold">{panggilStaffBaruSaja.label}</span> untuk meja{' '}
+                                <span className="font-bold">{panggilStaffBaruSaja.nomorMeja}</span>
+                                {panggilStaffBaruSaja.vanue_nama ? (
+                                    <> ({panggilStaffBaruSaja.vanue_nama})</>
+                                ) : null}{' '}
+                                sudah dikirim. Staff akan segera ke mejamu.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setPanggilStaffBaruSaja(null)}
+                            aria-label="Tutup notifikasi"
+                            className="shrink-0 text-slate-400 transition hover:text-slate-600"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                            </svg>
+                        </button>
                     </div>
                 )}
 
@@ -262,25 +443,56 @@ export default function Home({ pengguna, hargas }) {
                     </div>
                 </section>
 
-                <section className="grid grid-cols-3 gap-2.5">
+                <section className="grid grid-cols-4 gap-2">
                     {menuCepat.map((menu) => {
                         const Icon = menu.icon;
+                        const isPanggilStaff = menu.action === 'panggil-staff';
+                        const sudahDipanggil = isPanggilStaff && Boolean(panggilanAktif);
+                        const className = sudahDipanggil
+                            ? 'group flex flex-col items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-1.5 py-3 text-center shadow-sm transition duration-200 active:scale-95 hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md'
+                            : 'group flex flex-col items-center gap-2 rounded-2xl border border-emerald-100 bg-white px-1.5 py-3 text-center shadow-sm transition duration-200 active:scale-95 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md';
 
-                        return (
-                            <Link
-                                key={menu.label}
-                                href={menu.href}
-                                className="group flex flex-col items-center gap-2 rounded-2xl border border-emerald-100 bg-white px-2 py-3.5 text-center shadow-sm transition duration-200 active:scale-95 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
-                            >
+                        const content = (
+                            <>
                                 <span
-                                    className={`flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${menu.bg} text-white shadow-lg ${menu.shadow} transition duration-200 group-hover:scale-105`}
+                                    className={`relative flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${menu.bg} text-white shadow-lg ${menu.shadow} transition duration-200 group-hover:scale-105`}
                                 >
-                                    <Icon className="h-6 w-6" />
+                                    <Icon className="h-5 w-5" />
+                                    {sudahDipanggil && (
+                                        <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-white text-emerald-600 shadow ring-1 ring-emerald-200">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                            </svg>
+                                        </span>
+                                    )}
                                 </span>
                                 <span className="leading-tight">
-                                    <span className="block text-xs font-bold text-slate-800">{menu.label}</span>
-                                    <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">{menu.note}</span>
+                                    <span className={`block text-[11px] font-bold ${sudahDipanggil ? 'text-emerald-700' : 'text-slate-800'}`}>
+                                        {sudahDipanggil ? 'Staff dipanggil' : menu.label}
+                                    </span>
+                                    <span className={`mt-0.5 block text-[9px] leading-snug ${sudahDipanggil ? 'text-emerald-600' : 'text-slate-500'}`}>
+                                        {sudahDipanggil ? `Pukul ${panggilanAktif.jam_panggilan ?? '-'}` : menu.note}
+                                    </span>
                                 </span>
+                            </>
+                        );
+
+                        if (isPanggilStaff) {
+                            return (
+                                <button
+                                    key={menu.label}
+                                    type="button"
+                                    onClick={() => setPanggilStaffTerbuka(true)}
+                                    className={className}
+                                >
+                                    {content}
+                                </button>
+                            );
+                        }
+
+                        return (
+                            <Link key={menu.label} href={menu.href} className={className}>
+                                {content}
                             </Link>
                         );
                     })}
@@ -522,6 +734,238 @@ export default function Home({ pengguna, hargas }) {
                     Mahjong Medan &middot; Booking mudah, main nyaman
                 </p>
             </div>
+
+            {panggilStaffTerbuka && (
+                <div
+                    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) {
+                            tutupPanggilStaff();
+                        }
+                    }}
+                >
+                    <div className="w-full rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-2xl">
+                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+                            <div>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-emerald-700 ring-1 ring-emerald-100">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    Panggil Staff
+                                </span>
+                                <h2 className="mt-2 text-base font-bold text-slate-900">
+                                    {panggilanAktif ? 'Panggilan sedang diproses' : 'Butuh bantuan apa?'}
+                                </h2>
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                    {panggilanAktif
+                                        ? 'Kamu bisa membatalkan panggilan jika sudah tidak diperlukan.'
+                                        : 'Pilih kebutuhanmu, lalu masukkan nomor meja.'}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={tutupPanggilStaff}
+                                aria-label="Tutup"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {panggilanAktif ? (
+                            <div className="space-y-4 px-5 py-4">
+                                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-4">
+                                    <div className="flex items-start gap-3">
+                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                                            <PanggilStaffIcon className="h-5 w-5" />
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-emerald-800">Staff sudah dipanggil</p>
+                                            <p className="mt-1 text-xs text-emerald-700">
+                                                {panggilanAktif.label ?? 'Panggilan'} · Meja {panggilanAktif.nomor_meja ?? panggilanAktif.nomorMeja ?? '-'}
+                                                {panggilanAktif.vanue_nama ? ` · ${panggilanAktif.vanue_nama}` : ''}
+                                            </p>
+                                            <p className="mt-0.5 text-xs text-emerald-700">
+                                                Pukul {panggilanAktif.jam_panggilan ?? '-'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {panggilStaffError && (
+                                    <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                                        {panggilStaffError}
+                                    </p>
+                                )}
+
+                                <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+                                    <button
+                                        type="button"
+                                        onClick={tutupPanggilStaff}
+                                        disabled={panggilStaffDiproses}
+                                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                                    >
+                                        Tutup
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={batalkanPanggilanStaff}
+                                        disabled={panggilStaffDiproses || !panggilanAktif.id}
+                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {panggilStaffDiproses ? 'Membatalkan...' : 'Batalkan Panggilan'}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
+                            <form onSubmit={kirimPanggilStaff} className="space-y-4 px-5 py-4">
+                                <div>
+                                    <label htmlFor="vanue_panggil" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                                        Venue <span className="text-rose-500">*</span>
+                                    </label>
+                                    <select
+                                        id="vanue_panggil"
+                                        value={vanueIdPanggil}
+                                        onChange={(event) => {
+                                            setVanueIdPanggil(event.target.value);
+                                            setNomorMejaPanggil('');
+                                        }}
+                                        required
+                                        disabled={vanues.length === 1}
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-50 disabled:text-slate-600"
+                                    >
+                                        <option value="">Pilih venue</option>
+                                        {vanues.map((vanue) => (
+                                            <option key={vanue.id} value={String(vanue.id)}>
+                                                {vanue.nama}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {vanues.length === 0 && (
+                                        <p className="mt-1.5 text-[11px] text-rose-600">Venue belum tersedia.</p>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <p className="mb-2 text-xs font-semibold text-slate-700">
+                                        Pilih layanan <span className="text-rose-500">*</span>
+                                    </p>
+                                    <div className="grid grid-cols-1 gap-2">
+                                        {opsiPanggilStaff.map((opsi) => {
+                                            const terpilih = opsiPanggil === opsi.value;
+
+                                            return (
+                                                <button
+                                                    key={opsi.value}
+                                                    type="button"
+                                                    onClick={() => setOpsiPanggil(opsi.value)}
+                                                    aria-pressed={terpilih}
+                                                    className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition active:scale-[0.99] ${
+                                                        terpilih
+                                                            ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                                            : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50'
+                                                    }`}
+                                                >
+                                                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ${opsi.tone}`}>
+                                                        {opsi.icon}
+                                                    </span>
+                                                    <span className="min-w-0 flex-1">
+                                                        <span className={`block text-sm font-bold ${terpilih ? 'text-emerald-800' : 'text-slate-800'}`}>
+                                                            {opsi.label}
+                                                        </span>
+                                                        <span className="block text-[11px] text-slate-500">{opsi.desc}</span>
+                                                    </span>
+                                                    <span
+                                                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                                                            terpilih ? 'border-emerald-500 bg-emerald-500' : 'border-slate-300 bg-white'
+                                                        }`}
+                                                    >
+                                                        {terpilih && (
+                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                                            </svg>
+                                                        )}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {opsiPanggil && (
+                                    <div>
+                                        <label htmlFor="nomor_meja_panggil" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                                            Nomor Meja <span className="text-rose-500">*</span>
+                                        </label>
+                                        {mejasUntukVanue.length > 0 ? (
+                                            <select
+                                                id="nomor_meja_panggil"
+                                                value={nomorMejaPanggil}
+                                                onChange={(event) => setNomorMejaPanggil(event.target.value)}
+                                                required
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            >
+                                                <option value="">Pilih nomor meja</option>
+                                                {mejasUntukVanue.map((meja) => {
+                                                    const nomor = meja.kode_meja || meja.nama_meja || String(meja.id);
+
+                                                    return (
+                                                        <option key={meja.id} value={nomor}>
+                                                            {nomor}
+                                                            {meja.nama_meja && meja.nama_meja !== nomor ? ` (${meja.nama_meja})` : ''}
+                                                        </option>
+                                                    );
+                                                })}
+                                            </select>
+                                        ) : (
+                                            <input
+                                                id="nomor_meja_panggil"
+                                                type="text"
+                                                value={nomorMejaPanggil}
+                                                onChange={(event) => setNomorMejaPanggil(event.target.value)}
+                                                placeholder="Contoh: 12 atau A3"
+                                                maxLength={20}
+                                                required
+                                                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                            />
+                                        )}
+                                        <p className="mt-1.5 text-[11px] text-slate-500">
+                                            {vanueIdPanggil
+                                                ? 'Pilih nomor meja pada venue yang dipilih agar staff bisa langsung ke tempatmu.'
+                                                : 'Pilih venue dulu untuk menampilkan nomor meja.'}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {panggilStaffError && (
+                                    <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                                        {panggilStaffError}
+                                    </p>
+                                )}
+
+                                <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+                                    <button
+                                        type="button"
+                                        onClick={tutupPanggilStaff}
+                                        disabled={panggilStaffDiproses}
+                                        className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                                    >
+                                        Batal
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={!vanueIdPanggil || !opsiPanggil || !nomorMejaPanggil.trim() || panggilStaffDiproses}
+                                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <PanggilStaffIcon className="h-4 w-4" />
+                                        {panggilStaffDiproses ? 'Mengirim...' : 'Panggil Staff'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                </div>
+            )}
         </>
     );
 }

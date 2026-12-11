@@ -149,8 +149,8 @@ export default function BookingManualForm({ mejas, jamMains, hargas, bookedSlots
 
     const opsiPembayaran = [
         { value: 'tunai', label: 'Tunai', hint: 'Langsung lunas (bayar di tempat)' },
-        { value: 'transfer', label: 'Transfer', hint: 'Menunggu unggah bukti & verifikasi' },
-        { value: 'qris', label: 'QRIS', hint: 'Menunggu unggah bukti & verifikasi' },
+        { value: 'transfer', label: 'Transfer', hint: 'Langsung lunas (dibayar via transfer)' },
+        { value: 'qris', label: 'QRIS', hint: 'Langsung lunas (dibayar via QRIS)' },
     ];
 
     return (

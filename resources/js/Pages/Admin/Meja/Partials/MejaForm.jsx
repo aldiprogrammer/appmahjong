@@ -96,6 +96,75 @@ export default function MejaForm({
                 </p>
             </div>
 
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <p className="text-sm font-semibold text-slate-800">Aturan Main</p>
+                <p className="mt-1 text-xs text-slate-500">Atur aturan main untuk meja ini. Bisa ikut venue, ditetapkan tetap, atau user boleh memilih.</p>
+
+                <div className="mt-3">
+                    <label htmlFor="aturan_main_mode" className="mb-1.5 block text-sm font-medium text-slate-700">
+                        Mode Aturan
+                    </label>
+                    <select
+                        id="aturan_main_mode"
+                        value={data.aturan_main_mode ?? 'ikut_venue'}
+                        onChange={(event) => setData('aturan_main_mode', event.target.value)}
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                            errors.aturan_main_mode ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                        }`}
+                    >
+                        <option value="ikut_venue">Ikut aturan venue</option>
+                        <option value="tetap">Tetap (aturan khusus meja ini)</option>
+                        <option value="bebas">Bebas pilih (user memilih saat booking)</option>
+                    </select>
+                    {errors.aturan_main_mode && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_mode}</p>}
+                </div>
+
+                {data.aturan_main_mode === 'tetap' && (
+                    <div className="mt-3">
+                        <label htmlFor="aturan_main" className="mb-1.5 block text-sm font-medium text-slate-700">
+                            Aturan Main Meja <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                            id="aturan_main"
+                            type="text"
+                            value={data.aturan_main ?? ''}
+                            onChange={(event) => setData('aturan_main', event.target.value)}
+                            placeholder="Contoh: Mahjong Klasik tanpa pangkat"
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                errors.aturan_main ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                            }`}
+                        />
+                        {errors.aturan_main && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main}</p>}
+                    </div>
+                )}
+
+                {data.aturan_main_mode === 'bebas' && (
+                    <div className="mt-3">
+                        <label htmlFor="aturan_main_options_text" className="mb-1.5 block text-sm font-medium text-slate-700">
+                            Pilihan Aturan (satu baris satu aturan) <span className="text-rose-500">*</span>
+                        </label>
+                        <textarea
+                            id="aturan_main_options_text"
+                            value={data.aturan_main_options_text ?? ''}
+                            onChange={(event) => setData('aturan_main_options_text', event.target.value)}
+                            rows={4}
+                            placeholder={"Mahjong Klasik tanpa pangkat\nMahjong Klasik dengan pangkat\nAturan bebas"}
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                errors.aturan_main_options_text ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                            }`}
+                        />
+                        {errors.aturan_main_options_text && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_options_text}</p>}
+                        <p className="mt-1.5 text-xs text-slate-500">User akan memilih salah satu aturan ini saat booking meja ini.</p>
+                    </div>
+                )}
+
+                {data.aturan_main_mode === 'ikut_venue' && (
+                    <p className="mt-3 rounded-lg bg-white px-3 py-2 text-xs text-slate-500 ring-1 ring-slate-200">
+                        Meja ini akan mengikuti pengaturan aturan main dari venue.
+                    </p>
+                )}
+            </div>
+
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
                 <button
                     type="button"

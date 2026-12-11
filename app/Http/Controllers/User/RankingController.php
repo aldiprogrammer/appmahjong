@@ -19,8 +19,22 @@ class RankingController extends Controller
     public function index(Request $request): Response
     {
         $pengguna = $this->currentPengguna($request);
+        $aturanMain = trim((string) $request->query('aturan_main', ''));
+
+        $daftarAturanMain = Rank::query()
+            ->whereNotNull('aturan_main')
+            ->where('aturan_main', '!=', '')
+            ->select('aturan_main')
+            ->distinct()
+            ->orderBy('aturan_main')
+            ->pluck('aturan_main')
+            ->map(fn ($item) => trim((string) $item))
+            ->filter()
+            ->values()
+            ->all();
 
         $totalPointPerPengguna = Rank::query()
+            ->when($aturanMain !== '', fn ($query) => $query->where('aturan_main', $aturanMain))
             ->get(['kode_user', 'point'])
             ->groupBy('kode_user')
             ->map(fn ($items, $kodeUser): array => [
@@ -65,6 +79,10 @@ class RankingController extends Controller
                 'total_point' => $semuaRanking->sum('point'),
                 'point_tertinggi' => $semuaRanking->first()['point'] ?? 0,
             ],
+            'filters' => [
+                'aturan_main' => $aturanMain,
+            ],
+            'daftarAturanMain' => $daftarAturanMain,
         ]);
     }
 

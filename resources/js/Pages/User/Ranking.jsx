@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import UserLayout from '../../Layouts/UserLayout';
 
 function formatPoint(value) {
@@ -140,14 +140,24 @@ function KartuPodium({ item, posisi }) {
     );
 }
 
-export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan = {} }) {
+export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan = {}, filters = {}, daftarAturanMain = [] }) {
     const daftar = Array.isArray(ranking) ? ranking : [];
+    const daftarOpsiAturan = ['', ...Array.from(new Set((Array.isArray(daftarAturanMain) ? daftarAturanMain : []).map((item) => String(item).trim()).filter(Boolean)))];
+    const aturanDipilih = typeof filters?.aturan_main === 'string' ? filters.aturan_main : '';
     const podium = [
         { item: daftar[1], posisi: 2 },
         { item: daftar[0], posisi: 1 },
         { item: daftar[2], posisi: 3 },
     ];
     const sisanya = daftar.slice(3);
+
+    const applyFilter = (value) => {
+        router.get('/ranking', value ? { aturan_main: value } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
 
     return (
         <>
@@ -167,7 +177,9 @@ export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan 
                         </span>
                         <h1 className="mt-3 text-xl font-black leading-tight">Ranking Pemain</h1>
                         <p className="mt-1 max-w-[16rem] text-xs leading-relaxed text-emerald-100">
-                            Peringkat pemain Mahjong berdasarkan total point yang dikumpulkan.
+                            {aturanDipilih
+                                ? `Peringkat pemain Mahjong berdasarkan point dengan aturan "${aturanDipilih}".`
+                                : 'Peringkat pemain Mahjong berdasarkan total point yang dikumpulkan.'}
                         </p>
                     </div>
 
@@ -178,6 +190,27 @@ export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan 
             </header>
 
             <main className="relative -mt-10 space-y-4 px-5 pb-8">
+                <section className="rounded-2xl border border-emerald-100 bg-white p-3.5 shadow-sm">
+                    <label htmlFor="filter_aturan_main" className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        Aturan Main
+                    </label>
+                    <select
+                        id="filter_aturan_main"
+                        value={aturanDipilih}
+                        onChange={(event) => applyFilter(event.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    >
+                        {daftarOpsiAturan.map((opsi) => (
+                            <option key={opsi || 'semua'} value={opsi}>
+                                {opsi === '' ? 'Semua Aturan' : opsi}
+                            </option>
+                        ))}
+                    </select>
+                    <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
+                        Pilih aturan main untuk memfilter peringkat pemain.
+                    </p>
+                </section>
+
                 <section className="grid grid-cols-3 gap-2 rounded-2xl border border-emerald-100 bg-white p-3 shadow-lg shadow-emerald-900/5">
                     {[
                         { label: 'Pemain', value: formatPoint(ringkasan.total_pemain ?? daftar.length) },
@@ -247,7 +280,9 @@ export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan 
                         </span>
                         <h2 className="mt-4 text-sm font-bold text-slate-800">Belum ada data ranking</h2>
                         <p className="mx-auto mt-1 max-w-[15rem] text-xs leading-relaxed text-slate-500">
-                            Papan peringkat akan terisi setelah pemain mengumpulkan point dari winning hand.
+                            {aturanDipilih
+                                ? `Belum ada pemain dengan aturan "${aturanDipilih}".`
+                                : 'Papan peringkat akan terisi setelah pemain mengumpulkan point dari winning hand.'}
                         </p>
                         <Link
                             href="/point"
@@ -329,7 +364,9 @@ export default function Ranking({ ranking = [], peringkatSaya = null, ringkasan 
                         )}
 
                         <p className="px-1 text-center text-[10px] leading-relaxed text-slate-400">
-                            Peringkat dihitung dari total point pemain dan diperbarui otomatis.
+                            {aturanDipilih
+                                ? `Peringkat pada aturan "${aturanDipilih}" dihitung dari total point pemain dan diperbarui otomatis.`
+                                : 'Peringkat dihitung dari total point pemain dan diperbarui otomatis.'}
                         </p>
                     </>
                 )}

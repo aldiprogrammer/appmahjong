@@ -311,6 +311,7 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
         kode_voucher: voucherPresetValid ? presetVoucher : '',
         tipe_booking: ['public', 'private'].includes(presetTipeBooking) ? presetTipeBooking : '',
         kode_pembayaran: presetKodePembayaran,
+        aturan_main: '',
     });
 
     const [step, setStep] = useState(1);
@@ -401,6 +402,32 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
         : [];
     const mejaTerpilih = mejaVenue.find((meja) => String(meja.id) === String(data.meja_id));
     const mejaKey = mejaTerpilih ? String(mejaTerpilih.kode_meja || mejaTerpilih.id) : '';
+    const aturanMainMode = mejaTerpilih?.aturan_main_mode ?? 'tetap';
+    const aturanMainOptions = Array.isArray(mejaTerpilih?.aturan_main_options) ? mejaTerpilih.aturan_main_options : [];
+    const aturanMainFixed = mejaTerpilih?.aturan_main ?? null;
+
+    useEffect(() => {
+        if (!mejaTerpilih) {
+            if (data.aturan_main !== '') {
+                setData('aturan_main', '');
+            }
+            return;
+        }
+
+        if (aturanMainMode === 'tetap') {
+            const nilai = aturanMainFixed ?? '';
+            if (data.aturan_main !== nilai) {
+                setData('aturan_main', nilai);
+            }
+            return;
+        }
+
+        if (aturanMainMode === 'bebas') {
+            if (data.aturan_main && !aturanMainOptions.includes(data.aturan_main)) {
+                setData('aturan_main', '');
+            }
+        }
+    }, [mejaTerpilih, aturanMainMode, aturanMainFixed, aturanMainOptions, data.aturan_main, setData]);
     // Harga jam main mengikuti venue meja yang dipilih (tanpa fallback antar venue).
     const vanueTerpilih = mejaTerpilih?.vanue_id ?? null;
     const hargaVenue = (jam) =>
@@ -819,6 +846,32 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
                                                     </p>
                                                 )}
                                             </div>
+
+                                            {mejaTerpilih && (
+                                                <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/60 p-3">
+                                                    <p className="text-xs font-semibold text-violet-800">Aturan Main</p>
+                                                    {aturanMainMode === 'bebas' ? (
+                                                        <>
+                                                            <p className="mt-1 text-[11px] text-violet-700/80">Pilih aturan main untuk meja ini.</p>
+                                                            <select
+                                                                value={data.aturan_main}
+                                                                onChange={(event) => setData('aturan_main', event.target.value)}
+                                                                className="mt-2 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm text-slate-800 shadow-sm focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+                                                            >
+                                                                <option value="">Pilih aturan main...</option>
+                                                                {aturanMainOptions.map((opsi) => (
+                                                                    <option key={opsi} value={opsi}>{opsi}</option>
+                                                                ))}
+                                                            </select>
+                                                            {errors.aturan_main && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main}</p>}
+                                                        </>
+                                                    ) : (
+                                                        <p className="mt-1 text-sm font-medium text-slate-800">
+                                                            {aturanMainFixed || 'Aturan belum ditentukan (mengikuti pengaturan venue/meja).'}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
 
                                             <div className="my-3 border-t border-dashed border-emerald-100" />
 

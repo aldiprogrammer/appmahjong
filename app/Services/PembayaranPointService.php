@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Aturanmahjong;
 use App\Models\Aturanpembayaran;
 use App\Models\MahjongScan;
 
@@ -18,8 +19,19 @@ class PembayaranPointService
      * aturan mahjong yang sedang aktif. Tanpa itu, poin hanya ditambahkan ke
      * pemenang seperti perilaku lama.
      */
-    public function aturanAktif(): ?Aturanpembayaran
+    public function aturanAktif(?Aturanmahjong $aturan = null): ?Aturanpembayaran
     {
+        if ($aturan !== null) {
+            $pembayaran = Aturanpembayaran::query()
+                ->where('is_active', true)
+                ->where('id_aturanmahjong', (string) $aturan->id)
+                ->first();
+
+            if ($pembayaran !== null) {
+                return $pembayaran;
+            }
+        }
+
         if (! $this->dimuat) {
             $this->aturanAktif = Aturanpembayaran::query()
                 ->where('is_active', true)
@@ -38,9 +50,9 @@ class PembayaranPointService
      * @param  array<int, string>  $anggotaMeja
      * @return array{ok: bool, message: string|null, transfers: array<string, int>, total: int}|null
      */
-    public function hitung(MahjongScan $scan, array $anggotaMeja, string $idPemenang): ?array
+    public function hitung(MahjongScan $scan, array $anggotaMeja, string $idPemenang, ?Aturanmahjong $aturan = null): ?array
     {
-        $aturan = $this->aturanAktif();
+        $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
             return null;
@@ -57,7 +69,7 @@ class PembayaranPointService
             fn (mixed $id): string => (string) $id,
             $anggotaMeja,
         )));
-        $nilaiDasar = ((int) $scan->points) * (int) $aturan->pengali_nilai;
+        $nilaiDasar = (int) $scan->points;
         $transfer = [];
 
         if ($scan->sumber_kemenangan === self::MAKAN_BUANGAN) {
@@ -119,9 +131,9 @@ class PembayaranPointService
     /**
      * @return array{nama: string, nilai: string, tarikSendiri: string, pembuang: string, lainnya: string}|null
      */
-    public function ringkasan(): ?array
+    public function ringkasan(?Aturanmahjong $aturan = null): ?array
     {
-        $aturan = $this->aturanAktif();
+        $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
             return null;
@@ -143,7 +155,7 @@ class PembayaranPointService
 
         return [
             'nama' => (string) $aturan->nama,
-            'nilai' => 'Point hasil scan × '.(int) $aturan->pengali_nilai,
+            'nilai' => 'Point hasil scan',
             'tarikSendiri' => $this->rumus((int) $aturan->kali_tarik_sendiri, (int) $aturan->tetap_tarik_sendiri),
             'pembuang' => $this->rumus((int) $aturan->kali_pembuang, (int) $aturan->tetap_pembuang),
             'lainnya' => $this->rumus((int) $aturan->kali_lainnya, (int) $aturan->tetap_lainnya),

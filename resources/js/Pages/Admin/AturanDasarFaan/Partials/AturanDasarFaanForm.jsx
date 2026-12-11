@@ -13,6 +13,15 @@ export default function AturanDasarFaanForm({
         (aturan) => String(aturan.id) === String(data.id_aturanmahjong),
     );
     const adalahOrma = aturanDipilih?.sistem_penilaian === 'pb_orama';
+    const menggunakanPoint = Boolean(data.hitung_kelipatan);
+    const faanDasar = Math.max(0, Number(data.faan_dasar) || 0);
+    const poinDasar = Math.max(1, Number(data.poin_dasar) || 1);
+    const pangkat = Math.max(1, Number(data.pangkat) || 1);
+    const batasFaan = Math.max(0, Number(data.batas_faan) || 0);
+    const hitungPoint = (faan) => Math.round(poinDasar * (pangkat ** Math.max(0, faan - faanDasar)));
+    const contohFaan = [...new Set([faanDasar, faanDasar + 1, faanDasar + 2, batasFaan])]
+        .filter((faan) => faan >= 0 && faan <= Math.max(faanDasar + 2, batasFaan))
+        .sort((a, b) => a - b);
 
     return (
         <form onSubmit={onSubmit} className="space-y-5">
@@ -153,27 +162,149 @@ export default function AturanDasarFaanForm({
             )}
 
             {!adalahOrma && (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-3 transition hover:bg-emerald-50">
-                <input
-                    id="hitung_kelipatan"
-                    type="checkbox"
-                    checked={Boolean(data.hitung_kelipatan)}
-                    onChange={(event) => setData('hitung_kelipatan', event.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-emerald-600"
-                />
-                <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-slate-800">
-                        Hitung dengan kelipatan HK klasik
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
-                        Aktif: 3 faan = 8 poin, 4 faan = 16, 5 faan = 32, dan seterusnya berlipat dua.
-                        Nonaktif: poin sama dengan jumlah faan.
-                    </span>
-                </span>
-            </label>
+                <div>
+                    <p className="mb-2 text-sm font-medium text-slate-700">Cara Menghitung Point</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <label
+                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition ${
+                                !menggunakanPoint
+                                    ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/40'
+                            }`}
+                        >
+                            <input
+                                id="hitung_kelipatan_faan"
+                                type="radio"
+                                name="cara_point"
+                                checked={!menggunakanPoint}
+                                onChange={() => setData('hitung_kelipatan', false)}
+                                className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 accent-emerald-600"
+                            />
+                            <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-slate-800">
+                                    Point sesuai Faan
+                                </span>
+                                <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
+                                    Poin sama dengan jumlah faan. Contoh 3 faan = 3 point.
+                                </span>
+                            </span>
+                        </label>
+
+                        <label
+                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition ${
+                                menggunakanPoint
+                                    ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white hover:border-emerald-200 hover:bg-emerald-50/40'
+                            }`}
+                        >
+                            <input
+                                id="hitung_kelipatan_pangkat"
+                                type="radio"
+                                name="cara_point"
+                                checked={menggunakanPoint}
+                                onChange={() => setData('hitung_kelipatan', true)}
+                                className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 accent-emerald-600"
+                            />
+                            <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-slate-800">
+                                    Point dengan Pangkat
+                                </span>
+                                <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
+                                    Poin dihitung dari poin dasar yang dipangkatkan sesuai selisih faan.
+                                    Contoh 8 × 2 pangkat faan.
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    {errors.hitung_kelipatan && (
+                        <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.hitung_kelipatan}</p>
+                    )}
+                </div>
             )}
-            {!adalahOrma && errors.hitung_kelipatan && (
-                <p className="text-xs font-medium text-rose-600">{errors.hitung_kelipatan}</p>
+
+            {!adalahOrma && menggunakanPoint && (
+                <div className="space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/30 p-4">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                        <div>
+                            <label htmlFor="poin_dasar" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Poin Dasar <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="poin_dasar"
+                                type="number"
+                                min={1}
+                                value={data.poin_dasar}
+                                onChange={(event) => setData('poin_dasar', event.target.value)}
+                                placeholder="Contoh: 8"
+                                className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                    errors.poin_dasar ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                }`}
+                            />
+                            {errors.poin_dasar && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.poin_dasar}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="pangkat" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Pangkat (×) <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="pangkat"
+                                type="number"
+                                min={1}
+                                step="0.01"
+                                value={data.pangkat}
+                                onChange={(event) => setData('pangkat', event.target.value)}
+                                placeholder="Contoh: 2"
+                                className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                    errors.pangkat ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                }`}
+                            />
+                            {errors.pangkat && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.pangkat}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="faan_dasar" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Faan Dasar <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="faan_dasar"
+                                type="number"
+                                min={0}
+                                value={data.faan_dasar}
+                                onChange={(event) => setData('faan_dasar', event.target.value)}
+                                placeholder="Contoh: 1"
+                                className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                    errors.faan_dasar ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                }`}
+                            />
+                            {errors.faan_dasar && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.faan_dasar}</p>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="rounded-lg border border-emerald-100 bg-white p-3">
+                        <p className="text-xs font-semibold text-slate-700">
+                            Rumus: poin = {poinDasar} × {pangkat}^(faan − {faanDasar})
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            {contohFaan.map((faan) => (
+                                <span key={faan} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">
+                                    {faan} faan
+                                    <span className="text-emerald-400">→</span>
+                                    {hitungPoint(faan)} point
+                                </span>
+                            ))}
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                            Contoh: {faanDasar} faan = {hitungPoint(faanDasar)} point, {faanDasar + 1} faan = {hitungPoint(faanDasar + 1)} point, dan seterusnya sampai batas faan.
+                        </p>
+                    </div>
+                </div>
             )}
 
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
