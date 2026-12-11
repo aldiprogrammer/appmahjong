@@ -52,6 +52,12 @@ class FaanRuleSeeder extends Seeder
         ]);
 
         foreach (FaanRuleDefinition::semua() as $kode => $definisi) {
+            // Fully Concealed khusus HK New 18; migration menambahkannya ke
+            // aturan tersebut, jangan ikut seeder HK Klasik.
+            if ($kode === 'fully concealed self draw') {
+                continue;
+            }
+
             $inggris = (string) $definisi['inggris'];
             $faanHand = Faanhand::query()
                 ->where('id_aturanmahjong', (string) $aturan->id)

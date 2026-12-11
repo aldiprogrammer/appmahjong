@@ -98,7 +98,7 @@ export default function AturanDasarFaanForm({
                     <div>
                         <h3 className="text-sm font-semibold text-amber-950">Poin Minimal &amp; Maksimal ORAMA</h3>
                         <p className="mt-1 text-xs leading-relaxed text-amber-800">
-                            Ini poin kombinasi ORAMA, bukan faan HK. Kosongkan maksimal kalau tidak ada batas atas.
+                            Ini poin kombinasi ORAMA, bukan faan HK. <strong>Minimal Poin</strong> wajib diisi. Maksimal Poin kosong atau <strong>0 = tanpa batas</strong>.
                         </p>
                     </div>
 
@@ -127,12 +127,12 @@ export default function AturanDasarFaanForm({
 
                         <div>
                             <label htmlFor="maksimal_point" className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Maksimal Poin <span className="font-normal text-slate-400">(kosong = tanpa batas)</span>
+                                Maksimal Poin <span className="font-normal text-slate-400">(0 atau kosong = tanpa batas)</span>
                             </label>
                             <input
                                 id="maksimal_point"
                                 type="number"
-                                min={Number(data.minimal_point) || 0}
+                                min={0}
                                 step={1}
                                 value={data.maksimal_point}
                                 onChange={(event) => setData('maksimal_point', event.target.value)}
@@ -143,6 +143,9 @@ export default function AturanDasarFaanForm({
                             />
                             {errors.maksimal_point && (
                                 <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.maksimal_point}</p>
+                            )}
+                            {(data.maksimal_point === 0 || data.maksimal_point === '0') && (
+                                <p className="mt-1.5 text-xs text-emerald-600">Maksimal Poin <strong>0 = tanpa batas</strong>.</p>
                             )}
                         </div>
                     </div>

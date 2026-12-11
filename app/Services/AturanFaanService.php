@@ -26,6 +26,8 @@ class AturanFaanService
 
     public const KUNCI_CONCEALED_HAND = 'concealed hand';
 
+    public const KUNCI_FULLY_CONCEALED = 'fully concealed self draw';
+
     public const KUNCI_MIXED_ONE_SUIT = 'mixed one suit';
 
     public const KUNCI_PURE_ONE_SUIT = 'pure one suit';

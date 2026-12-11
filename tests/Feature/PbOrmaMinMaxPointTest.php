@@ -90,6 +90,24 @@ class PbOrmaMinMaxPointTest extends TestCase
         ]);
     }
 
+    public function test_admin_orama_maksimal_point_0_dianggap_tanpa_batas(): void
+    {
+        $aturan = $this->aturanOrma();
+
+        $this->admin()
+            ->post('/admin/aturan-dasar-faans', $this->payloadAturan($aturan, [
+                'minimal_point' => 5,
+                'maksimal_point' => 0,
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('aturandasarfaans', [
+            'id_aturanmahjong' => (string) $aturan->id,
+            'minimal_point' => 5,
+            'maksimal_point' => null,
+        ]);
+    }
+
     public function test_admin_orama_bisa_kosongkan_maksimal_point(): void
     {
         $aturan = $this->aturanOrma();
@@ -107,6 +125,25 @@ class PbOrmaMinMaxPointTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertNull($dasar->refresh()->maksimal_point);
+    }
+
+    public function test_maksimal_point_0_tidak_membatasi_poin_orama(): void
+    {
+        $aturan = $this->aturanOrma();
+        Aturandasarfaan::query()->create([
+            ...$this->payloadAturan($aturan),
+            'minimal_point' => 5,
+            'maksimal_point' => 0,
+        ]);
+
+        $hasil = app(PbOrmaScoringService::class)->analisa($this->hand(), [
+            'concealed' => true,
+            'self_draw' => true,
+        ]);
+
+        $this->assertTrue($hasil['is_winning_hand'], $hasil['message']);
+        $this->assertGreaterThan(0, $hasil['faan']);
+        $this->assertSame($hasil['faan'] * 8, $hasil['points']);
     }
 
     public function test_maksimal_point_tidak_boleh_kurang_dari_minimal_point(): void

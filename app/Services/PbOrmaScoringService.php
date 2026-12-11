@@ -758,7 +758,9 @@ class PbOrmaScoringService
         $this->minimalPoin = $minimalRaw === null || $minimalRaw === '' ? 5 : max(0, (int) $minimalRaw);
 
         $maksimalRaw = $dasar?->maksimal_point;
-        $this->maksimalPoin = $maksimalRaw === null || $maksimalRaw === '' ? null : max(0, (int) $maksimalRaw);
+        $this->maksimalPoin = $maksimalRaw === null || $maksimalRaw === '' || (int) $maksimalRaw === 0
+            ? null
+            : max(0, (int) $maksimalRaw);
 
         if ($this->maksimalPoin !== null && $this->maksimalPoin < $this->minimalPoin) {
             $this->maksimalPoin = $this->minimalPoin;

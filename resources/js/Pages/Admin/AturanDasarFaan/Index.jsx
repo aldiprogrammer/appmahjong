@@ -11,6 +11,14 @@ function EmptyIcon() {
     );
 }
 
+function adalahOrma(aturan) {
+    return aturan.aturan_mahjong?.sistem_penilaian === 'pb_orama';
+}
+
+function maksimalTanpaBatas(value) {
+    return value === null || value === undefined || value === '' || Number(value) === 0;
+}
+
 function CloseIcon() {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -266,9 +274,9 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
                                         <tr>
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Aturan Mahjong</th>
-                                            <th className="px-5 py-3 font-semibold">Minimal Faan</th>
-                                            <th className="px-5 py-3 font-semibold">Batas Faan</th>
-                                            <th className="px-5 py-3 font-semibold">Harga Poin</th>
+                                            <th className="px-5 py-3 font-semibold">Minimal</th>
+                                            <th className="px-5 py-3 font-semibold">Maksimal</th>
+                                            <th className="px-5 py-3 font-semibold">Ketentuan</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
                                         </tr>
                                     </thead>
@@ -289,17 +297,39 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
                                                     </div>
                                                 </td>
                                                 <td className="px-5 py-3.5">
-                                                    <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                                                        {aturan.minimal_faan}
-                                                    </span>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400">
+                                                            {adalahOrma(aturan) ? 'Minimal Poin' : 'Minimal Faan'}
+                                                        </span>
+                                                        <span className="inline-flex w-fit items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                                            {adalahOrma(aturan) ? (aturan.minimal_point ?? 0) : aturan.minimal_faan}
+                                                        </span>
+                                                    </div>
                                                 </td>
                                                 <td className="px-5 py-3.5">
-                                                    <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                                                        {aturan.batas_faan}
-                                                    </span>
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400">
+                                                            {adalahOrma(aturan) ? 'Maksimal Poin' : 'Batas Faan'}
+                                                        </span>
+                                                        <span className="inline-flex w-fit items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                                            {adalahOrma(aturan)
+                                                                ? (maksimalTanpaBatas(aturan.maksimal_point) ? 'Tanpa batas' : aturan.maksimal_point)
+                                                                : aturan.batas_faan}
+                                                        </span>
+                                                    </div>
                                                 </td>
                                                 <td className="px-5 py-3.5">
-                                                    {aturan.hitung_kelipatan ? (
+                                                    {adalahOrma(aturan) ? (
+                                                        maksimalTanpaBatas(aturan.maksimal_point) ? (
+                                                            <span className="inline-flex items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                                                                Maksimal Poin tanpa batas
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                                                                Batas atas {aturan.maksimal_point}
+                                                            </span>
+                                                        )
+                                                    ) : aturan.hitung_kelipatan ? (
                                                         <span className="inline-flex items-center rounded-lg bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 ring-1 ring-fuchsia-200">
                                                             Kelipatan
                                                         </span>

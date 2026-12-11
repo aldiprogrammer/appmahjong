@@ -20,7 +20,7 @@ class AturanDasarFaanController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $aturanDasarFaans = Aturandasarfaan::query()
-            ->with('aturanMahjong:id,kode,nama_aturan')
+            ->with('aturanMahjong:id,kode,nama_aturan,sistem_penilaian')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('minimal_faan', 'like', "%{$search}%")
@@ -112,7 +112,9 @@ class AturanDasarFaanController extends Controller
 
         $minimalPoint = max(0, (int) ($validated['minimal_point'] ?? $existing?->minimal_point ?? 5));
         $maksimalRaw = $validated['maksimal_point'] ?? null;
-        $maksimalPoint = $maksimalRaw === null || $maksimalRaw === '' ? null : max(0, (int) $maksimalRaw);
+        $maksimalPoint = $maksimalRaw === null || $maksimalRaw === '' || (int) $maksimalRaw === 0
+            ? null
+            : max(0, (int) $maksimalRaw);
 
         if ($maksimalPoint !== null && $maksimalPoint < $minimalPoint) {
             throw ValidationException::withMessages([

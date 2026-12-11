@@ -485,7 +485,10 @@ export default function HasilPoint({
     const indeksKemenangan = winningTile ? tiles.findIndex((code) => code === winningTile) : -1;
     const daftarKombinasi = scan.combinations ?? [];
     const daftarFaan = scan.faan_details ?? [];
-    const jumlahKondisiAktif = daftarKondisi.filter((item) => kondisi[item.key]).length;
+    const adaBunga = tiles.some((code) => code?.[0] === 'f');
+    const tanpaBungaOtomatis = modePenilaian === 'hk' && !adaBunga;
+    const kondisiDihitung = modePenilaian === 'hk' ? { ...kondisi, noFlowers: !adaBunga } : kondisi;
+    const jumlahKondisiAktif = daftarKondisi.filter((item) => kondisiDihitung[item.key]).length;
     const targetFaanTercapai = modePenilaian === 'pb_orama'
         ? Boolean(scan.is_winning_hand)
         : (scan.faan ?? 0) >= hkMinFaan;
@@ -511,7 +514,7 @@ export default function HasilPoint({
     });
 
     const dataOpsi = (override = {}) => {
-        const flags = { ...kondisi, ...(override.kondisi ?? {}) };
+        const flags = { ...kondisiDihitung, ...(override.kondisi ?? {}) };
 
         return {
             seat_wind: override.seatWind ?? seatWind ?? '',
@@ -521,7 +524,7 @@ export default function HasilPoint({
             self_draw: flags.selfDraw ? 1 : 0,
             concealed: flags.concealed ? 1 : 0,
             three_concealed_pungs: flags.threeConcealedPungs ? 1 : 0,
-            no_flowers: flags.noFlowers ? 1 : 0,
+            no_flowers: (modePenilaian === 'hk' ? !adaBunga : flags.noFlowers) ? 1 : 0,
             last_tile: flags.lastTile ? 1 : 0,
             robbing_kong: flags.robbingKong ? 1 : 0,
             kong_replacement: flags.kongReplacement ? 1 : 0,
@@ -1411,22 +1414,25 @@ export default function HasilPoint({
                                                             <div className="grid gap-2 sm:grid-cols-2">
                                                                 {daftarKondisi.map((item) => {
                                                                     const aktif = Boolean(kondisi[item.key]);
+                                                                    const otomatis = item.key === 'noFlowers' && !adaBunga;
+                                                                    const dicentang = item.key === 'noFlowers' ? !adaBunga : aktif;
 
                                                                     return (
                                                                         <label
                                                                             key={item.key}
-                                                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition ${aktif
+                                                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition ${dicentang
                                                                                 ? 'border-emerald-200 bg-emerald-50/50'
                                                                                 : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
                                                                                 }`}
                                                                         >
                                                                             <input
                                                                                 type="checkbox"
-                                                                                checked={aktif}
+                                                                                checked={dicentang}
+                                                                                disabled={item.key === 'noFlowers'}
                                                                                 onChange={(event) => ubahOpsi({ kondisi: { [item.key]: event.target.checked } })}
                                                                                 className="peer sr-only"
                                                                             />
-                                                                            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 ${aktif
+                                                                            <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500/40 ${dicentang
                                                                                 ? 'border-emerald-600 bg-emerald-600 text-white'
                                                                                 : 'border-slate-300 bg-white text-transparent'
                                                                                 }`}
@@ -1435,10 +1441,10 @@ export default function HasilPoint({
                                                                             </span>
                                                                             <span className="min-w-0 flex-1">
                                                                                 <span className="flex items-start justify-between gap-3">
-                                                                                    <span className={`block text-[12px] font-semibold leading-5 ${aktif ? 'text-slate-900' : 'text-slate-700'}`}>
+                                                                                    <span className={`block text-[12px] font-semibold leading-5 ${dicentang ? 'text-slate-900' : 'text-slate-700'}`}>
                                                                                         {item.label}
                                                                                     </span>
-                                                                                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${aktif
+                                                                                    <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${dicentang
                                                                                         ? 'bg-emerald-100 text-emerald-700'
                                                                                         : 'bg-slate-100 text-slate-500'
                                                                                         }`}
@@ -1446,7 +1452,9 @@ export default function HasilPoint({
                                                                                         +{item.faan ?? faanValues[item.key] ?? 0}
                                                                                     </span>
                                                                                 </span>
-                                                                                <span className="mt-1 block text-[10px] leading-4 text-slate-500">{item.hint}</span>
+                                                                                <span className="mt-1 block text-[10px] leading-4 text-slate-500">
+                                                                            {otomatis ? 'Diisi otomatis karena tidak ada Bunga/Musim.' : item.hint}
+                                                                        </span>
                                                                             </span>
                                                                         </label>
                                                                     );
