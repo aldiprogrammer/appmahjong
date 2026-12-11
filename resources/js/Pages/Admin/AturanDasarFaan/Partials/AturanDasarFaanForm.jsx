@@ -9,6 +9,11 @@ export default function AturanDasarFaanForm({
     aturanMahjongs = [],
     aturanSelectRef,
 }) {
+    const aturanDipilih = aturanMahjongs.find(
+        (aturan) => String(aturan.id) === String(data.id_aturanmahjong),
+    );
+    const adalahOrma = aturanDipilih?.sistem_penilaian === 'pb_orama';
+
     return (
         <form onSubmit={onSubmit} className="space-y-5">
             <div>
@@ -42,6 +47,7 @@ export default function AturanDasarFaanForm({
                 )}
             </div>
 
+            {!adalahOrma && (
             <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                     <label htmlFor="minimal_faan" className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -85,7 +91,65 @@ export default function AturanDasarFaanForm({
                     )}
                 </div>
             </div>
+            )}
 
+            {adalahOrma && (
+                <section className="space-y-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                    <div>
+                        <h3 className="text-sm font-semibold text-amber-950">Poin Minimal &amp; Maksimal ORAMA</h3>
+                        <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                            Ini poin kombinasi ORAMA, bukan faan HK. Kosongkan maksimal kalau tidak ada batas atas.
+                        </p>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label htmlFor="minimal_point" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Minimal Poin <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                id="minimal_point"
+                                type="number"
+                                min={0}
+                                step={1}
+                                value={data.minimal_point}
+                                onChange={(event) => setData('minimal_point', event.target.value)}
+                                placeholder="Contoh: 5"
+                                required
+                                className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                    errors.minimal_point ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                }`}
+                            />
+                            {errors.minimal_point && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.minimal_point}</p>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="maksimal_point" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                Maksimal Poin <span className="font-normal text-slate-400">(kosong = tanpa batas)</span>
+                            </label>
+                            <input
+                                id="maksimal_point"
+                                type="number"
+                                min={Number(data.minimal_point) || 0}
+                                step={1}
+                                value={data.maksimal_point}
+                                onChange={(event) => setData('maksimal_point', event.target.value)}
+                                placeholder="Contoh: 108"
+                                className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                    errors.maksimal_point ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                }`}
+                            />
+                            {errors.maksimal_point && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.maksimal_point}</p>
+                            )}
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {!adalahOrma && (
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-3 transition hover:bg-emerald-50">
                 <input
                     id="hitung_kelipatan"
@@ -104,7 +168,8 @@ export default function AturanDasarFaanForm({
                     </span>
                 </span>
             </label>
-            {errors.hitung_kelipatan && (
+            )}
+            {!adalahOrma && errors.hitung_kelipatan && (
                 <p className="text-xs font-medium text-rose-600">{errors.hitung_kelipatan}</p>
             )}
 

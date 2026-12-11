@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\MenuController;
 use App\Http\Controllers\Admin\NotifikasiBookingController;
 use App\Http\Controllers\Admin\PembayaranController;
 use App\Http\Controllers\Admin\PenggunaController;
+use App\Http\Controllers\Admin\PostController;
 use App\Http\Controllers\Admin\PrinterController;
 use App\Http\Controllers\Admin\SettingBookingRoomController;
 use App\Http\Controllers\Admin\StatusVoucherController;
@@ -43,6 +44,7 @@ Route::get('/pesan', [PageController::class, 'pesan'])->name('pesan');
 Route::get('/meja/cari', [PageController::class, 'cariMeja'])->name('meja.cari');
 Route::post('/pesan', [PesananController::class, 'store'])->name('pesan.store');
 Route::get('/aturan', [PageController::class, 'aturan'])->name('aturan');
+Route::get('/redaksi', [PageController::class, 'redaksi'])->name('redaksi');
 
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.store');
@@ -120,6 +122,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('kategori-menus', KategoriMenuController::class)->except(['create', 'edit', 'show']);
         Route::patch('menus/{menu}/status', [MenuController::class, 'updateStatus'])->name('menus.status');
         Route::resource('menus', MenuController::class)->except(['create', 'edit', 'show']);
+        Route::resource('posts', PostController::class)->except(['create', 'edit', 'show']);
         Route::resource('admins', AdminController::class)->except(['create', 'edit', 'show']);
         Route::patch('bookings/{booking}/approve', [BookingController::class, 'approve'])->name('bookings.approve');
         Route::patch('bookings/{booking}/reject', [BookingController::class, 'reject'])->name('bookings.reject');

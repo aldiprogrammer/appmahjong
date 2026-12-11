@@ -20,6 +20,11 @@ const SISTEM = [
         label: 'Chicken Hand',
         deskripsi: 'Poin dihitung per susunan ubin, bukan dari total faan.',
     },
+    {
+        value: 'pb_orama',
+        label: 'Poin 108 PB ORAMA',
+        deskripsi: '35 kombinasi poin ORAMA, 4 joker, minimal 5 poin, konversi pertandingan.',
+    },
 ];
 
 export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = null }) {
@@ -404,7 +409,7 @@ export default function Wizard({ katalogFaan = [], kodeAwal = '', sumberNama = n
                                         <p className="mt-1 text-sm font-bold text-slate-800">{data.nama_aturan || '-'}</p>
                                         <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Sistem</p>
                                         <p className="mt-1 text-sm font-semibold text-slate-700">
-                                            {data.sistem_penilaian === 'hk' ? 'HK Klasik' : 'Chicken Hand'}
+                                            {data.sistem_penilaian === 'hk' ? 'HK Klasik' : data.sistem_penilaian === 'pb_orama' ? 'Poin 108 PB ORAMA' : 'Chicken Hand'}
                                         </p>
                                     </div>
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">

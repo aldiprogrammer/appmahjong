@@ -262,7 +262,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
-            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk'],
+            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama'],
             'is_active' => ['nullable', 'boolean'],
             'minimal_faan' => ['required', 'integer', 'min:0'],
             'batas_faan' => ['required', 'integer', 'min:0'],
@@ -303,7 +303,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
-            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk'],
+            'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

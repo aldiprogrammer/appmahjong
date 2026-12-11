@@ -69,6 +69,7 @@ export default function AturanMahjongForm({
                 >
                     <option value="hk">HK Klasik</option>
                     <option value="chicken">Chicken Hand</option>
+                    <option value="pb_orama">Poin 108 PB ORAMA</option>
                 </select>
                 <p className="mt-1.5 text-xs text-slate-500">
                     Sistem ini yang dipakai untuk menghitung point user pada aturan aktif.

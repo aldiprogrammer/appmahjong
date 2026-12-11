@@ -97,6 +97,9 @@ class Aturanpembayaran extends Model
         'tetap_pembuang',
         'kali_lainnya',
         'tetap_lainnya',
+        'orama_kali_zimo',
+        'orama_kali_makan_buangan',
+        'orama_kali_lainnya',
         'is_active',
     ];
 
@@ -113,6 +116,9 @@ class Aturanpembayaran extends Model
             'tetap_pembuang' => 'integer',
             'kali_lainnya' => 'integer',
             'tetap_lainnya' => 'integer',
+            'orama_kali_zimo' => 'integer',
+            'orama_kali_makan_buangan' => 'integer',
+            'orama_kali_lainnya' => 'integer',
             'is_active' => 'boolean',
         ];
     }

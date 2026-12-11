@@ -10,7 +10,12 @@ class MahjongCombinationService
 
     public const MODE_HK = 'hk';
 
-    public function __construct(private readonly AturanFaanService $aturanFaan) {}
+    public const MODE_PB_ORMA = 'pb_orama';
+
+    public function __construct(
+        private readonly AturanFaanService $aturanFaan,
+        private readonly PbOrmaScoringService $pbOrma,
+    ) {}
 
     /**
      * Urutan kartu yang dipakai untuk normalisasi dan pencarian meld.
@@ -98,7 +103,31 @@ class MahjongCombinationService
      */
     public function analisa(array $tiles, string $mode = self::MODE_CHICKEN, array $opsi = []): array
     {
-        $mode = $mode === self::MODE_HK ? self::MODE_HK : self::MODE_CHICKEN;
+        $mode = match ($mode) {
+            self::MODE_HK => self::MODE_HK,
+            self::MODE_PB_ORMA => self::MODE_PB_ORMA,
+            default => self::MODE_CHICKEN,
+        };
+
+        if ($mode === self::MODE_PB_ORMA) {
+            if (! $this->aturanFaan->terkonfigurasi()) {
+                $hasil = $this->hasil(
+                    [],
+                    false,
+                    [],
+                    [],
+                    'Aturan Poin 108 PB ORAMA belum dikonfigurasi. Aktifkan aturan dan lengkapi Faan Hand di admin.',
+                    $mode,
+                );
+                $hasil['tiles'] = array_values(array_map(strval(...), $tiles));
+                $hasil['flowers'] = [];
+
+                return $hasil;
+            }
+
+            return $this->pbOrma->analisa($tiles, $opsi);
+        }
+
         $semua = $this->normalisasi($tiles);
         $flowers = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] === 'f'));
         $hand = array_values(array_filter($semua, fn (string $tile): bool => $tile[0] !== 'f'));
@@ -158,7 +187,7 @@ class MahjongCombinationService
 
     /**
      * @param  array<string, mixed>  $opsi
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}
      */
     private function normalisasiOpsiHk(array $opsi): array
     {
@@ -223,6 +252,7 @@ class MahjongCombinationService
             'heavenly' => $heavenly,
             'earthly' => $earthly,
             'blessing' => $blessing,
+            'joker_count' => max(0, min(8, (int) ($opsi['joker_count'] ?? 0))),
         ];
     }
 
@@ -304,7 +334,7 @@ class MahjongCombinationService
      * Faan yang dihitung menjadi point.
      *
      * @param  array<int, string>  $tiles
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<string, mixed>
      */
@@ -864,6 +894,8 @@ class MahjongCombinationService
             'tertutup' => $opsi['concealed'],
             'terbuka' => ! $opsi['concealed'],
             'tiga_pong_tertutup' => (bool) ($opsi['three_concealed_pungs'] ?? false),
+            'ada_joker' => ((int) ($opsi['joker_count'] ?? 0)) > 0,
+            'jumlah_joker' => $this->hitungSyarat((int) ($opsi['joker_count'] ?? 0), $opsiSyarat),
             'rebut_kong' => $opsi['robbing_kong'],
             'ganti_kong' => $opsi['kong_replacement'],
             'kong_ganda' => $opsi['double_kong'],
@@ -1682,7 +1714,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1697,7 +1729,7 @@ class MahjongCombinationService
      *
      * @param  array<string, int>  $counts
      * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}  $opsi
      * @param  array<int, string>  $flowers
      * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
      */
@@ -1785,7 +1817,7 @@ class MahjongCombinationService
      * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand.
      *
      * @param  array<string, int>  $counts
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}  $opsi
+     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}  $opsi
      * @param  array<int, string>  $flowers
      * @return array<int, array{label: string, faan: int, nama_faan?: string}>
      */
@@ -1899,6 +1931,11 @@ class MahjongCombinationService
         }
         $label = (string) ($aturan['label_hasil'] ?? $aturan['nama'] ?? '');
         if ($aturan['per_kejadian']) {
+            $jumlahJoker = $this->jumlahJokerPerKejadian($aturan, $opsi);
+            if ($jumlahJoker !== null) {
+                return $this->detailPerJoker($label, $aturan, $jumlahJoker);
+            }
+
             $ubin = $this->ubinPerKejadian($aturan, $dekomposisi, $opsi);
             if ($ubin === []) {
                 $ubin = [''];
@@ -1912,6 +1949,42 @@ class MahjongCombinationService
         }
 
         return [$this->buatDetail($label, $aturan)];
+    }
+
+    /**
+     * Jumlah joker bila aturan per kejadian memakai syarat joker.
+     *
+     * @param  array<string, mixed>  $aturan
+     * @param  array<string, mixed>  $opsi
+     */
+    private function jumlahJokerPerKejadian(array $aturan, array $opsi): ?int
+    {
+        foreach ((array) ($aturan['syarat'] ?? []) as $syarat) {
+            $kunci = is_array($syarat) ? (string) ($syarat['kunci'] ?? '') : '';
+
+            if (in_array($kunci, ['ada_joker', 'jumlah_joker'], true)) {
+                return max(1, (int) ($opsi['joker_count'] ?? 0));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Satu detail per joker, sehingga total faan = nilai faan × jumlah joker.
+     *
+     * @param  array<string, mixed>  $aturan
+     * @return array<int, array{label: string, faan: int, nama_faan?: string}>
+     */
+    private function detailPerJoker(string $label, array $aturan, int $jumlah): array
+    {
+        $detail = [];
+
+        for ($indeks = 1; $indeks <= $jumlah; $indeks++) {
+            $detail[] = $this->buatDetail($jumlah > 1 ? $label.' #'.$indeks : $label, $aturan);
+        }
+
+        return $detail;
     }
 
     /**
@@ -2417,6 +2490,11 @@ class MahjongCombinationService
     public function normalisasiKode(string $tile): ?string
     {
         $tile = Str::lower(trim($tile));
+
+        if (in_array(str_replace(['_', '-', ' '], '', $tile), ['j', 'jk', 'joker', '百搭', 'letterj', 'printedj', 'printedjoker', 'jokertile'], true)) {
+            return 'j';
+        }
+
         $kodeLangsung = self::validasiKodeUbin($tile);
 
         if ($kodeLangsung !== null) {

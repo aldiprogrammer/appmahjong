@@ -34,6 +34,8 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
         minimal_faan: '',
         batas_faan: '',
         hitung_kelipatan: false,
+        minimal_point: 5,
+        maksimal_point: '',
     });
 
     useEffect(() => {
@@ -95,6 +97,8 @@ export default function Index({ aturanDasarFaans, aturanMahjongs, filters }) {
             minimal_faan: aturan.minimal_faan,
             batas_faan: aturan.batas_faan,
             hitung_kelipatan: Boolean(aturan.hitung_kelipatan),
+            minimal_point: aturan.minimal_point ?? 5,
+            maksimal_point: aturan.maksimal_point ?? '',
         });
         setEditingAturan(aturan);
         setFormOpen(true);

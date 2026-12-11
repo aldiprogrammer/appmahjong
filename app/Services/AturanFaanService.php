@@ -60,6 +60,8 @@ class AturanFaanService
 
     public const KUNCI_THREE_CONCEALED_PUNGS = 'three concealed pungs';
 
+    public const KUNCI_EACH_JOKER = 'each joker';
+
     public const KUNCI_FOUR_CONCEALED_PUNGS = 'four concealed pungs';
 
     public const KUNCI_SEVEN_PAIRS = 'seven pairs';
@@ -145,9 +147,11 @@ class AturanFaanService
         $batasFaan = max($minimalFaan, (int) ($dasar?->batas_faan ?? 0));
         $hitungKelipatan = (bool) ($dasar?->hitung_kelipatan ?? false);
         $sistemPenilaian = (string) ($aturan?->sistem_penilaian ?? '');
-        $sistemPenilaian = $sistemPenilaian === MahjongCombinationService::MODE_HK
-            ? MahjongCombinationService::MODE_HK
-            : MahjongCombinationService::MODE_CHICKEN;
+        $sistemPenilaian = match ($sistemPenilaian) {
+            MahjongCombinationService::MODE_HK => MahjongCombinationService::MODE_HK,
+            MahjongCombinationService::MODE_PB_ORMA => MahjongCombinationService::MODE_PB_ORMA,
+            default => MahjongCombinationService::MODE_CHICKEN,
+        };
         $faans = [];
         $limitHands = [];
         $kombinasiCustom = [];
@@ -467,7 +471,7 @@ class AturanFaanService
             'tarik_sendiri', 'buangan', 'ubin_menang', 'tunggu_satu', 'tertutup', 'terbuka',
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
             'kartu_terakhir', 'menang_surga', 'menang_bumi', 'menang_buangan_pertama',
-            'tiga_pong_tertutup',
+            'tiga_pong_tertutup', 'ada_joker', 'jumlah_joker',
         ],
         'bunga' => ['jumlah_bunga', 'bunga_sendiri', 'tanpa_bunga'],
         'gabungan' => ['salah_satu', 'semua'],
@@ -736,8 +740,10 @@ class AturanFaanService
                     ['kunci' => 'kartu_terakhir', 'label' => 'Kartu terakhir', 'deskripsi' => 'Menang dari kartu terakhir dinding.', 'opsi' => []],
                     ['kunci' => 'menang_surga', 'label' => 'Menang dari tangan awal', 'deskripsi' => 'Menang sebagai Timur dengan tangan awal.', 'opsi' => []],
                     ['kunci' => 'menang_bumi', 'label' => 'Menang di giliran pertama (tarik sendiri)', 'deskripsi' => 'Menang tarik sendiri sebagai bukan Timur di giliran pertama (Earthly Hand).', 'opsi' => []],
-                    ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertaTiga pong tertutupma', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
-                    ['kunci' => 'tiga_pong_tertutup', 'label' => '', 'deskripsi' => '', 'opsi' => []],
+                    ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertama', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
+                    ['kunci' => 'tiga_pong_tertutup', 'label' => 'Tiga Pong Tertutup', 'deskripsi' => 'Pemain menandai sendiri bahwa tangan memakai tiga pong/kong tertutup.', 'opsi' => []],
+                    ['kunci' => 'ada_joker', 'label' => 'Ada joker (百搭)', 'deskripsi' => 'Tangan memakai minimal satu joker, jenis ubin bebas.', 'opsi' => []],
+                    ['kunci' => 'jumlah_joker', 'label' => 'Jumlah joker', 'deskripsi' => 'Tentukan berapa joker yang dipakai di tangan.', 'opsi' => $hitung('min', 1, 8)],
                 ],
             ],
             [
@@ -847,7 +853,8 @@ class AturanFaanService
             'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
             'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga',
-            'tiga_pong_tertutup' => [],
+            'tiga_pong_tertutup', 'ada_joker' => [],
+            'jumlah_joker' => $hitung(8, ['op' => 'min', 'n' => 1]),
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
                 'tile' => $kodeUbin($opsi['tile'] ?? ''),

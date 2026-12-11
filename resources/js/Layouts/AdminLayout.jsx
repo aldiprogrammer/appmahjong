@@ -220,6 +220,14 @@ function VerifikasiWhatsappIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function PostIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5A3.375 3.375 0 0 0 10.125 2.25H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625A1.875 1.875 0 0 0 3.75 4.125v15.75a1.875 1.875 0 0 0 1.875 1.875h12.75a1.875 1.875 0 0 0 1.875-1.875V7.5l-5.25-5.25Z" />
+        </svg>
+    );
+}
+
 /**
  * Ikon tiap menu panel admin. Kuncinya sama dengan kunci pada prop `adminMenus`
  * (segmen nama rute setelah "admin.").
@@ -233,6 +241,7 @@ const menuIcons = {
     'harga-jam-mains': HargaIcon,
     'kategori-menus': KategoriMenuIcon,
     menus: MenuMakananIcon,
+    posts: PostIcon,
     bookings: BookingIcon,
     penggunas: PenggunaIcon,
     'setting-booking-rooms': SettingRoomIcon,

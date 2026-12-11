@@ -13,6 +13,7 @@ use App\Models\NotifikasiBooking;
 use App\Models\paket_hargajammain;
 use App\Models\Pembayaran;
 use App\Models\Pengguna;
+use App\Models\Post;
 use App\Models\Settingbookingroom;
 use App\Models\Statusvoucher;
 use App\Models\Vanue;
@@ -173,6 +174,24 @@ class PageController extends Controller
     {
         return Inertia::render('User/Aturan', [
             'pengguna' => $this->currentPengguna($request),
+        ]);
+    }
+
+    public function redaksi(Request $request): Response
+    {
+        $post = Post::query()
+            ->aktif()
+            ->where('slug', Post::SLUG_REDAKSI)
+            ->first();
+
+        return Inertia::render('User/Redaksi', [
+            'pengguna' => $this->currentPengguna($request),
+            'post' => $post ? [
+                'judul' => $post->judul,
+                'isi' => $post->isi,
+                'gambar_url' => $post->gambar_url,
+                'diperbarui_pada' => $post->updated_at?->translatedFormat('d F Y'),
+            ] : null,
         ]);
     }
 

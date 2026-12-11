@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Aturandasarfaan;
 use App\Models\Aturanmahjong;
+use App\Services\PbOrmaScoringService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -37,7 +39,7 @@ class AturanDasarFaanController extends Controller
             'aturanDasarFaans' => $aturanDasarFaans,
             'aturanMahjongs' => Aturanmahjong::query()
                 ->orderBy('nama_aturan')
-                ->get(['id', 'kode', 'nama_aturan']),
+                ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian']),
             'filters' => [
                 'search' => $search,
             ],
@@ -46,7 +48,7 @@ class AturanDasarFaanController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated = $this->dataAturan($request);
         $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
 
         Aturandasarfaan::create($validated);
@@ -58,7 +60,7 @@ class AturanDasarFaanController extends Controller
 
     public function update(Request $request, Aturandasarfaan $aturanDasarFaan): RedirectResponse
     {
-        $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated = $this->dataAturan($request, $aturanDasarFaan);
         $validated['hitung_kelipatan'] = $request->boolean('hitung_kelipatan');
 
         $aturanDasarFaan->update($validated);
@@ -75,6 +77,57 @@ class AturanDasarFaanController extends Controller
         return redirect()
             ->route('admin.aturan-dasar-faans.index')
             ->with('success', 'Aturan dasar faan berhasil dihapus.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function dataAturan(Request $request, ?Aturandasarfaan $existing = null): array
+    {
+        $aturanId = $request->input('id_aturanmahjong');
+        $adalahOrma = $aturanId !== null
+            && Aturanmahjong::query()->whereKey($aturanId)->value('sistem_penilaian') === PbOrmaScoringService::MODE;
+
+        $rules = $this->aturanValidasi();
+
+        if ($adalahOrma) {
+            // Faan hanya untuk HK Klasik. ORAMA memakai minimal/maksimal poin;
+            // kolom Faan lama tetap diisi default agar skema tetap kompatibel.
+            $rules['minimal_faan'] = ['nullable', 'integer', 'min:0'];
+            $rules['batas_faan'] = ['nullable', 'integer', 'min:0'];
+        }
+
+        $rules['minimal_point'] = $adalahOrma
+            ? ['required', 'integer', 'min:0']
+            : ['nullable', 'integer', 'min:0'];
+        $rules['maksimal_point'] = ['nullable', 'integer', 'min:0'];
+
+        $validated = $request->validate($rules, $this->pesanValidasi());
+
+        if (! $adalahOrma) {
+            unset($validated['minimal_point'], $validated['maksimal_point']);
+
+            return $validated;
+        }
+
+        $minimalPoint = max(0, (int) ($validated['minimal_point'] ?? $existing?->minimal_point ?? 5));
+        $maksimalRaw = $validated['maksimal_point'] ?? null;
+        $maksimalPoint = $maksimalRaw === null || $maksimalRaw === '' ? null : max(0, (int) $maksimalRaw);
+
+        if ($maksimalPoint !== null && $maksimalPoint < $minimalPoint) {
+            throw ValidationException::withMessages([
+                'maksimal_point' => 'Maksimal poin tidak boleh kurang dari minimal poin.',
+            ]);
+        }
+
+        $minimalFaan = max(0, (int) ($validated['minimal_faan'] ?? $existing?->minimal_faan ?? 5));
+        $batasFaan = max(0, (int) ($validated['batas_faan'] ?? $existing?->batas_faan ?? $minimalFaan));
+        $validated['minimal_faan'] = $minimalFaan;
+        $validated['batas_faan'] = max($minimalFaan, $batasFaan);
+        $validated['minimal_point'] = $minimalPoint;
+        $validated['maksimal_point'] = $maksimalPoint;
+
+        return $validated;
     }
 
     /**
@@ -105,6 +158,11 @@ class AturanDasarFaanController extends Controller
             'batas_faan.required' => 'Batas faan wajib diisi.',
             'batas_faan.integer' => 'Batas faan harus berupa angka bulat.',
             'batas_faan.min' => 'Batas faan tidak boleh kurang dari 0.',
+            'minimal_point.required' => 'Minimal poin ORAMA wajib diisi.',
+            'minimal_point.integer' => 'Minimal poin ORAMA harus berupa angka bulat.',
+            'minimal_point.min' => 'Minimal poin ORAMA tidak boleh kurang dari 0.',
+            'maksimal_point.integer' => 'Maksimal poin ORAMA harus berupa angka bulat.',
+            'maksimal_point.min' => 'Maksimal poin ORAMA tidak boleh kurang dari 0.',
             'hitung_kelipatan.boolean' => 'Penanda hitung kelipatan tidak valid.',
         ];
     }

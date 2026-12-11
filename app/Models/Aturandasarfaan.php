@@ -12,6 +12,8 @@ class Aturandasarfaan extends Model
         'minimal_faan',
         'batas_faan',
         'hitung_kelipatan',
+        'minimal_point',
+        'maksimal_point',
     ];
 
     /**
@@ -21,6 +23,8 @@ class Aturandasarfaan extends Model
     {
         return [
             'hitung_kelipatan' => 'boolean',
+            'minimal_point' => 'integer',
+            'maksimal_point' => 'integer',
         ];
     }
 

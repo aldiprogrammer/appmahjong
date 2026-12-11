@@ -32,11 +32,26 @@ const dataAwal = {
     tetap_pembuang: 0,
     kali_lainnya: 1,
     tetap_lainnya: 0,
+    orama_kali_zimo: 8,
+    orama_kali_makan_buangan: 6,
+    orama_kali_lainnya: 1,
     is_active: false,
 };
 
 function labelPola(kunci, opsi) {
     return opsi.find((item) => item.value === kunci)?.label ?? 'Pengaturan lama';
+}
+
+function adalahOrma(aturan) {
+    return aturan.aturan_mahjong?.sistem_penilaian === 'pb_orama';
+}
+
+function jenisAturan(aturan) {
+    if (adalahOrma(aturan)) {
+        return 'ORAMA';
+    }
+
+    return aturan.aturan_mahjong?.sistem_penilaian === 'chicken' ? 'Chicken' : 'HK Klasik';
 }
 
 export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsiBuangan = [], opsiZimo = [] }) {
@@ -98,6 +113,9 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
             tetap_pembuang: aturan.tetap_pembuang,
             kali_lainnya: aturan.kali_lainnya,
             tetap_lainnya: aturan.tetap_lainnya,
+            orama_kali_zimo: aturan.orama_kali_zimo ?? 8,
+            orama_kali_makan_buangan: aturan.orama_kali_makan_buangan ?? 6,
+            orama_kali_lainnya: aturan.orama_kali_lainnya ?? 1,
             is_active: Boolean(aturan.is_active),
         });
         setEditingAturan(aturan);
@@ -273,6 +291,7 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                             <th className="px-5 py-3 font-semibold">No</th>
                                             <th className="px-5 py-3 font-semibold">Nama Aturan</th>
                                             <th className="px-5 py-3 font-semibold">Aturan Mahjong</th>
+                                            <th className="px-5 py-3 font-semibold">Jenis</th>
                                             <th className="px-5 py-3 font-semibold">Nilai Dasar</th>
                                             <th className="px-5 py-3 font-semibold">Makan Buangan</th>
                                             <th className="px-5 py-3 font-semibold">Zimo</th>
@@ -306,16 +325,48 @@ export default function Index({ aturanPembayarans, aturanMahjongs, filters, opsi
                                                         </span>
                                                     </div>
                                                 </td>
-                                                <td className="px-5 py-3.5 text-slate-600">×{aturan.pengali_nilai}</td>
-                                                <td className="px-5 py-3.5 text-slate-600">
-                                                    <span className="block font-medium text-slate-700">
-                                                        {labelPola(aturan.pola_buangan, opsiBuangan)}
+                                                <td className="px-5 py-3.5">
+                                                    <span className={`inline-flex rounded-lg px-2.5 py-1 text-xs font-bold ${
+                                                        adalahOrma(aturan)
+                                                            ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200'
+                                                            : 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
+                                                    }`}
+                                                    >
+                                                        {jenisAturan(aturan)}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5 text-slate-600">
-                                                    <span className="block font-medium text-slate-700">
-                                                        {labelPola(aturan.pola_zimo, opsiZimo)}
-                                                    </span>
+                                                    {adalahOrma(aturan) ? 'Poin ORAMA' : `×${aturan.pengali_nilai}`}
+                                                </td>
+                                                <td className="px-5 py-3.5 text-slate-600">
+                                                    {adalahOrma(aturan) ? (
+                                                        <>
+                                                            <span className="block font-medium text-slate-700">
+                                                                Pemenang ×{aturan.orama_kali_makan_buangan ?? 6}
+                                                            </span>
+                                                            <span className="mt-0.5 block text-xs text-slate-500">
+                                                                Pembuang 0 · Lainnya ×{aturan.orama_kali_lainnya ?? 1}
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <span className="block font-medium text-slate-700">
+                                                            {labelPola(aturan.pola_buangan, opsiBuangan)}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-5 py-3.5 text-slate-600">
+                                                    {adalahOrma(aturan) ? (
+                                                        <>
+                                                            <span className="block font-medium text-slate-700">
+                                                                Pemenang ×{aturan.orama_kali_zimo ?? 8}
+                                                            </span>
+                                                            <span className="mt-0.5 block text-xs text-slate-500">Lawan tidak berubah</span>
+                                                        </>
+                                                    ) : (
+                                                        <span className="block font-medium text-slate-700">
+                                                            {labelPola(aturan.pola_zimo, opsiZimo)}
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="px-5 py-3.5">
                                                     <button

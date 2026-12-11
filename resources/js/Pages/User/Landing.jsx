@@ -649,6 +649,14 @@ export default function Landing({ pengguna, mejas, hargas }) {
                                         </a>
                                     </li>
                                 ))}
+                                <li>
+                                    <Link
+                                        href="/redaksi"
+                                        className="rounded-full px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-white/10 hover:text-white"
+                                    >
+                                        Redaksi
+                                    </Link>
+                                </li>
                             </ul>
 
                             {pengguna ? (

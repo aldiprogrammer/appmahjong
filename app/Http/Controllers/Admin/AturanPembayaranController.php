@@ -19,7 +19,7 @@ class AturanPembayaranController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $aturanPembayarans = Aturanpembayaran::query()
-            ->with('aturanMahjong:id,kode,nama_aturan')
+            ->with('aturanMahjong:id,kode,nama_aturan,sistem_penilaian')
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('nama', 'like', "%{$search}%")
@@ -39,7 +39,7 @@ class AturanPembayaranController extends Controller
             'aturanPembayarans' => $aturanPembayarans,
             'aturanMahjongs' => Aturanmahjong::query()
                 ->orderBy('nama_aturan')
-                ->get(['id', 'kode', 'nama_aturan']),
+                ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian']),
             'filters' => [
                 'search' => $search,
             ],
@@ -122,6 +122,15 @@ class AturanPembayaranController extends Controller
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
         $validated['is_active'] = $request->boolean('is_active');
+
+        $aturanOrma = Aturanmahjong::query()
+            ->whereKey($request->input('id_aturanmahjong'))
+            ->where('sistem_penilaian', 'pb_orama')
+            ->exists();
+
+        if ($aturanOrma) {
+            return $validated;
+        }
 
         return $this->terapkanPola($validated, $request);
     }
@@ -211,6 +220,9 @@ class AturanPembayaranController extends Controller
             'tetap_pembuang' => ['required', 'integer', 'min:0', 'max:1000000'],
             'kali_lainnya' => ['required', 'integer', 'min:0', 'max:1000000'],
             'tetap_lainnya' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'orama_kali_zimo' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'orama_kali_makan_buangan' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'orama_kali_lainnya' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'is_active' => ['nullable', 'boolean'],
         ];
     }
@@ -246,6 +258,12 @@ class AturanPembayaranController extends Controller
             'kali_lainnya.integer' => 'Pengali pemain lain harus berupa angka bulat.',
             'tetap_lainnya.required' => 'Nilai tetap pemain lain wajib diisi.',
             'tetap_lainnya.integer' => 'Nilai tetap pemain lain harus berupa angka bulat.',
+            'orama_kali_zimo.integer' => 'Zimo x ORAMA harus berupa angka bulat.',
+            'orama_kali_zimo.min' => 'Zimo x ORAMA tidak boleh kurang dari 0.',
+            'orama_kali_makan_buangan.integer' => 'Makan Buangan (HU) x ORAMA harus berupa angka bulat.',
+            'orama_kali_makan_buangan.min' => 'Makan Buangan (HU) x ORAMA tidak boleh kurang dari 0.',
+            'orama_kali_lainnya.integer' => 'Lainnya x ORAMA harus berupa angka bulat.',
+            'orama_kali_lainnya.min' => 'Lainnya x ORAMA tidak boleh kurang dari 0.',
             'is_active.boolean' => 'Status aturan tidak valid.',
         ];
     }

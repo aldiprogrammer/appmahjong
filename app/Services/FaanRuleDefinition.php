@@ -43,6 +43,9 @@ class FaanRuleDefinition
         'no flower' => 'no flowers',
         'four concealed pung' => 'four concealed pungs',
         'three concealed pung' => 'three concealed pungs',
+        'setiap joker' => 'each joker',
+        'setiap joke' => 'each joker',
+        'each joke' => 'each joker',
         'pair 2 5 8' => '258 pair',
         'pasangan 2 5 8' => '258 pair',
         'naga giok' => 'jade dragon',
@@ -438,10 +441,23 @@ class FaanRuleDefinition
                 'inggris' => 'Three Concealed Pungs',
                 'faan_asli' => '6',
                 'faan' => '6',
-                'label_hasil' => 'Three Concealed Pungs',
+                'label_hasil' => '三暗刻 (Three Concealed Pungs)',
                 // Dicentang manual oleh pemain karena susunan ubin saja tidak
                 // bisa membedakan Pong mana yang tertutup dan mana yang terbuka.
                 'syarat' => [self::syarat('menang', 'tiga_pong_tertutup')],
+            ],
+            'each joker' => [
+                'kategori' => 'Aturan Rumah',
+                'nama' => 'Setiap Joker',
+                'inggris' => 'Each Joker',
+                'faan_asli' => '1',
+                'faan' => '1',
+                'label_hasil' => '百搭 (Setiap Joker)',
+                // Joker tidak punya kode ubin fisik. Pemain mengisi jumlah joker
+                // dan ubin penggantinya dimasukkan sebagai ubin biasa, sehingga
+                // syaratnya cukup "ada joker" tanpa batasan jenis ubin.
+                'syarat' => [self::syarat('menang', 'ada_joker')],
+                'per_kejadian' => true,
             ],
             'jade dragon' => [
                 'kategori' => 'Aturan Rumah',

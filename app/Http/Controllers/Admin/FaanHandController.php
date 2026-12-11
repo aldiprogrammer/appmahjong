@@ -9,6 +9,7 @@ use App\Models\Kategorifaan;
 use App\Services\AturanFaanService;
 use App\Services\FaanRuleDefinition;
 use App\Services\MahjongCombinationService;
+use App\Services\PbOrmaScoringService;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,9 +21,14 @@ use Inertia\Response;
 
 class FaanHandController extends Controller
 {
-    public function index(Request $request, MahjongCombinationService $kombinasi): Response
+    public function index(Request $request, MahjongCombinationService $kombinasi, AturanFaanService $aturanFaan): Response
     {
         $search = trim((string) $request->query('search', ''));
+        $kartu = $kombinasi->daftarKartu();
+
+        if ($aturanFaan->modePenilaian() === MahjongCombinationService::MODE_PB_ORMA) {
+            $kartu[] = ['code' => 'j', 'label' => 'Joker (百搭)'];
+        }
 
         $faanHands = Faanhand::query()
             ->with('aturanMahjong:id,kode,nama_aturan')
@@ -52,11 +58,11 @@ class FaanHandController extends Controller
             'faanHands' => $faanHands,
             'aturanMahjongs' => Aturanmahjong::query()
                 ->orderBy('nama_aturan')
-                ->get(['id', 'kode', 'nama_aturan']),
+                ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian']),
             'kategoriFaans' => Kategorifaan::query()
                 ->orderBy('nama')
                 ->get(['id', 'nama']),
-            'daftarKartu' => $kombinasi->daftarKartu(),
+            'daftarKartu' => $kartu,
             'presetSyarat' => AturanFaanService::daftarSyaratKombinasi(),
             'presetFaan' => $this->presetFaan(),
             'menggantikanPilihan' => $this->menggantikanPilihan(),
@@ -113,15 +119,28 @@ class FaanHandController extends Controller
             ->all();
     }
 
-    public function cobaKombinasi(Request $request, MahjongCombinationService $kombinasi): JsonResponse
-    {
+    public function cobaKombinasi(
+        Request $request,
+        MahjongCombinationService $kombinasi,
+        AturanFaanService $aturanFaan,
+        PbOrmaScoringService $pbOrma,
+    ): JsonResponse {
+        $mode = $aturanFaan->modePenilaian();
+        $adalahOrma = $mode === MahjongCombinationService::MODE_PB_ORMA;
+
         $validated = $request->validate([
             'pola_kartu' => $this->aturanPolaValidasi(),
             'syarat' => $this->aturanSyaratValidasi(),
             'tiles' => ['required', 'array', 'min:1', 'max:18'],
             'tiles.*' => [
                 'string',
-                function (string $attribute, mixed $value, Closure $fail): void {
+                function (string $attribute, mixed $value, Closure $fail) use ($adalahOrma): void {
+                    $kode = strtolower(trim((string) $value));
+
+                    if ($adalahOrma && in_array($kode, ['j', 'jk', 'joker'], true)) {
+                        return;
+                    }
+
                     if (MahjongCombinationService::validasiKodeUbin((string) $value) === null) {
                         $fail('Ada kode ubin yang tidak dikenal.');
                     }
@@ -150,12 +169,21 @@ class FaanHandController extends Controller
             'opsi.heavenly' => ['nullable', 'boolean'],
             'opsi.earthly' => ['nullable', 'boolean'],
             'opsi.blessing' => ['nullable', 'boolean'],
+            'opsi.joker_count' => ['nullable', 'integer', 'min:0', 'max:8'],
         ], [
             'tiles.required' => 'Pilih ubin untuk dicoba dulu.',
             'tiles.array' => 'Daftar ubin tidak valid.',
             'tiles.min' => 'Pilih minimal satu ubin.',
             'tiles.max' => 'Maksimal 18 ubin.',
         ]);
+
+        if ($adalahOrma) {
+            $hasil = $pbOrma->analisa($validated['tiles'], $validated['opsi'] ?? []);
+            $hasil['cocok'] = (bool) $hasil['is_winning_hand'];
+            $hasil['winning_hand'] = (bool) $hasil['is_winning_hand'];
+
+            return response()->json($hasil);
+        }
 
         $tiles = array_map(
             fn (mixed $tile): string => (string) MahjongCombinationService::validasiKodeUbin((string) $tile),

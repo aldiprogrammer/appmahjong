@@ -46,6 +46,13 @@ class PembayaranPointService
             return null;
         }
 
+        // ORAMA menghitung score printed `deltas` per pemain, bukan transfer
+        // berkurang antar lawan. Conversion `points` scan sudah merupakan match
+        // score pemenang; jangan kalikan lagi dengan pengali admin HK.
+        if (($aturan->aturanMahjong?->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            return null;
+        }
+
         $anggota = array_values(array_unique(array_map(
             fn (mixed $id): string => (string) $id,
             $anggotaMeja,
@@ -118,6 +125,20 @@ class PembayaranPointService
 
         if ($aturan === null) {
             return null;
+        }
+
+        if (($aturan->aturanMahjong?->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            $kaliZimo = max(0, (int) ($aturan->orama_kali_zimo ?? 8));
+            $kaliMakanBuangan = max(0, (int) ($aturan->orama_kali_makan_buangan ?? 6));
+            $kaliLainnya = max(0, (int) ($aturan->orama_kali_lainnya ?? 1));
+
+            return [
+                'nama' => (string) $aturan->nama,
+                'nilai' => 'Poin kombinasi ORAMA; tanpa pengurangan',
+                'tarikSendiri' => 'Pemenang +'.$kaliZimo.'× poin; lawan tidak berkurang',
+                'pembuang' => 'Makan Buangan (HU): pemenang +'.$kaliMakanBuangan.'× poin; pembuang 0; dua pemain lain +'.$kaliLainnya.'×',
+                'lainnya' => 'Dua pemain lain mendapat +'.$kaliLainnya.'× poin saat HU; pemenang +'.$kaliMakanBuangan.'×',
+            ];
         }
 
         return [

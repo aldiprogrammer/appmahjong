@@ -27,6 +27,7 @@ class Admin extends Model
         'harga-jam-mains' => 'Harga Jam Main',
         'kategori-menus' => 'Kategori Menu',
         'menus' => 'Menu',
+        'posts' => 'Post Blog',
         'penggunas' => 'Pengguna',
         'setting-booking-rooms' => 'Setting Room Booking',
         'aturan-mahjongs' => 'Aturan Mahjong',

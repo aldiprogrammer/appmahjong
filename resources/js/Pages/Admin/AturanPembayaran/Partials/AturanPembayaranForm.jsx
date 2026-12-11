@@ -1,4 +1,4 @@
-function FieldAngka({ label, name, data, setData, errors, help }) {
+function FieldAngka({ label, name, data, setData, errors, help, min = 1 }) {
     return (
         <div>
             <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -7,8 +7,8 @@ function FieldAngka({ label, name, data, setData, errors, help }) {
             <input
                 id={name}
                 type="number"
-                min={1}
-                value={data[name]}
+                min={min}
+                value={data[name] ?? ''}
                 onChange={(event) => setData(name, event.target.value)}
                 required
                 className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
@@ -79,6 +79,24 @@ export default function AturanPembayaranForm({
     opsiBuangan = [],
     opsiZimo = [],
 }) {
+    const aturanMahjongDipilih = aturanMahjongs.find((item) => String(item.id) === String(data.id_aturanmahjong));
+    const adalahOrma = aturanMahjongDipilih?.sistem_penilaian === 'pb_orama';
+    const modePembayaran = adalahOrma ? 'pb_orama' : 'hk_klasik';
+    const adaAturanHkKlasik = aturanMahjongs.some((item) => item.sistem_penilaian === 'hk');
+    const adaAturanOrma = aturanMahjongs.some((item) => item.sistem_penilaian === 'pb_orama');
+
+    const pilihMode = (mode) => {
+        const aturanTujuan = aturanMahjongs.find((item) => (
+            mode === 'pb_orama'
+                ? item.sistem_penilaian === 'pb_orama'
+                : item.sistem_penilaian === 'hk'
+        ));
+
+        if (aturanTujuan) {
+            setData('id_aturanmahjong', String(aturanTujuan.id));
+        }
+    };
+
     const pilihPola = (item, namaPola) => {
         if (!item.nilai) {
             setData(namaPola, item.value);
@@ -121,6 +139,26 @@ export default function AturanPembayaranForm({
                 )}
             </div>
 
+            <div>
+                <label htmlFor="mode_pembayaran" className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Jenis aturan pembayaran <span className="text-rose-500">*</span>
+                </label>
+                <select
+                    id="mode_pembayaran"
+                    value={modePembayaran}
+                    onChange={(event) => pilihMode(event.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                    <option value="hk_klasik" disabled={!adaAturanHkKlasik}>HK Klasik</option>
+                    <option value="pb_orama" disabled={!adaAturanOrma}>ORAMA</option>
+                </select>
+                <p className="mt-1 text-xs text-slate-500">
+                    {adalahOrma
+                        ? 'Pengaturan khusus ORAMA. Kartu tidak dikurangi dari pemain lain.'
+                        : 'Pengaturan pembayaran klasik HK.'}
+                </p>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label htmlFor="nama" className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -157,43 +195,88 @@ export default function AturanPembayaranForm({
                 </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Nilai dasar</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Satu nilai = poin hasil scan × pengali nilai. Biasanya cukup isi <strong>1</strong>.
-                </p>
-                <div className="mt-3 max-w-xs">
-                    <FieldAngka
-                        label="Pengali nilai"
-                        name="pengali_nilai"
-                        data={data}
-                        setData={setData}
-                        errors={errors}
-                        help="Contoh: 5 faan × pengali 1 = nilai 5."
-                    />
-                </div>
-            </div>
+            {adalahOrma ? (
+                <section className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Pengaturan pembayaran ORAMA</p>
+                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Isi berapa kali poin ORAMA. Contoh printed ORAMA standar: <strong>Zimo 8, HU 6, Lainnya 1</strong>.
+                    </p>
+                    <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                        <FieldAngka
+                            label="Zimo x"
+                            name="orama_kali_zimo"
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                            min={0}
+                            help="Pemenang +x × poin ORAMA."
+                        />
+                        <FieldAngka
+                            label="Makan Buangan (HU) x"
+                            name="orama_kali_makan_buangan"
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                            min={0}
+                            help="Pemenang +x × poin ORAMA."
+                        />
+                        <FieldAngka
+                            label="Lainnya x"
+                            name="orama_kali_lainnya"
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                            min={0}
+                            help="Dua pemain lain +x × poin ORAMA."
+                        />
+                    </div>
+                    <div className="mt-3 rounded-lg bg-white/70 p-3 text-xs leading-relaxed text-slate-600">
+                        <p><strong>Zimo:</strong> pemenang +poin ORAMA × Zimo x; lawan tidak bertambah atau berkurang.</p>
+                        <p className="mt-1"><strong>Makan Buangan (HU):</strong> pemenang +poin ORAMA × HU x; pembuang 0; dua pemain lain +poin ORAMA × Lainnya x.</p>
+                        <p className="mt-1">Tidak ada pengurangan.</p>
+                    </div>
+                </section>
+            ) : (
+                <>
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                        <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Nilai dasar</p>
+                        <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                            Satu nilai = poin hasil scan × pengali nilai. Biasanya cukup isi <strong>1</strong>.
+                        </p>
+                        <div className="mt-3 max-w-xs">
+                            <FieldAngka
+                                label="Pengali nilai"
+                                name="pengali_nilai"
+                                data={data}
+                                setData={setData}
+                                errors={errors}
+                                help="Contoh: 5 faan × pengali 1 = nilai 5."
+                            />
+                        </div>
+                    </div>
 
-            <div className="space-y-3">
-                <PilihanPola
-                    judul="Makan buangan"
-                    pertanyaan="Siapa yang minus?"
-                    nama="pola_buangan"
-                    opsi={opsiBuangan}
-                    value={data.pola_buangan}
-                    onChange={(item) => pilihPola(item, 'pola_buangan')}
-                    error={errors.pola_buangan}
-                />
-                <PilihanPola
-                    judul="Zimo (tarik sendiri)"
-                    pertanyaan="Siapa yang minus?"
-                    nama="pola_zimo"
-                    opsi={opsiZimo}
-                    value={data.pola_zimo}
-                    onChange={(item) => pilihPola(item, 'pola_zimo')}
-                    error={errors.pola_zimo}
-                />
-            </div>
+                    <div className="space-y-3">
+                        <PilihanPola
+                            judul="Makan buangan"
+                            pertanyaan="Siapa yang minus?"
+                            nama="pola_buangan"
+                            opsi={opsiBuangan}
+                            value={data.pola_buangan}
+                            onChange={(item) => pilihPola(item, 'pola_buangan')}
+                            error={errors.pola_buangan}
+                        />
+                        <PilihanPola
+                            judul="Zimo (tarik sendiri)"
+                            pertanyaan="Siapa yang minus?"
+                            nama="pola_zimo"
+                            opsi={opsiZimo}
+                            value={data.pola_zimo}
+                            onChange={(item) => pilihPola(item, 'pola_zimo')}
+                            error={errors.pola_zimo}
+                        />
+                    </div>
+                </>
+            )}
 
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3.5 py-3 transition hover:bg-emerald-50">
                 <input

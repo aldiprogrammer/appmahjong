@@ -86,7 +86,7 @@ export default function Index({ aturanMahjongs, filters }) {
         setData({
             kode: aturan.kode,
             nama_aturan: aturan.nama_aturan,
-            sistem_penilaian: aturan.sistem_penilaian === 'chicken' ? 'chicken' : 'hk',
+            sistem_penilaian: ['chicken', 'pb_orama'].includes(aturan.sistem_penilaian) ? aturan.sistem_penilaian : 'hk',
             is_active: Boolean(aturan.is_active),
         });
         setEditingAturan(aturan);
@@ -273,7 +273,7 @@ export default function Index({ aturanMahjongs, filters }) {
                                                 <td className="px-5 py-3.5 font-semibold text-slate-800">{aturan.nama_aturan}</td>
                                                 <td className="px-5 py-3.5">
                                                     <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-                                                        {aturan.sistem_penilaian === 'chicken' ? 'Chicken Hand' : 'HK Klasik'}
+                                                        {aturan.sistem_penilaian === 'chicken' ? 'Chicken Hand' : aturan.sistem_penilaian === 'pb_orama' ? 'Poin 108 PB ORAMA' : 'HK Klasik'}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5">

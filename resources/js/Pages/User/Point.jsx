@@ -20,6 +20,56 @@ const POSISI_DUDUK = [
     { value: 'z4', label: 'Utara', hanzi: '北' },
 ];
 
+const deretGlifJoker = (awal, jumlah, awalan) => Object.fromEntries(
+    Array.from({ length: jumlah }, (_, index) => [
+        `${awalan}${index + 1}`,
+        String.fromCodePoint(awal + index),
+    ]),
+);
+
+const GLIF_KARTU_JOKER = {
+    ...deretGlifJoker(0x1F000, 4, 'z'),
+    z5: String.fromCodePoint(0x1F004),
+    z6: String.fromCodePoint(0x1F005),
+    z7: String.fromCodePoint(0x1F006),
+    ...deretGlifJoker(0x1F007, 9, 'w'),
+    ...deretGlifJoker(0x1F010, 9, 'b'),
+    ...deretGlifJoker(0x1F019, 9, 't'),
+    ...deretGlifJoker(0x1F026, 4, 'f'),
+    f5: String.fromCodePoint(0x1F022),
+    f6: String.fromCodePoint(0x1F023),
+    f7: String.fromCodePoint(0x1F024),
+    f8: String.fromCodePoint(0x1F025),
+};
+
+function KartuJokerTile({ value, label, aktif = false, onPilih, glyphTampilan = null }) {
+    const kodeGlyph = value.replace(/-set$/, '').replace(/^none$/, 'j');
+    const glyph = GLIF_KARTU_JOKER[value] ?? GLIF_KARTU_JOKER[kodeGlyph] ?? value;
+    const judul = aktif ? `${label} — kartu ini dianggap JOKER (J)` : `${label} — pilih jadi JOKER (J)`;
+
+    return (
+        <button
+            type="button"
+            onClick={() => onPilih(value)}
+            title={judul}
+            aria-label={judul}
+            aria-pressed={aktif}
+            className={`group relative flex min-w-0 select-none flex-col items-center justify-center overflow-hidden rounded-[7px] border border-[#d8cfb6] bg-gradient-to-b from-[#fffef8] via-[#f7f1de] to-[#e4d9bd] px-1 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_3px_0_#bfb395,0_6px_12px_-6px_rgba(15,23,42,0.55)] transition hover:-translate-y-0.5 active:translate-y-0 ${aktif ? 'ring-2 ring-amber-500 ring-offset-1' : ''}`}
+        >
+            <span className="pointer-events-none absolute inset-[3px] rounded-[4px] border border-white/70 ring-1 ring-[#d8cfb6]/70" />
+            <span className={`pointer-events-none relative font-sans leading-none ${aktif ? 'font-black text-amber-600' : 'text-slate-700'} text-[25px]`}>
+                {aktif ? 'J' : (glyphTampilan ?? glyph)}
+            </span>
+            <span className="relative mt-auto w-full truncate text-center text-[8px] font-bold leading-tight text-slate-500">{label}</span>
+            {aktif && (
+                <span className="absolute right-1 top-1 rounded bg-amber-500 px-1 py-0.5 text-[7px] font-black uppercase text-white shadow-sm">
+                    J
+                </span>
+            )}
+        </button>
+    );
+}
+
 function formatTanggal(value) {
     if (!value) {
         return '-';
@@ -81,7 +131,9 @@ export default function Point({
     kapasitasMeja = 4,
 }) {
     const { flash, errors } = usePage().props;
-    const modePenilaian = aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
+    const modePenilaian = aturanPoint?.mode === 'pb_orama'
+        ? 'pb_orama'
+        : aturanPoint?.mode === 'chicken' ? 'chicken' : 'hk';
     const fileRef = useRef(null);
 
     const [kodeBooking, setKodeBooking] = useState(() => {
@@ -104,6 +156,7 @@ export default function Point({
         pendingScan?.id_pemenang ? String(pendingScan.id_pemenang) : String(pengguna?.id ?? ''),
     );
     const [sumberKemenangan, setSumberKemenangan] = useState(pendingScan?.sumber_kemenangan ?? 'tarik_sendiri');
+    const [jokerKind, setJokerKind] = useState(pendingScan?.joker_kind ?? 'none');
     const [pembuangId, setPembuangId] = useState(
         pendingScan?.id_pembuang ? String(pendingScan.id_pembuang) : '',
     );
@@ -118,6 +171,7 @@ export default function Point({
         setSeatWind(pendingScan?.seat_wind ?? '');
         setPemenangId(pendingScan?.id_pemenang ? String(pendingScan.id_pemenang) : String(pengguna?.id ?? ''));
         setSumberKemenangan(pendingScan?.sumber_kemenangan ?? 'tarik_sendiri');
+        setJokerKind(pendingScan?.joker_kind ?? 'none');
         setPembuangId(pendingScan?.id_pembuang ? String(pendingScan.id_pembuang) : '');
     }, [
         pengguna?.id,
@@ -126,6 +180,7 @@ export default function Point({
         pendingScan?.id_pemenang,
         pendingScan?.sumber_kemenangan,
         pendingScan?.id_pembuang,
+        pendingScan?.joker_kind,
     ]);
 
     const bukaModalKode = (tujuan = 'foto') => {
@@ -170,6 +225,7 @@ export default function Point({
         last_tile: 0,
         robbing_kong: 0,
         kong_replacement: 0,
+        joker_kind: jokerKind || 'none',
     });
 
     const metadataKemenangan = () => ({
@@ -629,6 +685,97 @@ export default function Point({
                                 onChange={pilihFoto}
                                 className="hidden"
                             />
+                            {modePenilaian === 'pb_orama' && (
+                                <section className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                                    <p className="text-[11px] font-bold uppercase tracking-wide text-amber-800">Ubin joker hand ini — pilih dulu</p>
+                                    <p className="mt-1 text-[10px] leading-relaxed text-amber-800/80">
+                                        Kalau memilih satu kartu, keempat kartu jenis itu menjadi joker. Kartu JOKER / huruf J printed tetap dihitung. Maksimal 4 joker per hand. Kalau tidak ada joker tipe ini, pilih <strong>Tanpa joker</strong>.
+                                    </p>
+                                    <div className="mt-2 space-y-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setJokerKind('none')}
+                                            aria-pressed={jokerKind === 'none'}
+                                            className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${jokerKind === 'none' ? 'border-amber-400 bg-amber-100' : 'border-amber-200 bg-white hover:bg-amber-50'}`}
+                                        >
+                                            <span className="flex h-12 w-9 shrink-0 items-center justify-center rounded-[7px] border border-[#d8cfb6] bg-[#fffef8] text-xl font-black text-amber-600 shadow-sm">J</span>
+                                            <span className="min-w-0">
+                                                <span className="block text-xs font-bold text-slate-800">Tanpa joker tipe tambahan</span>
+                                                <span className="mt-0.5 block text-[9px] leading-relaxed text-slate-500">Kartu printed <strong>JOKER</strong> / huruf <strong>J</strong> tetap dihitung.</span>
+                                            </span>
+                                        </button>
+
+                                        <p className="rounded-lg bg-white/60 px-2 py-1.5 text-[9px] leading-relaxed text-amber-800/80">
+                                            Kartu yang dipilih tampil sebagai <strong>J</strong>; keempat kartu jenis itu dianggap JOKER. Kartu printed JOKER tidak perlu dipilih di sini.
+                                        </p>
+
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Karakter (Wan)</p>
+                                            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9">
+                                                {Array.from({ length: 9 }, (_, i) => i + 1).map((n) => (
+                                                    <KartuJokerTile key={`w${n}`} value={`w${n}`} label={`${n} Wan`} aktif={jokerKind === `w${n}`} onPilih={setJokerKind} />
+                                                ))}
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Bulat / Dot (Tong)</p>
+                                            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9">
+                                                {Array.from({ length: 9 }, (_, i) => i + 1).map((n) => (
+                                                    <KartuJokerTile key={`t${n}`} value={`t${n}`} label={`${n} Dot / Bulat`} aktif={jokerKind === `t${n}`} onPilih={setJokerKind} />
+                                                ))}
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Bambu</p>
+                                            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9">
+                                                {Array.from({ length: 9 }, (_, i) => i + 1).map((n) => (
+                                                    <KartuJokerTile key={`b${n}`} value={`b${n}`} label={`${n} Bambu`} aktif={jokerKind === `b${n}`} onPilih={setJokerKind} />
+                                                ))}
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Angin</p>
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                <KartuJokerTile value="z1" label="Angin Timur" aktif={jokerKind === 'z1'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="z2" label="Angin Selatan" aktif={jokerKind === 'z2'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="z3" label="Angin Barat" aktif={jokerKind === 'z3'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="z4" label="Angin Utara" aktif={jokerKind === 'z4'} onPilih={setJokerKind} />
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Naga</p>
+                                            <div className="grid grid-cols-3 gap-1.5">
+                                                <KartuJokerTile value="z5" label="Naga Merah" aktif={jokerKind === 'z5'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="z6" label="Naga Hijau" aktif={jokerKind === 'z6'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="z7" label="Naga Putih" aktif={jokerKind === 'z7'} onPilih={setJokerKind} />
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Satu set bunga</p>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <KartuJokerTile value="se-set" label="Bunga Merah · 4 musim" aktif={jokerKind === 'se-set'} onPilih={setJokerKind} glyphTampilan="4×" />
+                                                <KartuJokerTile value="fl-set" label="Bunga Hitam · 4 bunga" aktif={jokerKind === 'fl-set'} onPilih={setJokerKind} glyphTampilan="4×" />
+                                            </div>
+                                        </section>
+                                        <section>
+                                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">Bunga spesifik</p>
+                                            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+                                                <KartuJokerTile value="f1" label="Musim Semi" aktif={jokerKind === 'f1'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f2" label="Musim Panas" aktif={jokerKind === 'f2'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f3" label="Musim Gugur" aktif={jokerKind === 'f3'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f4" label="Musim Dingin" aktif={jokerKind === 'f4'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f5" label="Bunga Plum" aktif={jokerKind === 'f5'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f6" label="Bunga Anggrek" aktif={jokerKind === 'f6'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f7" label="Bunga Krisan" aktif={jokerKind === 'f7'} onPilih={setJokerKind} />
+                                                <KartuJokerTile value="f8" label="Bunga Bambu" aktif={jokerKind === 'f8'} onPilih={setJokerKind} />
+                                            </div>
+                                        </section>
+                                    </div>
+                                    <p className="mt-1.5 text-[10px] leading-relaxed text-amber-800/70">
+                                        <strong>Bunga Merah</strong> = keempat musim (春夏秋冬); <strong>Bunga Hitam</strong> = keempat bunga (梅蘭菊竹). Bunga yang jadi joker tidak dihitung poin bunga.
+                                    </p>
+                                </section>
+                            )}
                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                 <button
                                     type="button"

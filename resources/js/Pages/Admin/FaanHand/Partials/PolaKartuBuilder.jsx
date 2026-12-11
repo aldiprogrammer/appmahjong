@@ -40,6 +40,10 @@ const GLIF_KARTU = {
 };
 
 function glifKartu(code) {
+    if (code === 'j') {
+        return '百搭';
+    }
+
     const glif = GLIF_KARTU[code] ?? String.fromCodePoint(0x1f02b);
 
     return code === 'z5' ? `${glif}\uFE0E` : glif;
@@ -227,6 +231,7 @@ export default function PolaKartuBuilder({
         heavenly: false,
         earthly: false,
         blessing: false,
+        joker_count: 0,
     });
 
     const uji = useHttp({
@@ -239,7 +244,9 @@ export default function PolaKartuBuilder({
     const daftarSyarat = data.syarat ?? [];
     const kategori = presetSyarat.find((item) => item.kunci === kategoriAktif) ?? presetSyarat[0] ?? { daftar: [] };
     const kategoriTerpilih = kategoriFaans.find((item) => String(item.id) === String(data.id_kategorifaan));
+    const aturanDipilih = aturanMahjongs.find((aturan) => String(aturan.id) === String(data.id_aturanmahjong));
     const adalahLimit = String(kategoriTerpilih?.nama ?? '').toLowerCase().includes('limit');
+    const adalahOrma = aturanDipilih?.sistem_penilaian === 'pb_orama';
     const labelKartu = Object.fromEntries(daftarKartu.map((kartu) => [kartu.code, kartu.label]));
 
     const pilihPresetFaan = (kode) => {
@@ -600,7 +607,7 @@ export default function PolaKartuBuilder({
 
                         <div>
                             <label htmlFor="faan" className="mb-1.5 block text-sm font-medium text-slate-700">
-                                {adalahLimit ? 'Batas faan' : 'Faan'} <span className="text-rose-500">*</span>
+                                {adalahOrma ? 'Poin dengan Joker' : adalahLimit ? 'Batas faan' : 'Faan'} <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 id="faan"
@@ -624,7 +631,7 @@ export default function PolaKartuBuilder({
 
                         <div>
                             <label htmlFor="faan_asli" className="mb-1.5 block text-sm font-medium text-slate-700">
-                                Faan Asli <span className="text-rose-500">*</span>
+                                {adalahOrma ? 'Poin tanpa Joker' : 'Faan Asli'} <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 id="faan_asli"
@@ -1019,6 +1026,19 @@ export default function PolaKartuBuilder({
                                 {label}
                             </label>
                         ))}
+
+                        <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                            <span>Jumlah joker (百搭)</span>
+                            <select
+                                value={ujiOpsi.joker_count ?? 0}
+                                onChange={(event) => setUjiOpsi({ ...ujiOpsi, joker_count: Number(event.target.value) })}
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            >
+                                {Array.from({ length: 9 }, (_, jumlah) => (
+                                    <option key={jumlah} value={jumlah}>{jumlah}</option>
+                                ))}
+                            </select>
+                        </label>
                     </div>
 
                     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
