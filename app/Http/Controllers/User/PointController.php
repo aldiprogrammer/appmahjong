@@ -144,7 +144,8 @@ class PointController extends Controller
         }
 
         $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
-        $aturanScan = $this->aturanMahjong($this->aturanUtamaBooking($bookingScan));
+        $scanSebelumnya = $this->pendingScan($pengguna);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -178,7 +179,8 @@ class PointController extends Controller
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
             'kode_booking' => (string) $validated['kode_booking'],
-            'aturan_main' => $this->aturanUtamaBooking($bookingScan),
+            'id_aturanmahjong' => $scanSebelumnya?->id_aturanmahjong,
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan),
             'image_path' => $urlGambar,
             'tiles' => $analisa['tiles'],
             'combinations' => $analisa['combinations'],
@@ -221,7 +223,8 @@ class PointController extends Controller
         }
 
         $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
-        $aturanScan = $this->aturanMahjong($this->aturanUtamaBooking($bookingScan));
+        $scanSebelumnya = $this->pendingScan($pengguna);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -240,7 +243,8 @@ class PointController extends Controller
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
             'kode_booking' => (string) $validated['kode_booking'],
-            'aturan_main' => $this->aturanUtamaBooking($bookingScan),
+            'id_aturanmahjong' => $scanSebelumnya?->id_aturanmahjong,
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan),
             'image_path' => null,
             'tiles' => [],
             'combinations' => [],
@@ -353,6 +357,7 @@ class PointController extends Controller
 
         return back()->with('success', match ($analisa['scoring_mode']) {
             MahjongCombinationService::MODE_HK => 'Winning hand HK terdeteksi: '.$analisa['faan'].' faan. Konfirmasi untuk mengklaim point.',
+            MahjongCombinationService::MODE_MCR => 'Winning hand MCR terdeteksi: '.$analisa['faan'].' fan. Konfirmasi untuk mengklaim point.',
             MahjongCombinationService::MODE_PB_ORAMA => 'Winning hand PB ORAMA terdeteksi: '.$analisa['points'].' point. Konfirmasi untuk mengklaim point.',
             default => 'Winning hand terdeteksi. Konfirmasi untuk mengklaim point.',
         });
@@ -394,6 +399,7 @@ class PointController extends Controller
             return response()->json([
                 'perlu_ditanya' => false,
                 'paksa_tertutup' => false,
+                'tanya_ubin' => false,
                 'alasan' => 'belum_valid',
                 'bantuan' => 'Lengkapi tangan menang dulu untuk melihat skor.',
             ]);
@@ -403,6 +409,7 @@ class PointController extends Controller
             return response()->json([
                 'perlu_ditanya' => false,
                 'paksa_tertutup' => true,
+                'tanya_ubin' => $mode === MahjongCombinationService::MODE_MCR,
                 'alasan' => 'selalu_tertutup',
                 'bantuan' => 'Tujuh Pasang / Thirteen Orphans selalu semua di tangan.',
             ]);
@@ -425,6 +432,7 @@ class PointController extends Controller
         return response()->json([
             'perlu_ditanya' => $perluDitanya,
             'paksa_tertutup' => false,
+            'tanya_ubin' => $mode === MahjongCombinationService::MODE_MCR,
             'alasan' => $perluDitanya ? 'foto' : 'sama',
             'bantuan' => $perluDitanya
                 ? 'Foto tidak bisa membedakan, dan jawabannya mengubah skor.'
@@ -987,6 +995,46 @@ class PointController extends Controller
             'kode_user' => (string) $pemenang->kode_user,
             'kamu' => (string) $pemenang->id === (string) $pengguna->id,
         ];
+    }
+
+    /**
+     * Pilih aturan point yang sudah dipilih pada scan pending, lalu default booking/venue.
+     */
+    private function aturanScanUntukScanBaru(?MahjongScan $scanSebelumnya, ?Booking $bookingScan): ?Aturanmahjong
+    {
+        if (! empty($scanSebelumnya?->id_aturanmahjong)) {
+            $aturan = Aturanmahjong::query()->find($scanSebelumnya->id_aturanmahjong);
+
+            if ($aturan !== null) {
+                return $aturan;
+            }
+        }
+
+        $aturanMain = trim((string) ($scanSebelumnya?->aturan_main ?? ''));
+
+        if ($aturanMain !== '') {
+            $aturan = $this->aturanMahjong($aturanMain);
+
+            if ($aturan !== null) {
+                return $aturan;
+            }
+        }
+
+        return $this->aturanMahjong($this->aturanUtamaBooking($bookingScan));
+    }
+
+    /**
+     * Pertahankan aturan main yang sudah dipilih pada scan pending saat scan ulang.
+     */
+    private function aturanMainScanBaru(?MahjongScan $scanSebelumnya, ?Booking $bookingScan): ?string
+    {
+        $aturanMain = trim((string) ($scanSebelumnya?->aturan_main ?? ''));
+
+        if ($aturanMain !== '') {
+            return $aturanMain;
+        }
+
+        return $this->aturanUtamaBooking($bookingScan);
     }
 
     /**

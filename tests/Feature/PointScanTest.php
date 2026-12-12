@@ -1514,6 +1514,90 @@ class PointScanTest extends TestCase
         $this->assertTrue($scan->is_self_draw);
     }
 
+    public function test_scan_manual_mempertahankan_aturan_main_yang_dipilih_saat_scan_ulang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Http::preventStrayRequests();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+        $kodeBooking = $this->kodeBookingUntuk($pengguna);
+
+        MahjongScan::create([
+            'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => $kodeBooking,
+            'aturan_main' => 'Taiwan',
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => null,
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => 'hk',
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->where('status', 'pending')->firstOrFail();
+
+        $this->assertSame('Taiwan', $scan->aturan_main);
+    }
+
+    public function test_scan_mempertahankan_aturan_main_yang_dipilih_saat_scan_ulang(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+        $kodeBooking = $this->kodeBookingUntuk($pengguna);
+
+        MahjongScan::create([
+            'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => $kodeBooking,
+            'aturan_main' => 'Taiwan',
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => null,
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => 'hk',
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->where('status', 'pending')->firstOrFail();
+
+        $this->assertSame('Taiwan', $scan->aturan_main);
+    }
+
     public function test_gagal_unggah_foto_scan_ke_cloudinary_tidak_membuat_scan(): void
     {
         $this->seed(FaanRuleSeeder::class);
@@ -1538,6 +1622,156 @@ class PointScanTest extends TestCase
             ->assertSessionHas('error', 'Gagal mengunggah foto scan ke Cloudinary. Silakan coba lagi.');
 
         $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_scan_ulang_tetap_menghitung_dengan_aturan_yang_dipilih(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Storage::fake('public');
+        $this->fakeCloudinary();
+        config([
+            'services.gemini.key' => 'gemini-test-key',
+            'services.gemini.base_url' => 'https://gemini.test/v1beta',
+            'services.gemini.model' => 'gemini-test-model',
+            'services.gemini.fallback_models' => [],
+            'services.openai.key' => null,
+        ]);
+
+        Http::fake([
+            'gemini.test/*' => Http::response([
+                'candidates' => [[
+                    'content' => [
+                        'parts' => [[
+                            'text' => json_encode(['tiles' => self::WINNING_TILES]),
+                        ]],
+                    ],
+                ]],
+            ]),
+            'api.cloudinary.com/*' => Http::response([
+                'secure_url' => 'https://res.cloudinary.com/test-cloud/image/upload/scan.jpg',
+                'public_id' => 'scan',
+            ]),
+        ]);
+
+        $aturanPertama = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturanKedua = Aturanmahjong::query()->create([
+            'kode' => 'AM002',
+            'nama_aturan' => 'Aturan Dua',
+            'sistem_penilaian' => $aturanPertama->sistem_penilaian ?: 'hk',
+            'is_active' => true,
+        ]);
+        $dasar = $aturanPertama->aturanDasarFaans->first();
+
+        Aturandasarfaan::query()->create([
+            'id_aturanmahjong' => (string) $aturanKedua->id,
+            'minimal_faan' => $dasar?->minimal_faan ?? 0,
+            'batas_faan' => $dasar?->batas_faan ?? 13,
+            'hitung_kelipatan' => false,
+            'poin_dasar' => $dasar?->poin_dasar ?? 1,
+            'pangkat' => $dasar?->pangkat ?? 2,
+            'faan_dasar' => $dasar?->faan_dasar ?? 0,
+        ]);
+
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturanPertama->id)
+            ->get()
+            ->each(function (Faanhand $faan) use ($aturanKedua): void {
+                Faanhand::query()->create([
+                    'id_aturanmahjong' => (string) $aturanKedua->id,
+                    'id_kategorifaan' => (string) $faan->id_kategorifaan,
+                    'kode' => $faan->kode,
+                    'nama_faan' => $faan->nama_faan,
+                    'inggris' => $faan->inggris,
+                    'label_hasil' => $faan->label_hasil,
+                    'pola_kartu' => $faan->pola_kartu,
+                    'syarat' => $faan->syarat,
+                    'is_active' => $faan->is_active,
+                    'kelompok_eksklusif' => $faan->kelompok_eksklusif,
+                    'menggantikan' => $faan->menggantikan,
+                    'per_kejadian' => $faan->per_kejadian,
+                    'faan_asli' => $faan->faan_asli,
+                    'faan' => (int) $faan->faan + 1,
+                ]);
+            });
+
+        $pengguna = $this->buatPengguna();
+        $kodeBooking = $this->kodeBookingUntuk($pengguna);
+
+        MahjongScan::create([
+            'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => $kodeBooking,
+            'id_aturanmahjong' => (string) $aturanKedua->id,
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => null,
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => 'hk',
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->where('status', 'pending')->firstOrFail();
+
+        $this->assertSame((string) $aturanKedua->id, (string) $scan->id_aturanmahjong);
+        $this->assertSame(2, (int) $scan->faan);
+    }
+
+    public function test_scan_ulang_gagal_upload_tidak_menghapus_aturan_main_yang_dipilih(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        config([
+            'services.cloudinary.cloud_name' => 'test-cloud',
+            'services.cloudinary.api_key' => 'test-key',
+            'services.cloudinary.api_secret' => 'test-secret',
+        ]);
+        Http::fake([
+            'api.cloudinary.com/*' => Http::response(['error' => ['message' => 'Server error']], 500),
+        ]);
+
+        $pengguna = $this->buatPengguna();
+        $kodeBooking = $this->kodeBookingUntuk($pengguna);
+
+        MahjongScan::create([
+            'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => $kodeBooking,
+            'aturan_main' => 'Taiwan',
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => null,
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => 'hk',
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan'), [
+                'image' => UploadedFile::fake()->image('susunan.jpg'),
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+            ])
+            ->assertSessionHas('error', 'Gagal mengunggah foto scan ke Cloudinary. Silakan coba lagi.');
+
+        $scan = MahjongScan::query()->where('status', 'pending')->firstOrFail();
+
+        $this->assertSame('Taiwan', $scan->aturan_main);
     }
 
     public function test_url_gambar_scan_lokal_lama_tetap_memakai_storage(): void

@@ -24,5 +24,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call(FaanRuleSeeder::class);
         $this->call(ChickenHandSeeder::class);
+        $this->call(McrChineseOfficialSeeder::class);
     }
 }

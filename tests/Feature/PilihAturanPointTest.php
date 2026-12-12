@@ -210,6 +210,52 @@ class PilihAturanPointTest extends TestCase
         $this->assertSame('Taiwan', $scan->refresh()->aturan_main);
     }
 
+    public function test_aturan_main_yang_dipilih_tetap_terpilih_setelah_kembali_ke_halaman_point(): void
+    {
+        $pengguna = $this->buatPengguna();
+
+        $meja = Meja::query()->create([
+            'kode_meja' => 'M-BEBAS-KEMBALI',
+            'nama_meja' => 'Meja Bebas',
+            'vanue_id' => null,
+            'aturan_main_mode' => 'bebas',
+            'aturan_main' => null,
+            'aturan_main_options' => ['Riichi', 'Taiwan', 'HK Malaysia'],
+        ]);
+
+        $kodeBooking = 'BKG-BEBAS-KEMBALI';
+
+        Booking::query()->create([
+            'kode_booking' => $kodeBooking,
+            'id_pengguna' => (string) $pengguna->id,
+            'id_meja' => (string) $meja->id,
+            'jam_mulai' => '10:00',
+            'jam_selesai' => '11:00',
+            'tgl_main' => now()->toDateString(),
+            'tgl_booking' => now()->toDateString(),
+            'sistem_pembayaran' => 'transfer',
+            'harga' => '50000',
+            'total_harga' => '50000',
+            'bukti_pembayaran' => '',
+            'status_booking' => '100',
+            'status_pembayaran' => 'lunas',
+            'status_hapus' => '0',
+        ]);
+
+        $scan = $this->buatScanPending($pengguna);
+        $scan->update(['kode_booking' => $kodeBooking, 'aturan_main' => null]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.aturan-main', $scan), ['aturan_main' => 'Taiwan'])
+            ->assertSessionHasNoErrors();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('aturanMain.current', 'Taiwan'));
+    }
+
     public function test_pilih_aturan_menolak_aturan_yang_tidak_aktif(): void
     {
         $this->seed(FaanRuleSeeder::class);

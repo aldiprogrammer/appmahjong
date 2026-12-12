@@ -14,6 +14,8 @@ function ambilXsrfToken() {
 
 const KUNCI_KODE_BOOKING = 'mahjong_kode_booking';
 
+const BATAS_RIWAYAT_TAMPIL = 5;
+
 const POSISI_DUDUK = [
     { value: 'z1', label: 'Timur', hanzi: '東' },
     { value: 'z2', label: 'Selatan', hanzi: '南' },
@@ -187,9 +189,16 @@ export default function Point({
     kapasitasMeja = 4,
 }) {
     const { flash, errors } = usePage().props;
-    const modePenilaian = ['chicken', 'pb_orama'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
-    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama';
-    const labelMode = modePenilaian === 'hk' ? 'HK Klasik' : modePenilaian === 'pb_orama' ? 'PB ORAMA' : 'Chicken Hand';
+    const modePenilaian = ['chicken', 'pb_orama', 'mcr'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
+    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama' || modePenilaian === 'mcr';
+    const labelMode =
+        modePenilaian === 'hk'
+            ? 'HK Klasik'
+            : modePenilaian === 'pb_orama'
+                ? 'PB ORAMA'
+                : modePenilaian === 'mcr'
+                    ? 'MCR (Chinese Official)'
+                    : 'Chicken Hand';
     const satuanNilai = modePenilaian === 'pb_orama' ? 'point' : 'faan';
     const totalPembayaranPending = pembayaranPratinjau?.total ?? 0;
     const fileRef = useRef(null);
@@ -222,6 +231,7 @@ export default function Point({
     const [filterAturanRiwayat, setFilterAturanRiwayat] = useState('');
     const [filterAturanModalTerbuka, setFilterAturanModalTerbuka] = useState(false);
     const [riwayatTerpilih, setRiwayatTerpilih] = useState(null);
+    const [tampilkanSemuaRiwayat, setTampilkanSemuaRiwayat] = useState(false);
 
     const [modalTemanTerbuka, setModalTemanTerbuka] = useState(false);
     const [scanTemanTerbuka, setScanTemanTerbuka] = useState(false);
@@ -277,6 +287,15 @@ export default function Point({
     };
 
     const riwayatTersaring = riwayatAman.filter((item) => cocokAturanRiwayat(item, filterAturanRiwayat));
+    const riwayatTampil = tampilkanSemuaRiwayat
+        ? riwayatTersaring
+        : riwayatTersaring.slice(0, BATAS_RIWAYAT_TAMPIL);
+    const adaRiwayatTersembunyi = riwayatTersaring.length > BATAS_RIWAYAT_TAMPIL;
+
+    const pilihFilterAturanRiwayat = (nilai) => {
+        setFilterAturanRiwayat(String(nilai ?? ''));
+        setTampilkanSemuaRiwayat(false);
+    };
 
     const filterAturanModalOptions = [
         { value: '', label: 'Semua aturan mahjong', kode: null, sistem: null, keterangan: 'Tampilkan semua aturan' },
@@ -467,6 +486,7 @@ export default function Point({
 
             if (!hasil.valid) {
                 setGalatKode(hasil.message);
+                setModalKodeTerbuka(true);
 
                 return;
             }
@@ -485,6 +505,7 @@ export default function Point({
             }
         } catch {
             setGalatKode('Gagal memeriksa kode booking. Periksa koneksi lalu coba lagi.');
+            setModalKodeTerbuka(true);
         } finally {
             setMemeriksaKode(false);
         }
@@ -764,7 +785,9 @@ export default function Point({
                                     ? `${pendingScan.faan ?? 0} faan · ${pendingScan.points ?? 0} point`
                                     : modePenilaian === 'pb_orama'
                                         ? `${pendingScan.points ?? 0} point · PB ORAMA`
-                                        : pembayaranPratinjau
+                                        : modePenilaian === 'mcr'
+                                            ? `${pendingScan.faan ?? 0} fan · ${pendingScan.is_winning_hand ? 'MCR' : 'belum 8 fan'}${pembayaranPratinjau ? ` · +${totalPembayaranPending} point` : ''}`
+                                            : pembayaranPratinjau
                                             ? `${pendingScan.faan ?? 0} faan · ${pembayaranPratinjau.tanpa_minus
                                                 ? `${pembayaranPratinjau.jenis === 'makan_buangan' ? 'HU' : 'Zimo'} tanpa minus`
                                                 : pembayaranPratinjau.jenis === 'makan_buangan'
@@ -796,7 +819,9 @@ export default function Point({
                                     ? `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Faan HK klasik ${hkMinFaan}-${hkMaxFaan} faan dihitung di halaman hasil.`
                                     : modePenilaian === 'pb_orama'
                                         ? `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Point dijumlahkan dari kondisi tangan, minimal ${pbMinPoint} point${pbMaxPoint === null ? '' : `, maksimal ${pbMaxPoint} point`}.`
-                                        : `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Faan tetap ditampilkan sebagai rincian; pembayaran memakai nilai tetap dari aturan pembayaran Chicken Hand.`}
+                                        : modePenilaian === 'mcr'
+                                            ? `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. MCR butuh minimal ${hkMinFaan} fan (bunga tidak dihitung); pembayaran memakai fan + 8.`
+                                            : `Ikuti urutannya: posisi duduk, siapa yang menang, sumber kemenangan, lalu scan. Faan tetap ditampilkan sebagai rincian; pembayaran memakai nilai tetap dari aturan pembayaran Chicken Hand.`}
                             </p>
                             <p className="mt-1.5 text-[11px] font-semibold text-emerald-700">
                                 Aturan aktif: {aturanPoint?.nama || '-'} · {labelMode}
@@ -1197,7 +1222,10 @@ export default function Point({
                                     })()}
                                 </button>
                                 <p className="mt-1.5 text-[10px] font-semibold text-slate-400">
-                                    {riwayatTersaring.length}/{riwayatAman.length} riwayat · Ketuk kartu untuk lihat rincian
+                                    {!tampilkanSemuaRiwayat && adaRiwayatTersembunyi
+                                        ? `Menampilkan ${riwayatTampil.length} dari ${riwayatTersaring.length} riwayat`
+                                        : `${riwayatTersaring.length}/${riwayatAman.length} riwayat`}
+                                    {' · Ketuk kartu untuk lihat rincian'}
                                 </p>
                             </div>
 
@@ -1206,42 +1234,62 @@ export default function Point({
                                     Belum ada riwayat untuk aturan mahjong ini.
                                 </p>
                             ) : (
-                                <div className="mt-3 space-y-2">
-                                    {riwayatTersaring.map((item) => (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() => setRiwayatTerpilih(item)}
-                                            className="flex w-full items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/60 hover:shadow-sm"
-                                        >
-                                            {item.image_url ? (
-                                                <img src={item.image_url} alt="Scan mahjong" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-                                            ) : (
-                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
-                                                    <StarIcon className="h-5 w-5" />
+                                <div className="mt-3">
+                                    <div className="space-y-2">
+                                        {riwayatTampil.map((item) => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => setRiwayatTerpilih(item)}
+                                                className="flex w-full items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/60 hover:shadow-sm"
+                                            >
+                                                {item.image_url ? (
+                                                    <img src={item.image_url} alt="Scan mahjong" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                                                ) : (
+                                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600">
+                                                        <StarIcon className="h-5 w-5" />
+                                                    </span>
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-xs font-semibold text-slate-700">
+                                                        {item.aturan_nama || item.combinations?.map((kombinasi) => kombinasi.type).join(' · ') || 'Winning hand'}
+                                                    </p>
+                                                    <p className="truncate text-[10px] text-slate-400">
+                                                        {item.combinations?.map((kombinasi) => kombinasi.type).join(' · ') || 'Winning hand'}
+                                                        {' · '}
+                                                        {item.scoring_mode === 'hk'
+                                                            ? `${item.faan ?? item.points} faan`
+                                                            : item.scoring_mode === 'pb_orama'
+                                                                ? `${item.points} point`
+                                                                : item.scoring_mode === 'mcr'
+                                                                    ? `${item.faan ?? 0} fan`
+                                                                    : `${item.faan ?? 0} faan`}
+                                                        {' · '}
+                                                        {formatTanggal(item.confirmed_at)}
+                                                    </p>
+                                                </div>
+                                                <span className="text-sm font-black text-emerald-700">
+                                                    +{['chicken', 'hk', 'mcr'].includes(item.scoring_mode) ? (item.pembayaran_total ?? item.points ?? 0) : (item.points ?? 0)}
                                                 </span>
-                                            )}
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-xs font-semibold text-slate-700">
-                                                    {item.aturan_nama || item.combinations?.map((kombinasi) => kombinasi.type).join(' · ') || 'Winning hand'}
-                                                </p>
-                                                <p className="truncate text-[10px] text-slate-400">
-                                                    {item.combinations?.map((kombinasi) => kombinasi.type).join(' · ') || 'Winning hand'}
-                                                    {' · '}
-                                                    {item.scoring_mode === 'hk'
-                                                        ? `${item.faan ?? item.points} faan`
-                                                        : item.scoring_mode === 'pb_orama'
-                                                            ? `${item.points} point`
-                                                            : `${item.faan ?? 0} faan`}
-                                                    {' · '}
-                                                    {formatTanggal(item.confirmed_at)}
-                                                </p>
-                                            </div>
-                                            <span className="text-sm font-black text-emerald-700">
-                                                +{['chicken', 'hk'].includes(item.scoring_mode) ? (item.pembayaran_total ?? item.points ?? 0) : (item.points ?? 0)}
-                                            </span>
-                                        </button>
-                                    ))}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                {adaRiwayatTersembunyi && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setTampilkanSemuaRiwayat((sebelumnya) => !sebelumnya)}
+                                        aria-expanded={tampilkanSemuaRiwayat}
+                                        className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-[11px] font-bold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30"
+                                    >
+                                        {tampilkanSemuaRiwayat
+                                            ? 'Tampilkan lebih sedikit'
+                                            : `Tampilkan semua (${riwayatTersaring.length} riwayat)`}
+                                        <svg xmlns="http://www.w3.org/2000/svg" className={`h-3.5 w-3.5 transition-transform ${tampilkanSemuaRiwayat ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+                                        </svg>
+                                    </button>
+                                )}
                                 </div>
                             )}
                         </>
@@ -1256,7 +1304,7 @@ export default function Point({
                 subtitle="Pilih aturan untuk memfilter riwayat point."
                 options={filterAturanModalOptions}
                 value={filterAturanRiwayat}
-                onSelect={(nilai) => setFilterAturanRiwayat(String(nilai ?? ''))}
+                onSelect={pilihFilterAturanRiwayat}
             />
 
             {riwayatTerpilih && (
@@ -1275,7 +1323,9 @@ export default function Point({
                                         ? 'HK Klasik'
                                         : riwayatTerpilih.scoring_mode === 'pb_orama'
                                             ? 'PB ORAMA'
-                                            : 'Chicken Hand'}
+                                            : riwayatTerpilih.scoring_mode === 'mcr'
+                                                ? 'MCR (Chinese Official)'
+                                                : 'Chicken Hand'}
                                 </p>
                                 <h2 className="mt-1 truncate text-base font-bold text-slate-900">{riwayatTerpilih.aturan_nama || 'Aturan mahjong'}</h2>
                                 <p className="mt-1 text-[11px] text-slate-500">
@@ -1299,7 +1349,7 @@ export default function Point({
 
                         <div className="mt-3 grid grid-cols-3 gap-2">
                             <div className="rounded-xl border border-fuchsia-100 bg-fuchsia-50 px-3 py-2">
-                                <p className="text-[9px] font-bold uppercase tracking-wide text-fuchsia-500">{riwayatTerpilih.scoring_mode === 'pb_orama' ? 'Poin ORAMA' : 'Faan'}</p>
+                                <p className="text-[9px] font-bold uppercase tracking-wide text-fuchsia-500">{riwayatTerpilih.scoring_mode === 'pb_orama' ? 'Poin ORAMA' : riwayatTerpilih.scoring_mode === 'mcr' ? 'Fan MCR' : 'Faan'}</p>
                                 <p className="mt-1 text-sm font-black text-fuchsia-700">{riwayatTerpilih.faan ?? 0}</p>
                             </div>
                             <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2">
@@ -1309,7 +1359,7 @@ export default function Point({
                             <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
                                 <p className="text-[9px] font-bold uppercase tracking-wide text-emerald-600">Pemenang</p>
                                 <p className="mt-1 text-sm font-black text-emerald-700">
-                                    +{['chicken', 'hk'].includes(riwayatTerpilih.scoring_mode) ? (riwayatTerpilih.pembayaran_total ?? riwayatTerpilih.points ?? 0) : (riwayatTerpilih.points ?? 0)}
+                                    +{['chicken', 'hk', 'mcr'].includes(riwayatTerpilih.scoring_mode) ? (riwayatTerpilih.pembayaran_total ?? riwayatTerpilih.points ?? 0) : (riwayatTerpilih.points ?? 0)}
                                 </p>
                             </div>
                         </div>

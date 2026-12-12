@@ -4,6 +4,7 @@ import PilihAturanModal from '../../Components/PilihAturanModal';
 import UserLayout from '../../Layouts/UserLayout';
 
 const KUNCI_JAWABAN_BUKAAN = 'mahjong_bukaan_dijawab:';
+const KUNCI_JAWABAN_UBIN = 'mahjong_ubin_menang_dijawab:';
 const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2';
 
 const GRUP_KARTU = [
@@ -182,6 +183,17 @@ function ringkasanAturan(item) {
         ];
 
         return baris.join('\n');
+    }
+
+    if (item?.sistem_penilaian === 'mcr') {
+        const minimalFaan = Math.max(0, angkaAman(item?.minimal_faan, 8));
+
+        return [
+            `Minimal fan: ${formatAngka(minimalFaan)}`,
+            'Bunga tidak dihitung untuk syarat minimal',
+            'Tanpa batas fan maksimal',
+            'Pembayaran: fan + 8',
+        ].join('\n');
     }
 
     const minimalFaan = Math.max(0, angkaAman(item?.minimal_faan, 0));
@@ -704,10 +716,17 @@ export default function HasilPoint({
     aturanId = null,
 }) {
     const { flash } = usePage().props;
-    const modePenilaian = ['chicken', 'pb_orama'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
-    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama';
+    const modePenilaian = ['chicken', 'pb_orama', 'mcr'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
+    const modeFaan = modePenilaian === 'hk' || modePenilaian === 'pb_orama' || modePenilaian === 'mcr';
     const satuanNilai = modePenilaian === 'pb_orama' ? 'point' : 'faan';
-    const labelMode = modePenilaian === 'hk' ? 'HK Klasik' : modePenilaian === 'pb_orama' ? 'PB ORAMA' : 'Chicken Hand';
+    const labelMode =
+        modePenilaian === 'hk'
+            ? 'HK Klasik'
+            : modePenilaian === 'pb_orama'
+                ? 'PB ORAMA'
+                : modePenilaian === 'mcr'
+                    ? 'MCR (Chinese Official)'
+                    : 'Chicken Hand';
     const minimalNilai = modePenilaian === 'pb_orama' ? pbMinPoint : hkMinFaan;
     const maksimalNilai = modePenilaian === 'pb_orama' ? pbMaxPoint : hkMaxFaan;
     const daftarKondisi = Array.isArray(kondisiTangan)
@@ -741,6 +760,7 @@ export default function HasilPoint({
     const [jokerKind, setJokerKind] = useState(scan.joker_kind ?? 'none');
     const [jenisBukaan, setJenisBukaan] = useState(null);
     const [pertanyaanTerbuka, setPertanyaanTerbuka] = useState(false);
+    const [pertanyaanUbinTerbuka, setPertanyaanUbinTerbuka] = useState(false);
     const [hasilTerbuka, setHasilTerbuka] = useState(false);
     const [konfirmasiTerbuka, setKonfirmasiTerbuka] = useState(false);
     const [modalAturanTerbuka, setModalAturanTerbuka] = useState(false);
@@ -962,13 +982,14 @@ export default function HasilPoint({
 
     const lewatiPertanyaan = () => {
         setPertanyaanTerbuka(false);
+        setPertanyaanUbinTerbuka(false);
         setHasilTerbuka(true);
     };
 
     /**
      * Pertanyaan Concealed/Exposed hanya muncul bila jawabannya mengubah skor.
-     * Untuk Seven Pairs / Thirteen Orphans tidak ada pertanyaan, tetapi status
-     * Concealed Hand tetap bisa diubah lewat checkbox di halaman ini.
+     * Khusus MCR, ubin terakhir yang bikin menang selalu ditanya lebih dulu
+     * karena menentukan fan tunggu (Edge / Closed / Single Wait).
      */
     const periksaKebutuhanBukaan = async (sumber) => {
         if (!aturanPoint?.tersedia) {
@@ -977,15 +998,11 @@ export default function HasilPoint({
             return;
         }
 
-        const kunciJawaban = `${KUNCI_JAWABAN_BUKAAN}${sumber.id}`;
-
-        if (typeof window !== 'undefined' && window.localStorage.getItem(kunciJawaban)) {
-            setHasilTerbuka(true);
-
-            return;
-        }
-
         const opsiScan = opsiDariScan(sumber);
+        const ubinCadangan = [...(sumber.tiles ?? [])]
+            .reverse()
+            .find((code) => code?.[0] !== 'f') ?? null;
+        let hasil = null;
 
         try {
             const response = await fetch(`/point/scan/${sumber.id}/bandingkan`, {
@@ -1003,37 +1020,59 @@ export default function HasilPoint({
                 }),
             });
 
-            if (!response.ok) {
-                setHasilTerbuka(true);
-
-                return;
+            if (response.ok) {
+                hasil = await response.json();
             }
-
-            const hasil = await response.json();
-
-            setBantuanBukaan(hasil.bantuan || 'Jawabannya mengubah skor hand ini.');
-
-            if (hasil.paksa_tertutup) {
-                // Seven Pairs / Thirteen Orphans defaultnya tertutup, tetapi
-                // centang Concealed Hand tetap dikendalikan pemain.
-                setHasilTerbuka(true);
-
-                return;
-            }
-
-            if (hasil.perlu_ditanya) {
-                setHasilTerbuka(false);
-                setJenisBukaan(null);
-                setWinningTile(sumber.winning_tile ?? [...(sumber.tiles ?? [])].reverse().find((code) => code?.[0] !== 'f') ?? null);
-                setPertanyaanTerbuka(true);
-
-                return;
-            }
-
-            setHasilTerbuka(true);
         } catch {
-            setHasilTerbuka(true);
+            hasil = null;
         }
+
+        if (!hasil) {
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        setBantuanBukaan(hasil.bantuan || 'Jawabannya mengubah skor hand ini.');
+
+        const kunciUbin = `${KUNCI_JAWABAN_UBIN}${sumber.id}`;
+        const ubinSudahDijawab = typeof window !== 'undefined'
+            && Boolean(window.localStorage.getItem(kunciUbin));
+
+        if (hasil.tanya_ubin && !sumber.winning_tile && !ubinSudahDijawab) {
+            setWinningTile(sumber.winning_tile ?? ubinCadangan);
+            setHasilTerbuka(false);
+            setPertanyaanUbinTerbuka(true);
+
+            return;
+        }
+
+        const kunciJawaban = `${KUNCI_JAWABAN_BUKAAN}${sumber.id}`;
+
+        if (typeof window !== 'undefined' && window.localStorage.getItem(kunciJawaban)) {
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        if (hasil.paksa_tertutup) {
+            // Seven Pairs / Thirteen Orphans defaultnya tertutup, tetapi
+            // centang Concealed Hand tetap dikendalikan pemain.
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        if (hasil.perlu_ditanya) {
+            setHasilTerbuka(false);
+            setJenisBukaan(null);
+            setWinningTile(sumber.winning_tile ?? ubinCadangan);
+            setPertanyaanTerbuka(true);
+
+            return;
+        }
+
+        setHasilTerbuka(true);
     };
 
     useEffect(() => {
@@ -1084,6 +1123,58 @@ export default function HasilPoint({
         setHasilTerbuka(false);
         periksaKebutuhanBukaan(scan);
     }, [bukaanCheckCount, scan.id]);
+
+    const lanjutDariPertanyaanUbin = () => {
+        if (!winningTile) {
+            setPertanyaanUbinTerbuka(false);
+            setHasilTerbuka(true);
+
+            return;
+        }
+
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(`${KUNCI_JAWABAN_UBIN}${scan.id}`, winningTile);
+        }
+
+        router.post(
+            `/point/scan/${scan.id}/kartu`,
+            {
+                tiles,
+                ...dataOpsi(),
+                winning_tile: winningTile,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setBukaanCheckCount((sebelumnya) => sebelumnya + 1),
+                onFinish: () => setPertanyaanUbinTerbuka(false),
+            },
+        );
+    };
+
+    const pilihUbinMenang = (code) => {
+        setWinningTile(code);
+
+        if (modePenilaian !== 'mcr' || !aturanPoint?.tersedia) {
+            return;
+        }
+
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(`${KUNCI_JAWABAN_UBIN}${scan.id}`, code);
+        }
+
+        router.post(
+            `/point/scan/${scan.id}/kartu`,
+            {
+                tiles,
+                ...dataOpsi(),
+                winning_tile: code,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setBukaanCheckCount((sebelumnya) => sebelumnya + 1),
+            },
+        );
+    };
 
     const lanjutDariPertanyaan = () => {
         if (!jenisBukaan) {
@@ -1141,14 +1232,20 @@ export default function HasilPoint({
                             <h1 className="mt-1.5 text-4xl font-black leading-none tracking-tight" aria-live="polite">
                                 {modePenilaian === 'pb_orama'
                                     ? `${scan.faan ?? 0} poin ORAMA · +${scan.points ?? 0} match`
-                                    : modePenilaian === 'hk' ? `${scan.faan ?? 0} faan` : `${scan.faan ?? 0} faan · +${totalPembayaran} point`}
+                                    : modePenilaian === 'hk'
+                                        ? `${scan.faan ?? 0} faan`
+                                        : modePenilaian === 'mcr'
+                                            ? `${scan.faan ?? 0} fan · +${totalPembayaran} point`
+                                            : `${scan.faan ?? 0} faan · +${totalPembayaran} point`}
                             </h1>
                             <p className="mt-2 text-[11px] font-medium text-emerald-100/90">
                                 {modePenilaian === 'pb_orama'
                                     ? `35 kombinasi · minimal ${pbMinPoint} poin · semua poin dijumlah · konversi ORAMA${pbMaxPoint === null ? ' · tanpa maksimal' : ` · maksimal ${pbMaxPoint} poin`}`
                                     : modePenilaian === 'hk'
                                         ? `${scan.points ?? 0} point · ${hkKelipatan ? `point dengan pangkat ${hkPoinDasar} × ${hkPangkat}^(faan−${hkFaanDasar})` : 'point sesuai faan'} · rentang ${hkMinFaan}-${hkMaxFaan} faan`
-                                        : ringkasanPembayaranChicken}
+                                        : modePenilaian === 'mcr'
+                                            ? `Minimal ${hkMinFaan} fan · bunga tidak dihitung ke minimal · pembayaran fan + 8${pembayaranPratinjau ? ` → +${totalPembayaran} point` : ''}`
+                                            : ringkasanPembayaranChicken}
                             </p>
                         </div>
                         <span className={`shrink-0 rounded-2xl px-3 py-2 text-center text-[10px] font-black ring-1 ${scan.is_winning_hand
@@ -1225,24 +1322,24 @@ export default function HasilPoint({
                                 <div className="mt-3 grid grid-cols-2 gap-2.5">
                                     <div className="rounded-2xl border border-fuchsia-100 bg-gradient-to-br from-fuchsia-50 to-white px-3 py-2.5">
                                         <p className="text-[9px] font-black uppercase tracking-wide text-fuchsia-500/80">
-                                            {modePenilaian === 'pb_orama' ? 'Poin ORAMA' : 'Faan'}
+                                            {modePenilaian === 'pb_orama' ? 'Poin ORAMA' : modePenilaian === 'mcr' ? 'Fan MCR' : 'Faan'}
                                         </p>
                                         <p className="mt-0.5 text-xl font-black leading-none text-fuchsia-700">{scan.faan ?? 0}</p>
                                     </div>
                                     <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white px-3 py-2.5">
                                         <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/80">
-                                            {modePenilaian === 'pb_orama' ? 'Match' : modePenilaian === 'chicken' ? 'Pembayaran' : 'Point'}
+                                            {modePenilaian === 'pb_orama' ? 'Match' : ['chicken', 'mcr'].includes(modePenilaian) ? 'Pembayaran' : 'Point'}
                                         </p>
                                         <p className="mt-0.5 text-xl font-black leading-none text-emerald-700">
-                                            {modePenilaian === 'chicken' ? `+${totalPembayaran}` : (scan.points ?? 0)}
+                                            {['chicken', 'mcr'].includes(modePenilaian) ? `+${totalPembayaran}` : (scan.points ?? 0)}
                                         </p>
                                     </div>
                                 </div>
 
-                                {modePenilaian === 'chicken' && pembayaranPratinjau && (
+                                {['chicken', 'mcr'].includes(modePenilaian) && pembayaranPratinjau && (
                                     <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
                                         <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">
-                                            Hitungan pembayaran Chicken Hand
+                                            Hitungan pembayaran {modePenilaian === 'mcr' ? 'MCR' : 'Chicken Hand'}
                                         </p>
                                         <p className="mt-1 text-xs font-bold text-slate-700">{pembayaranPratinjau.label}</p>
                                         {pembayaranPratinjau.tanpa_minus ? (
@@ -1397,6 +1494,33 @@ export default function HasilPoint({
                                                     </span>
                                                 ))}
                                             </div>
+
+                                            {modePenilaian === 'mcr' && (
+                                                <div className="mt-4 rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 p-3">
+                                                    <p className="text-[10px] font-black uppercase tracking-wide text-fuchsia-700">
+                                                        Ubin terakhir yang bikin menang
+                                                    </p>
+                                                    <p className="mt-1 text-[10px] text-slate-500">
+                                                        Pilih ubin yang terakhir masuk agar fan tunggu dihitung tepat.
+                                                    </p>
+                                                    <div className="mt-3 flex flex-wrap gap-2.5">
+                                                        {tiles.filter((code) => code?.[0] !== 'f').map((code, index) => (
+                                                            <button
+                                                                key={`${code}-pilih-win-${index}`}
+                                                                type="button"
+                                                                onClick={() => pilihUbinMenang(code)}
+                                                                aria-pressed={winningTile === code}
+                                                                className={`rounded-xl transition ${fokus} ${winningTile === code
+                                                                    ? 'ring-2 ring-fuchsia-500 ring-offset-2'
+                                                                    : 'opacity-70 hover:opacity-100'
+                                                                    }`}
+                                                            >
+                                                                <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas />
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
                                         </>
                                     ) : (
                                         <div className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center">
@@ -1988,6 +2112,62 @@ export default function HasilPoint({
                 )}
             </div>
 
+            {pertanyaanUbinTerbuka && (
+                <ModalShell label="Pertanyaan ubin terakhir">
+                    <div className="flex items-start gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-fuchsia-50 text-fuchsia-600">
+                            <ScanIcon />
+                        </span>
+                        <div>
+                            <h2 className="text-sm font-bold leading-snug text-slate-900">
+                                Ubin terakhir yang bikin menang?
+                            </h2>
+                            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                Pilih ubin yang terakhir masuk. Fan tunggu (Edge, Closed, atau Single Wait) dihitung dari ubin ini.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 p-3">
+                        <div className="grid grid-cols-6 gap-2">
+                            {tiles.filter((code) => code?.[0] !== 'f').map((code, index) => (
+                                <KartuMahjong
+                                    key={`${code}-ubin-${index}`}
+                                    code={code}
+                                    label={labelKartu[code] ?? code}
+                                    onClick={() => setWinningTile(code)}
+                                    aktif={winningTile === code}
+                                    ringkas
+                                />
+                            ))}
+                        </div>
+                        {!winningTile && (
+                            <p className="mt-2 text-[10px] font-semibold text-rose-500">
+                                Ketuk satu ubin untuk melanjutkan, atau tekan Nanti.
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="mt-5 flex gap-2">
+                        <button
+                            type="button"
+                            onClick={lewatiPertanyaan}
+                            className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 ${fokus}`}
+                        >
+                            Nanti
+                        </button>
+                        <button
+                            type="button"
+                            onClick={lanjutDariPertanyaanUbin}
+                            disabled={!winningTile}
+                            className={`flex-[1.2] rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                        >
+                            Lanjut
+                        </button>
+                    </div>
+                </ModalShell>
+            )}
+
             {pertanyaanTerbuka && (
                 <ModalShell label="Pertanyaan kondisi tangan">
                     <div className="flex items-start gap-3">
@@ -2099,6 +2279,17 @@ export default function HasilPoint({
                                     <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
                                     setelah kamu menyetujui susunan ini.
                                 </p>
+                            ) : modePenilaian === 'mcr' ? (
+                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                    <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
+                                    menghasilkan{' '}
+                                    <span className="font-bold text-emerald-700">{scan.faan ?? 0} fan</span>. Pembayaran MCR
+                                    (fan + 8){' '}
+                                    <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
+                                    akan ditambahkan ke{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
+                                    setelah kamu menyetujui susunan ini.
+                                </p>
                             ) : (
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                                     <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
@@ -2113,11 +2304,11 @@ export default function HasilPoint({
                         </div>
                     </div>
 
-                    {modePenilaian === 'hk' && (
+                    {['hk', 'mcr'].includes(modePenilaian) && (
                         pembayaranPratinjau ? (
                             <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3 text-xs leading-relaxed text-slate-600">
                                 <p className="text-[10px] font-black uppercase tracking-wide text-emerald-700">
-                                    Hitungan pembayaran HK Klasik
+                                    Hitungan pembayaran {modePenilaian === 'mcr' ? 'MCR' : 'HK Klasik'}
                                 </p>
                                 <p className="mt-1 font-bold text-slate-700">{pembayaranPratinjau.label}</p>
                                 {pembayaranPratinjau.jenis === 'makan_buangan' ? (
@@ -2176,7 +2367,7 @@ export default function HasilPoint({
                     )}
 
                     <div className="mt-4 grid grid-cols-2 gap-2">
-                        <StatKecil label={modePenilaian === 'pb_orama' ? 'Poin ORAMA' : 'Faan'} nilai={scan.faan ?? 0} tone="fuchsia" />
+                        <StatKecil label={modePenilaian === 'pb_orama' ? 'Poin ORAMA' : modePenilaian === 'mcr' ? 'Fan MCR' : 'Faan'} nilai={scan.faan ?? 0} tone="fuchsia" />
                         <StatKecil
                             label={modePenilaian === 'pb_orama' ? 'Match pemenang' : modePenilaian === 'hk' ? 'Point pemenang' : 'Pembayaran pemenang'}
                             nilai={nilaiDitambahkanPemenang}

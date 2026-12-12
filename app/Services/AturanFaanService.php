@@ -208,6 +208,7 @@ class AturanFaanService
             : null;
         $sistemPenilaian = match ((string) ($aturan?->sistem_penilaian ?? '')) {
             MahjongCombinationService::MODE_HK => MahjongCombinationService::MODE_HK,
+            MahjongCombinationService::MODE_MCR => MahjongCombinationService::MODE_MCR,
             MahjongCombinationService::MODE_PB_ORMA => MahjongCombinationService::MODE_PB_ORMA,
             default => MahjongCombinationService::MODE_CHICKEN,
         };

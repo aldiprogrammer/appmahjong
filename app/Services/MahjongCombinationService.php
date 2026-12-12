@@ -11,6 +11,8 @@ class MahjongCombinationService
 
     public const MODE_HK = 'hk';
 
+    public const MODE_MCR = 'mcr';
+
     public const MODE_PB_ORMA = 'pb_orama';
 
     public const MODE_PB_ORAMA = 'pb_orama';
@@ -122,6 +124,7 @@ class MahjongCombinationService
     {
         $mode = match ($mode) {
             self::MODE_HK => self::MODE_HK,
+            self::MODE_MCR => self::MODE_MCR,
             self::MODE_PB_ORMA => self::MODE_PB_ORMA,
             self::MODE_PB_ORAMA => self::MODE_PB_ORAMA,
             default => self::MODE_CHICKEN,
@@ -188,6 +191,7 @@ class MahjongCombinationService
 
         $hasil = match ($mode) {
             self::MODE_HK => $this->analisaHk($hand, $this->normalisasiOpsiHk($opsi), $flowers, self::MODE_HK),
+            self::MODE_MCR => $this->analisaMcr($hand, $this->normalisasiOpsiHk($opsi), $flowers),
             self::MODE_PB_ORAMA => $this->analisaHk($hand, $this->normalisasiOpsiHk($opsi), $flowers, self::MODE_PB_ORAMA),
             default => $this->analisaChicken($hand, $flowers, $this->normalisasiOpsiHk($opsi)['seat_wind']),
         };
@@ -692,6 +696,1358 @@ class MahjongCombinationService
             $faan,
             $details,
         );
+    }
+
+    /**
+     * Penilaian MCR (Chinese Official) minimal 8 fan.
+     *
+     * Seluruh 81 fan dihitung dari susunan ubin dan kondisi menang. Bunga
+     * ditambahkan setelah syarat minimal, sehingga 7 fan + 1 bunga tetap
+     * bukan kemenangan.
+     *
+     * @param  array<int, string>  $tiles
+     * @param  array<string, mixed>  $opsi
+     * @param  array<int, string>  $flowers
+     * @return array<string, mixed>
+     */
+    private function analisaMcr(array $tiles, array $opsi, array $flowers = []): array
+    {
+        $counts = array_count_values($tiles);
+        $jumlah = count($tiles);
+
+        if ($jumlah < 14 || $jumlah > 18) {
+            [$combinations, $unmatched] = $this->deteksiKombinasi($counts);
+
+            return $this->hasil(
+                $tiles,
+                false,
+                $combinations,
+                $unmatched,
+                'MCR membutuhkan 14 kartu (4 set + 1 pasangan), ditambah satu kartu untuk setiap kong.',
+                self::MODE_MCR,
+            );
+        }
+
+        $kandidat = $this->mcrKandidat($counts, $tiles, $opsi);
+
+        if ($kandidat === []) {
+            [$combinations, $unmatched] = $this->deteksiKombinasi($counts);
+
+            return $this->hasil(
+                $tiles,
+                false,
+                $combinations,
+                $unmatched,
+                'Susunan ini belum membentuk winning hand MCR (4 set + 1 pair, 7 pasang, 13 yatim, atau pola khusus MCR).',
+                self::MODE_MCR,
+            );
+        }
+
+        $terbaik = null;
+
+        foreach ($kandidat as $item) {
+            $skor = $this->mcrSkor($item['fans']);
+
+            if ($terbaik === null || $skor['faan'] > $terbaik['faan']) {
+                $terbaik = $skor + [
+                    'kombinasi' => $item['kombinasi'],
+                    'tiles' => $item['tiles'],
+                ];
+            }
+        }
+
+        $faanInti = (int) $terbaik['faan'];
+        $jumlahBunga = count($flowers);
+        $faanTotal = $faanInti + $jumlahBunga;
+        $minimal = $this->aturanFaan->minimalFaan();
+        $details = $terbaik['details'];
+
+        if ($jumlahBunga > 0) {
+            for ($i = 0; $i < $jumlahBunga; $i++) {
+                $details[] = [
+                    'label' => '花牌 (Flower Tiles)',
+                    'faan' => 1,
+                    'nama_faan' => 'Bunga',
+                ];
+            }
+        }
+
+        if ($faanInti < $minimal) {
+            return $this->hasil(
+                $tiles,
+                false,
+                $terbaik['kombinasi'],
+                [],
+                'Belum bisa menang: total '.$faanInti.' fan, minimal '.$minimal.' fan (bunga tidak dihitung).',
+                self::MODE_MCR,
+                $faanTotal,
+                $details,
+            );
+        }
+
+        $faanTotal = $this->batasiNilai($faanTotal, self::MODE_MCR);
+
+        return $this->hasil(
+            $tiles,
+            true,
+            $terbaik['kombinasi'],
+            [],
+            'MCR: '.$faanTotal.' fan.',
+            self::MODE_MCR,
+            $faanTotal,
+            $details,
+        );
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @param  array<int, string>  $tiles
+     * @param  array<string, mixed>  $opsi
+     * @return array<int, array{fans: array<string, int>, kombinasi: array<int, array<string, mixed>>, tiles: array<int, string>}>
+     */
+    private function mcrKandidat(array $counts, array $tiles, array $opsi): array
+    {
+        $kandidat = $this->mcrKandidatKhusus($counts, $tiles, $opsi);
+
+        foreach ($this->uraikanSemua($counts) as $dekomposisi) {
+            $kombinasi = [];
+
+            foreach ($dekomposisi['melds'] as $meld) {
+                $kombinasi[] = $this->kombinasi($meld['type'], $meld['tiles']);
+            }
+
+            $pair = $dekomposisi['pair'];
+            if ($pair !== null) {
+                $kombinasi[] = $this->kombinasi('pair', [$pair, $pair]);
+            }
+
+            $kandidat[] = [
+                'fans' => $this->mcrFanStandar($counts, $dekomposisi, $opsi),
+                'kombinasi' => $kombinasi,
+                'tiles' => $tiles,
+            ];
+        }
+
+        return $kandidat;
+    }
+
+    /**
+     * Bentuk tangan khusus MCR yang tidak selalu bisa diuraikan menjadi
+     * 4 set + 1 pair.
+     *
+     * @param  array<string, int>  $counts
+     * @param  array<int, string>  $tiles
+     * @param  array<string, mixed>  $opsi
+     * @return array<int, array{fans: array<string, int>, kombinasi: array<int, array<string, mixed>>, tiles: array<int, string>}>
+     */
+    private function mcrKandidatKhusus(array $counts, array $tiles, array $opsi): array
+    {
+        $hasil = [];
+
+        if ($this->tigaBelasYatim($counts)) {
+            $hasil[] = [
+                'fans' => ['thirteen orphans' => 1],
+                'kombinasi' => [$this->kombinasiKhusus('十三幺 (Thirteen Orphans)', $tiles)],
+                'tiles' => $tiles,
+            ];
+        }
+
+        if ($this->sembilanGerbang($counts)) {
+            $fans = ['nine gates' => 1] + $this->mcrFanDariCounts($counts, $opsi);
+            $hasil[] = [
+                'fans' => $fans,
+                'kombinasi' => [$this->kombinasiKhusus('九莲宝灯 (Nine Gates)', $tiles)],
+                'tiles' => $tiles,
+            ];
+        }
+
+        if ($this->tujuhPasang($counts, array_sum($counts))) {
+            $kombinasi = [];
+            foreach ($this->urutanKartu($counts) as $tile) {
+                $kombinasi[] = $this->kombinasi('pair', [$tile, $tile]);
+            }
+
+            $fans = $this->mcrFanDariCounts($counts, $opsi);
+
+            if ($this->mcrTujuhPasangBerurutan($counts)) {
+                $fans['seven shifted pairs'] = 1;
+            } else {
+                $fans['seven pairs'] = 1;
+            }
+
+            $hasil[] = [
+                'fans' => $fans,
+                'kombinasi' => $kombinasi,
+                'tiles' => $tiles,
+            ];
+        }
+
+        foreach ($this->mcrKnitted($counts) as $kode) {
+            $fans = [$kode => 1] + $this->mcrFanDariCounts($counts, $opsi);
+            $hasil[] = [
+                'fans' => $fans,
+                'kombinasi' => [$this->kombinasiKhusus($this->mcrLabelKhusus($kode), $tiles)],
+                'tiles' => $tiles,
+            ];
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @param  array{pair: string, melds: array<int, array{type: string, tiles: array<int, string>}>}  $dekomposisi
+     * @param  array<string, mixed>  $opsi
+     * @return array<string, int>
+     */
+    private function mcrFanStandar(array $counts, array $dekomposisi, array $opsi): array
+    {
+        $fans = $this->mcrFanDariCounts($counts, $opsi);
+        $melds = is_array($dekomposisi['melds'] ?? null) ? $dekomposisi['melds'] : [];
+        $pungs = array_values(array_filter($melds, fn (array $meld): bool => in_array($meld['type'], ['pung', 'kong'], true)));
+        $chows = array_values(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'chow'));
+        $pungTiles = array_map(fn (array $meld): string => (string) $meld['tiles'][0], $pungs);
+        $kongCount = count(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'kong'));
+        $pungCount = count($pungs);
+        $chiCount = count($chows);
+        $dragonPungs = count(array_filter($pungTiles, fn (string $tile): bool => in_array($tile, ['z5', 'z6', 'z7'], true)));
+        $windPungs = count(array_filter($pungTiles, fn (string $tile): bool => in_array($tile, ['z1', 'z2', 'z3', 'z4'], true)));
+
+        if ($this->empatAnginBesar($dekomposisi)) {
+            $fans['big four winds'] = 1;
+        }
+        if ($this->tigaNagaBesar($dekomposisi)) {
+            $fans['big three dragons'] = 1;
+        }
+        if ($this->semuaHijau($counts)) {
+            $fans['all green'] = 1;
+        }
+        if ($kongCount === 4) {
+            $fans['four kongs'] = 1;
+        }
+        if ($this->semuaTerminal($counts)) {
+            $fans['all terminals'] = 1;
+        }
+        if ($this->empatAnginKecil($dekomposisi)) {
+            $fans['little four winds'] = 1;
+        }
+        if ($this->tigaNagaKecil($dekomposisi)) {
+            $fans['little three dragons'] = 1;
+        }
+        if ($this->semuaHonor($counts)) {
+            $fans['all honors'] = 1;
+        }
+        if ($this->empatPungTersembunyi($dekomposisi, $opsi)) {
+            $fans['four concealed pongs'] = 1;
+        }
+        if ($this->mcrPureTerminalChi($counts)) {
+            $fans['pure terminal chi'] = 1;
+        }
+
+        $chiIdentik = $this->mcrChiIdentikMax($chows);
+        if ($chiIdentik >= 4) {
+            $fans['quadruple chi'] = 1;
+        } elseif ($chiIdentik >= 3) {
+            $fans['pure triple chi'] = 1;
+        }
+
+        if ($this->pungBerurutan($melds, 'consecutive', 4)) {
+            $fans['four pure shifted pongs'] = 1;
+        }
+        if ($this->mcrChiBerurutanSama($chows, 4)) {
+            $fans['four pure shifted chi'] = 1;
+        }
+        if ($kongCount >= 3) {
+            $fans['three kongs'] = 1;
+        }
+        if ($this->ujungAtauHonor($counts)) {
+            $fans['all terminals and honors'] = 1;
+        }
+        if ($this->mcrAllEvenPongs($melds, $dekomposisi['pair'])) {
+            $fans['all even pongs'] = 1;
+        }
+        if ($this->pungBerurutan($melds, 'consecutive', 3)) {
+            $fans['pure shifted pongs'] = 1;
+        }
+        if ($this->mcrChiBerurutanSama($chows, 3)) {
+            $fans['pure shifted chi'] = 1;
+        }
+        if ($this->adaStraight($chows, 'same')) {
+            $fans['pure straight'] = 1;
+        }
+        if ($this->mcrThreeSuitedTerminalChi($counts)) {
+            $fans['three-suited terminal chi'] = 1;
+        }
+        if ($this->mcrSemuaAdaLima($melds, $dekomposisi['pair'])) {
+            $fans['all fives'] = 1;
+        }
+        if ($this->mcrPungSamaAngka($melds, 3)) {
+            $fans['triple pong'] = 1;
+        }
+        if (($opsi['three_concealed_pungs'] ?? false) || (($opsi['concealed'] ?? false) && $pungCount >= 3)) {
+            $fans['three concealed pongs'] = 1;
+        }
+        if ($windPungs >= 3) {
+            $fans['big three winds'] = 1;
+        }
+        if ($this->adaStraight($chows, 'mixed')) {
+            $fans['mixed straight'] = 1;
+        }
+        if ($this->mcrChiTigaJenis($chows)) {
+            $fans['mixed triple chi'] = 1;
+        }
+        if ($this->mcrPungBerurutanCampur($melds, 3)) {
+            $fans['mixed shifted pongs'] = 1;
+        }
+        if ($this->mcrChiBerurutanCampur($chows, 3)) {
+            $fans['mixed shifted chi'] = 1;
+        }
+
+        if ($this->limaJenis($counts)) {
+            $fans['all types'] = 1;
+        }
+        if ($chiCount === 0 && $pungCount === 4) {
+            $fans['all pongs'] = 1;
+        }
+        if ($chiCount === 4) {
+            $fans['all chi'] = 1;
+        }
+        if ($dragonPungs >= 2) {
+            $fans['two dragon pongs'] = 1;
+        }
+        if ($dragonPungs >= 1) {
+            $fans['dragon pong'] = $dragonPungs;
+        }
+        if (($opsi['round_wind'] ?? null) !== null && in_array($opsi['round_wind'], $pungTiles, true)) {
+            $fans['prevalent wind'] = 1;
+        }
+        if (($opsi['seat_wind'] ?? null) !== null && in_array($opsi['seat_wind'], $pungTiles, true)) {
+            $fans['seat wind'] = 1;
+        }
+        if ($this->setiapGrupAdaTerminal($dekomposisi)) {
+            $fans['outside hand'] = 1;
+        }
+        if (($opsi['concealed'] ?? false) && ($opsi['self_draw'] ?? false)) {
+            $fans['fully concealed hand'] = 1;
+        }
+        if (($opsi['concealed'] ?? false) && ! ($opsi['self_draw'] ?? false)) {
+            $fans['concealed hand'] = 1;
+        }
+        if (($opsi['concealed'] ?? false) && $kongCount >= 2) {
+            $fans['two concealed kongs'] = 1;
+        }
+        if (($opsi['concealed'] ?? false) && $kongCount >= 1) {
+            $fans['concealed kong'] = 1;
+        }
+        if (! ($opsi['concealed'] ?? false) && $kongCount >= 2) {
+            $fans['two melded kongs'] = 1;
+        }
+        if (! ($opsi['concealed'] ?? false) && $kongCount >= 1) {
+            $fans['melded kong'] = 1;
+        }
+        if (($opsi['concealed'] ?? false) && $pungCount >= 2) {
+            $fans['two concealed pongs'] = 1;
+        }
+
+        $tileHog = $this->mcrTileHog($counts, $melds);
+        if ($tileHog > 0) {
+            $fans['tile hog'] = $tileHog;
+        }
+
+        $doublePong = $this->mcrPungSamaAngkaCount($melds);
+        if ($doublePong > 0) {
+            $fans['double pong'] = $doublePong;
+        }
+
+        $pureDoubleChi = $this->hitungChiKembar($chows);
+        if ($pureDoubleChi > 0) {
+            $fans['pure double chi'] = $pureDoubleChi;
+        }
+
+        $mixedDoubleChi = $this->mcrChiSamaLintas($chows);
+        if ($mixedDoubleChi > 0) {
+            $fans['mixed double chi'] = $mixedDoubleChi;
+        }
+
+        $shortStraight = $this->mcrShortStraight($chows);
+        if ($shortStraight > 0) {
+            $fans['short straight'] = $shortStraight;
+        }
+
+        $twoTerminalChi = $this->hitungChiUjung($chows);
+        if ($twoTerminalChi > 0) {
+            $fans['two terminal chi'] = $twoTerminalChi;
+        }
+
+        $pongUjung = count(array_filter($pungTiles, fn (string $tile): bool => $this->mcrTileUjungAtauAngin($tile)));
+        if ($pongUjung > 0) {
+            $fans['pong of terminals or honors'] = $pongUjung;
+        }
+
+        if (($opsi['last_tile'] ?? false) && ($opsi['self_draw'] ?? false)) {
+            $fans['last tile draw'] = 1;
+        }
+        if (($opsi['last_tile'] ?? false) && ! ($opsi['self_draw'] ?? false)) {
+            $fans['last tile claim'] = 1;
+        }
+        if (($opsi['kong_replacement'] ?? false) && ($opsi['self_draw'] ?? false)) {
+            $fans['out with replacement tile'] = 1;
+        }
+        if ($opsi['robbing_kong'] ?? false) {
+            $fans['robbing the kong'] = 1;
+        }
+        if (($opsi['self_draw'] ?? false)) {
+            $fans['self-drawn'] = 1;
+        }
+        if (! ($opsi['concealed'] ?? false) && ! ($opsi['self_draw'] ?? false) && $this->tungguSatuUbin($dekomposisi, $opsi)) {
+            $fans['melded hand'] = 1;
+        }
+
+        $winningTile = $opsi['winning_tile'] ?? null;
+        if ($winningTile !== null) {
+            $jenisTunggu = $this->mcrJenisTunggu($dekomposisi, $chows, (string) $winningTile);
+
+            if ($jenisTunggu !== null) {
+                $fans[$jenisTunggu] = 1;
+            }
+        }
+
+        return $fans;
+    }
+
+    /**
+     * Fan yang hanya bergantung pada kumpulan ubin (tanpa set/pung/chi).
+     *
+     * @param  array<string, int>  $counts
+     * @param  array<string, mixed>  $opsi
+     * @return array<string, int>
+     */
+    private function mcrFanDariCounts(array $counts, array $opsi): array
+    {
+        $fans = [];
+
+        if ($this->semuaHijau($counts)) {
+            $fans['all green'] = 1;
+        }
+        if ($this->semuaHonor($counts)) {
+            $fans['all honors'] = 1;
+        }
+        if ($this->semuaTerminal($counts)) {
+            $fans['all terminals'] = 1;
+        }
+        if ($this->ujungAtauHonor($counts)) {
+            $fans['all terminals and honors'] = 1;
+        }
+        if ($this->satuSuit($counts) !== null) {
+            $fans['full flush'] = 1;
+        }
+        if ($this->satuSuitDenganHonor($counts) !== null) {
+            $fans['half flush'] = 1;
+        }
+        if ($this->limaJenis($counts)) {
+            $fans['all types'] = 1;
+        }
+        if ($this->mcrSatuJenisHilang($counts)) {
+            $fans['one voided suit'] = 1;
+        }
+        if ($this->tanpaHonor($counts)) {
+            $fans['no honors'] = 1;
+        }
+        if ($this->mcrTanpaUjung($counts)) {
+            $fans['all simples'] = 1;
+        }
+        if ($this->mcrAngkaRentang($counts, 7, 9)) {
+            $fans['upper tiles'] = 1;
+        }
+        if ($this->mcrAngkaRentang($counts, 4, 6)) {
+            $fans['middle tiles'] = 1;
+        }
+        if ($this->mcrAngkaRentang($counts, 1, 3)) {
+            $fans['lower tiles'] = 1;
+        }
+        if ($this->mcrAngkaRentang($counts, 6, 9)) {
+            $fans['upper four'] = 1;
+        }
+        if ($this->mcrAngkaRentang($counts, 1, 4)) {
+            $fans['lower four'] = 1;
+        }
+        if ($this->mcrUbinSimetris($counts)) {
+            $fans['reversible tiles'] = 1;
+        }
+        if ($this->mcrPureStraightDariCounts($counts)) {
+            $fans['pure straight'] = 1;
+        }
+
+        $tileHog = $this->mcrTileHog($counts, []);
+        if ($tileHog > 0) {
+            $fans['tile hog'] = $tileHog;
+        }
+
+        return $fans;
+    }
+
+    /**
+     * @param  array<string, int>  $fans
+     * @return array{faan: int, details: array<int, array{label: string, faan: int, nama_faan?: string}>}
+     */
+    private function mcrSkor(array $fans): array
+    {
+        $kanonik = [];
+
+        foreach ($fans as $kode => $jumlah) {
+            $kanonik[$this->aturanFaan->kunci((string) $kode)] = $jumlah;
+        }
+
+        $fans = $kanonik;
+        $digantikan = [];
+
+        foreach (array_keys($fans) as $kode) {
+            $aturan = $this->aturanFaan->aturan((string) $kode);
+
+            foreach ((array) ($aturan['menggantikan'] ?? []) as $kodeDiganti) {
+                $digantikan[(string) $kodeDiganti] = true;
+            }
+        }
+
+        foreach (array_keys($fans) as $kode) {
+            if (isset($digantikan[(string) $kode])) {
+                unset($fans[$kode]);
+            }
+        }
+
+        if ($fans === []) {
+            $fans['chicken hand'] = 1;
+        }
+
+        $details = [];
+        $total = 0;
+
+        foreach ($fans as $kode => $jumlah) {
+            $aturan = $this->aturanFaan->aturan((string) $kode);
+
+            if ($aturan === null) {
+                continue;
+            }
+
+            $faanPer = (int) ($aturan['faan'] ?? 0);
+
+            if ($faanPer <= 0) {
+                continue;
+            }
+
+            $perKejadian = (bool) ($aturan['per_kejadian'] ?? false);
+            $banyak = $perKejadian ? max(1, (int) $jumlah) : 1;
+            $label = (string) ($aturan['label_hasil'] ?? $aturan['nama'] ?? $kode);
+            $nama = (string) ($aturan['nama'] ?? $kode);
+
+            for ($i = 0; $i < $banyak; $i++) {
+                $details[] = [
+                    'label' => $label,
+                    'faan' => $faanPer,
+                    'nama_faan' => $nama,
+                ];
+                $total += $faanPer;
+            }
+        }
+
+        return ['faan' => $total, 'details' => $details];
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrTujuhPasangBerurutan(array $counts): bool
+    {
+        if (! $this->tujuhPasang($counts, array_sum($counts))) {
+            return false;
+        }
+
+        $angka = [];
+
+        foreach ($counts as $tile => $n) {
+            if ($n !== 2 || ! in_array($tile[0], ['w', 't', 'b'], true)) {
+                return false;
+            }
+
+            $angka[] = (int) substr($tile, 1);
+        }
+
+        sort($angka);
+
+        if (count($angka) !== 7) {
+            return false;
+        }
+
+        for ($i = 1; $i < 7; $i++) {
+            if ($angka[$i] !== $angka[$i - 1] + 1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @return array<int, string>
+     */
+    private function mcrKnitted(array $counts): array
+    {
+        $hasil = [];
+        $jumlahHonor = 0;
+        $perSuit = ['w' => [], 't' => [], 'b' => []];
+
+        foreach ($counts as $tile => $n) {
+            if ($tile[0] === 'z') {
+                $jumlahHonor += $n;
+
+                continue;
+            }
+
+            if (! in_array($tile[0], ['w', 't', 'b'], true)) {
+                return [];
+            }
+
+            $perSuit[$tile[0]][] = (int) substr($tile, 1);
+        }
+
+        $semuaTunggal = ! in_array(true, array_map(fn (int $n): bool => $n !== 1, $counts), true);
+
+        if ($semuaTunggal) {
+            $grup = $this->mcrGrupRajutTiapSuit($perSuit);
+
+            if ($grup !== null) {
+                $jumlahSuit = array_map('count', $perSuit);
+
+                if ($jumlahHonor === 5 && $jumlahSuit === ['w' => 3, 't' => 3, 'b' => 3]) {
+                    $hasil[] = 'lesser honors and knitted tiles';
+                }
+
+                if ($jumlahHonor === 7 && array_sum($jumlahSuit) === 7
+                    && ! in_array(false, array_map(fn (int $n): bool => $n === 2 || $n === 3, $jumlahSuit), true)) {
+                    $hasil[] = 'greater honors and knitted tiles';
+                }
+            }
+        }
+
+        if ($this->mcrKnittedStraight($counts)) {
+            $hasil[] = 'knitted straight';
+        }
+
+        return array_values(array_unique($hasil));
+    }
+
+    /**
+     * @param  array{w: array<int, int>, t: array<int, int>, b: array<int, int>}  $perSuit
+     * @return array<string, int>|null
+     */
+    private function mcrGrupRajutTiapSuit(array $perSuit): ?array
+    {
+        $grupTersedia = [
+            '147' => [1, 4, 7],
+            '258' => [2, 5, 8],
+            '369' => [3, 6, 9],
+        ];
+        $dipakai = [];
+        $hasil = [];
+
+        foreach ($perSuit as $suit => $angka) {
+            $cocok = null;
+
+            foreach ($grupTersedia as $nama => $grup) {
+                if (isset($dipakai[$nama])) {
+                    continue;
+                }
+
+                if (array_diff($angka, $grup) === [] && array_diff($grup, $angka) === []) {
+                    $cocok = $nama;
+
+                    break;
+                }
+            }
+
+            if ($cocok === null) {
+                return null;
+            }
+
+            $dipakai[$cocok] = true;
+            $hasil[$suit] = $cocok;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrKnittedStraight(array $counts): bool
+    {
+        $tiles = array_keys($counts);
+
+        foreach ($tiles as $pairTile) {
+            if (($counts[$pairTile] ?? 0) < 2) {
+                continue;
+            }
+
+            $sisa = $counts;
+            $this->kurangi($sisa, $pairTile, 2);
+
+            foreach ($this->mcrKemungkinanSet($sisa) as $set) {
+                $sisa2 = $sisa;
+
+                foreach ($set as $tile) {
+                    $this->kurangi($sisa2, $tile, 1);
+                }
+
+                if ($this->mcrSembilanRajut($sisa2)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @return array<int, array<int, string>>
+     */
+    private function mcrKemungkinanSet(array $counts): array
+    {
+        $hasil = [];
+
+        foreach ($counts as $tile => $n) {
+            if ($n >= 4 && in_array($tile[0], ['w', 't', 'b'], true)) {
+                $hasil[] = [$tile, $tile, $tile, $tile];
+            }
+            if ($n >= 3 && in_array($tile[0], ['w', 't', 'b'], true)) {
+                $hasil[] = [$tile, $tile, $tile];
+            }
+        }
+
+        foreach (['w', 't', 'b'] as $suit) {
+            for ($start = 1; $start <= 7; $start++) {
+                $a = $suit.$start;
+                $b = $suit.($start + 1);
+                $c = $suit.($start + 2);
+
+                if (($counts[$a] ?? 0) >= 1 && ($counts[$b] ?? 0) >= 1 && ($counts[$c] ?? 0) >= 1) {
+                    $hasil[] = [$a, $b, $c];
+                }
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrSembilanRajut(array $counts): bool
+    {
+        $perSuit = ['w' => [], 't' => [], 'b' => []];
+
+        foreach ($counts as $tile => $n) {
+            if ($tile[0] === 'z' || $n !== 1) {
+                return false;
+            }
+
+            if (! in_array($tile[0], ['w', 't', 'b'], true)) {
+                return false;
+            }
+
+            $perSuit[$tile[0]][] = (int) substr($tile, 1);
+        }
+
+        if (array_map('count', $perSuit) !== ['w' => 3, 't' => 3, 'b' => 3]) {
+            return false;
+        }
+
+        return $this->mcrGrupRajutTiapSuit($perSuit) !== null;
+    }
+
+    private function mcrLabelKhusus(string $kode): string
+    {
+        return match ($kode) {
+            'lesser honors and knitted tiles' => '全不靠 (Lesser Honors and Knitted Tiles)',
+            'greater honors and knitted tiles' => '七星不靠 (Greater Honors and Knitted Tiles)',
+            'knitted straight' => '组合龙 (Knitted Straight)',
+            default => 'MCR',
+        };
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrChiIdentikMax(array $chows): int
+    {
+        $jumlah = [];
+
+        foreach ($chows as $chow) {
+            $kunci = (string) $chow['tiles'][0];
+            $jumlah[$kunci] = ($jumlah[$kunci] ?? 0) + 1;
+        }
+
+        return $jumlah === [] ? 0 : max($jumlah);
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrChiBerurutanSama(array $chows, int $jumlah): bool
+    {
+        $perSuit = [];
+
+        foreach ($chows as $chow) {
+            $tile = (string) $chow['tiles'][0];
+            $perSuit[$tile[0]][(int) substr($tile, 1)] = true;
+        }
+
+        foreach ($perSuit as $angka) {
+            foreach ([1, 2] as $langkah) {
+                for ($start = 1; $start + ($jumlah - 1) * $langkah <= 9; $start++) {
+                    $lengkap = true;
+
+                    for ($i = 0; $i < $jumlah; $i++) {
+                        if (! isset($angka[$start + $i * $langkah])) {
+                            $lengkap = false;
+
+                            break;
+                        }
+                    }
+
+                    if ($lengkap) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrChiBerurutanCampur(array $chows, int $jumlah): bool
+    {
+        $perSuit = ['w' => [], 't' => [], 'b' => []];
+
+        foreach ($chows as $chow) {
+            $tile = (string) $chow['tiles'][0];
+            $perSuit[$tile[0]][(int) substr($tile, 1)] = true;
+        }
+
+        for ($start = 1; $start <= 9; $start++) {
+            for ($permutasi = 0; $permutasi < 9; $permutasi++) {
+                $urutan = [
+                    ['w', 't', 'b'][$permutasi % 3],
+                    ['w', 't', 'b'][intdiv($permutasi, 3) % 3],
+                    ['w', 't', 'b'][intdiv($permutasi, 6) % 3],
+                ];
+
+                if (count(array_unique($urutan)) !== 3) {
+                    continue;
+                }
+
+                $lengkap = true;
+
+                for ($i = 0; $i < $jumlah; $i++) {
+                    if (! isset($perSuit[$urutan[$i]][$start + $i])) {
+                        $lengkap = false;
+
+                        break;
+                    }
+                }
+
+                if ($lengkap) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrPungBerurutanCampur(array $melds, int $jumlah): bool
+    {
+        $perSuit = ['w' => [], 't' => [], 'b' => []];
+
+        foreach ($melds as $meld) {
+            if (! in_array($meld['type'], ['pung', 'kong'], true)) {
+                continue;
+            }
+
+            $tile = (string) $meld['tiles'][0];
+            if (in_array($tile[0], ['w', 't', 'b'], true)) {
+                $perSuit[$tile[0]][(int) substr($tile, 1)] = true;
+            }
+        }
+
+        for ($start = 1; $start + $jumlah - 1 <= 9; $start++) {
+            foreach (['w', 't', 'b'] as $pertama) {
+                foreach (['w', 't', 'b'] as $kedua) {
+                    foreach (['w', 't', 'b'] as $ketiga) {
+                        if (count(array_unique([$pertama, $kedua, $ketiga])) !== 3) {
+                            continue;
+                        }
+
+                        $aturan = [$pertama, $kedua, $ketiga];
+                        $lengkap = true;
+
+                        for ($i = 0; $i < $jumlah; $i++) {
+                            if (! isset($perSuit[$aturan[$i]][$start + $i])) {
+                                $lengkap = false;
+
+                                break;
+                            }
+                        }
+
+                        if ($lengkap) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrChiTigaJenis(array $chows): bool
+    {
+        $perSuit = [];
+
+        foreach ($chows as $chow) {
+            $tile = (string) $chow['tiles'][0];
+            $perSuit[(int) substr($tile, 1)][$tile[0]] = true;
+        }
+
+        foreach ($perSuit as $suit) {
+            if (isset($suit['w'], $suit['t'], $suit['b'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrChiSamaLintas(array $chows): int
+    {
+        $perAngka = [];
+
+        foreach ($chows as $chow) {
+            $tile = (string) $chow['tiles'][0];
+            $perAngka[(int) substr($tile, 1)][$tile[0]] = true;
+        }
+
+        $jumlah = 0;
+
+        foreach ($perAngka as $suit) {
+            $banyak = count($suit);
+            $jumlah += intdiv($banyak * ($banyak - 1), 2);
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrShortStraight(array $chows): int
+    {
+        $perSuit = [];
+
+        foreach ($chows as $chow) {
+            $tile = (string) $chow['tiles'][0];
+            $perSuit[$tile[0]][(int) substr($tile, 1)] = true;
+        }
+
+        $jumlah = 0;
+
+        foreach ($perSuit as $angka) {
+            for ($start = 1; $start <= 4; $start++) {
+                if (isset($angka[$start], $angka[$start + 3])) {
+                    $jumlah++;
+                }
+            }
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrTileHog(array $counts, array $melds): int
+    {
+        $kongTiles = [];
+
+        foreach ($melds as $meld) {
+            if ($meld['type'] === 'kong') {
+                $kongTiles[(string) $meld['tiles'][0]] = true;
+            }
+        }
+
+        $jumlah = 0;
+
+        foreach ($counts as $tile => $n) {
+            if ($n === 4 && ! isset($kongTiles[$tile])) {
+                $jumlah++;
+            }
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrPungSamaAngkaCount(array $melds): int
+    {
+        $perAngka = [];
+
+        foreach ($melds as $meld) {
+            if (! in_array($meld['type'], ['pung', 'kong'], true)) {
+                continue;
+            }
+
+            $tile = (string) $meld['tiles'][0];
+            if (in_array($tile[0], ['w', 't', 'b'], true)) {
+                $perAngka[(int) substr($tile, 1)][$tile[0]] = true;
+            }
+        }
+
+        $jumlah = 0;
+
+        foreach ($perAngka as $suit) {
+            $banyak = count($suit);
+            $jumlah += intdiv($banyak * ($banyak - 1), 2);
+        }
+
+        return $jumlah;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrPungSamaAngka(array $melds, int $jumlah): bool
+    {
+        $perAngka = [];
+
+        foreach ($melds as $meld) {
+            if (! in_array($meld['type'], ['pung', 'kong'], true)) {
+                continue;
+            }
+
+            $tile = (string) $meld['tiles'][0];
+            if (in_array($tile[0], ['w', 't', 'b'], true)) {
+                $perAngka[(int) substr($tile, 1)][$tile[0]] = true;
+            }
+        }
+
+        foreach ($perAngka as $suit) {
+            if (count($suit) >= $jumlah) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrPureTerminalChi(array $counts): bool
+    {
+        $suit = $this->satuSuit($counts);
+
+        if ($suit === null) {
+            return false;
+        }
+
+        $harus = [
+            $suit.'1' => 2, $suit.'2' => 2, $suit.'3' => 2,
+            $suit.'5' => 2,
+            $suit.'7' => 2, $suit.'8' => 2, $suit.'9' => 2,
+        ];
+
+        return $counts == $harus;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrThreeSuitedTerminalChi(array $counts): bool
+    {
+        $perSuit = ['w' => [], 't' => [], 'b' => []];
+
+        foreach ($counts as $tile => $n) {
+            if ($tile[0] === 'z') {
+                return false;
+            }
+
+            $perSuit[$tile[0]][(int) substr($tile, 1)] = $n;
+        }
+
+        $pola = [1 => 1, 2 => 1, 3 => 1, 7 => 1, 8 => 1, 9 => 1];
+        $lengkap = 0;
+        $pasanganLima = 0;
+
+        foreach ($perSuit as $angka) {
+            if ($angka === $pola) {
+                $lengkap++;
+
+                continue;
+            }
+
+            if ($angka === [5 => 2]) {
+                $pasanganLima++;
+
+                continue;
+            }
+
+            return false;
+        }
+
+        return $lengkap === 2 && $pasanganLima === 1;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrSemuaAdaLima(array $melds, ?string $pair): bool
+    {
+        if ($pair === null || substr($pair, 1) !== '5') {
+            return false;
+        }
+
+        foreach ($melds as $meld) {
+            $ada = false;
+
+            foreach ($meld['tiles'] as $tile) {
+                if (substr($tile, 1) === '5') {
+                    $ada = true;
+
+                    break;
+                }
+            }
+
+            if (! $ada) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $melds
+     */
+    private function mcrAllEvenPongs(array $melds, ?string $pair): bool
+    {
+        if ($pair === null || $pair[0] === 'z') {
+            return false;
+        }
+
+        if (! in_array((int) substr($pair, 1) % 2, [0], true)) {
+            return false;
+        }
+
+        foreach ($melds as $meld) {
+            if (! in_array($meld['type'], ['pung', 'kong'], true)) {
+                return false;
+            }
+
+            $tile = (string) $meld['tiles'][0];
+
+            if ($tile[0] === 'z' || (int) substr($tile, 1) % 2 !== 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrSatuJenisHilang(array $counts): bool
+    {
+        $suit = [];
+
+        foreach (array_keys($counts) as $tile) {
+            if (in_array($tile[0], ['w', 't', 'b'], true)) {
+                $suit[$tile[0]] = true;
+            }
+        }
+
+        return count($suit) === 2;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrTanpaUjung(array $counts): bool
+    {
+        foreach (array_keys($counts) as $tile) {
+            if ($tile[0] === 'z' || in_array(substr($tile, 1), ['1', '9'], true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrAngkaRentang(array $counts, int $min, int $max): bool
+    {
+        foreach (array_keys($counts) as $tile) {
+            if ($tile[0] === 'z') {
+                return false;
+            }
+
+            $angka = (int) substr($tile, 1);
+
+            if ($angka < $min || $angka > $max) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrUbinSimetris(array $counts): bool
+    {
+        $boleh = [
+            't1', 't2', 't3', 't4', 't5', 't8', 't9',
+            'b2', 'b4', 'b5', 'b6', 'b8', 'b9',
+            'z7',
+        ];
+
+        foreach (array_keys($counts) as $tile) {
+            if (! in_array($tile, $boleh, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, int>  $counts
+     */
+    private function mcrPureStraightDariCounts(array $counts): bool
+    {
+        foreach (['w', 't', 'b'] as $suit) {
+            $lengkap = true;
+
+            for ($n = 1; $n <= 9; $n++) {
+                if (($counts[$suit.$n] ?? 0) < 1) {
+                    $lengkap = false;
+
+                    break;
+                }
+            }
+
+            if ($lengkap) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * MCR hanya memberi satu fan tunggu: Edge, Closed, atau Single. Satu ubin
+     * menang tidak boleh dihitung sebagai beberapa jenis tunggu sekaligus.
+     * Single wait (melengkapi pair) diprioritaskan, lalu Closed, lalu Edge.
+     *
+     * @param  array<string, mixed>  $dekomposisi
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrJenisTunggu(array $dekomposisi, array $chows, string $winningTile): ?string
+    {
+        if ($this->tungguSatuUbin($dekomposisi, ['winning_tile' => $winningTile])) {
+            return 'single wait';
+        }
+
+        if ($this->mcrTungguTengah($chows, $winningTile)) {
+            return 'closed wait';
+        }
+
+        if ($this->mcrTungguPinggir($chows, $winningTile)) {
+            return 'edge wait';
+        }
+
+        return null;
+    }
+
+    /**
+     * Edge wait: menunggu 3 untuk melengkapi 1-2 (chow 1-2-3), atau menunggu 7
+     * untuk melengkapi 8-9 (chow 7-8-9).
+     *
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrTungguPinggir(array $chows, string $winningTile): bool
+    {
+        foreach ($chows as $chow) {
+            $tiles = $chow['tiles'] ?? [];
+
+            if (count($tiles) !== 3) {
+                continue;
+            }
+
+            $awal = (int) substr($tiles[0], 1);
+
+            if ($awal === 1 && $tiles[2] === $winningTile) {
+                return true;
+            }
+
+            if ($awal === 7 && $tiles[0] === $winningTile) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int, array{type: string, tiles: array<int, string>}>  $chows
+     */
+    private function mcrTungguTengah(array $chows, string $winningTile): bool
+    {
+        foreach ($chows as $chow) {
+            if ($chow['tiles'][1] === $winningTile) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function mcrTileUjungAtauAngin(string $tile): bool
+    {
+        if (in_array($tile, ['z1', 'z2', 'z3', 'z4'], true)) {
+            return true;
+        }
+
+        return ! str_starts_with($tile, 'z') && in_array(substr($tile, 1), ['1', '9'], true);
     }
 
     /**
@@ -3045,7 +4401,11 @@ class MahjongCombinationService
 
     private function labelMode(string $mode): string
     {
-        return $mode === self::MODE_PB_ORAMA ? 'PB ORAMA' : 'HK klasik';
+        return match ($mode) {
+            self::MODE_PB_ORAMA => 'PB ORAMA',
+            self::MODE_MCR => 'MCR',
+            default => 'HK klasik',
+        };
     }
 
     private function satuanNilai(string $mode): string
@@ -3089,6 +4449,7 @@ class MahjongCombinationService
 
             $points = match ($mode) {
                 self::MODE_HK => $this->aturanFaan->poinFaan($faanDibatasi),
+                self::MODE_MCR => $faanDibatasi,
                 self::MODE_PB_ORAMA => $faanDibatasi,
                 default => $this->poinChicken($combinations) + $bonusChicken,
             };
