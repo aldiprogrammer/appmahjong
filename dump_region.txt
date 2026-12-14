@@ -1,0 +1,27 @@
+public function antre(Request $request, MahjongScan $scan): RedirectResponse
+    {
+        $pengguna = $this->currentPengguna($request);
+
+        $this->pastikanMilik($pengguna, $scan);
+
+        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
+
+        if (! in_array($idPemenang, $anggotaMeja, true)) {
+            return back()->with('error', 'Pemenang tidak lagi terdaftar di meja ini. Point belum ditambahkan.');
+        }
+
+        $pemenang = Pengguna::query()->whereKey($idPemenang)->first();
+
+        if (! $pemenang) {
+            return back()->with('error', 'Data pemenang tidak ditemukan. Point belum ditambahkan.');
+        }
+
+        $aturanKonfirmasi = $this->aturanPoint($scan) ?? $this->aturanFaan->aturanAktif();
+        $this->kombinasi->gunakanAturan($aturanKonfirmasi);
+
+        if ($this->aturanFaan->modePenilaian($aturanKonfirmasi) === MahjongCombinationService::MODE_PB_ORMA) {
+            return $this->konfirmasiPbOrma($pemenang, $scan, $anggotaMeja, $idPemenang, $aturanKonfirmasi);
+        }
+
+        $hasilPembayaran = $this->pembayaran->hitung($scan, $anggotaMe

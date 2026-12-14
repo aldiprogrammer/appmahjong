@@ -20,6 +20,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -1941,6 +1942,12 @@ class PointScanTest extends TestCase
             ->post(route('point.konfirmasi', $scan))
             ->assertRedirect(route('point'));
 
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+        $this->assertSame(0, $pengguna->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan);
+
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->refresh()->status);
         $this->assertSame(10, $pengguna->refresh()->points);
         $this->assertDatabaseHas('ranks', [
             'kode_user' => $pengguna->kode_user,
@@ -1975,6 +1982,11 @@ class PointScanTest extends TestCase
             ->post(route('point.konfirmasi', $scan))
             ->assertRedirect(route('point'));
 
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+        $this->assertSame(0, $pemenang->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan);
+
         $this->assertSame($scan->points, $pemenang->refresh()->points);
         $this->assertSame($poinAwalPemindai, $pemindai->refresh()->points);
         $this->assertDatabaseHas('ranks', [
@@ -1999,8 +2011,12 @@ class PointScanTest extends TestCase
 
         $this->withSession(['pengguna_id' => $meja['pemindai']->id])
             ->post(route('point.konfirmasi', $scan))
-            ->assertRedirect(route('point'))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('point'));
+
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+        $this->assertSame(0, $meja['pemenang']->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan);
 
         $this->assertStringContainsString('Point berhasil dibagikan', (string) session('success'));
         $this->assertSame(18, $meja['pemenang']->refresh()->points);
@@ -2035,8 +2051,11 @@ class PointScanTest extends TestCase
 
         $this->withSession(['pengguna_id' => $meja['pemindai']->id])
             ->post(route('point.konfirmasi', $scan))
-            ->assertRedirect(route('point'))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('point'));
+
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+
+        $this->setujuiOlehAdmin($scan);
 
         $this->assertSame(24, $meja['pemenang']->refresh()->points);
         $this->assertSame(-12, $meja['lawan_satu']->refresh()->points);
@@ -2064,8 +2083,11 @@ class PointScanTest extends TestCase
 
         $this->withSession(['pengguna_id' => $meja['pemindai']->id])
             ->post(route('point.konfirmasi', $scan))
-            ->assertRedirect(route('point'))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('point'));
+
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+
+        $this->setujuiOlehAdmin($scan);
 
         $this->assertStringContainsString('Point berhasil ditambahkan', (string) session('success'));
         $this->assertSame(6, $meja['pemenang']->refresh()->points);
@@ -2091,10 +2113,12 @@ class PointScanTest extends TestCase
         ]);
 
         $this->withSession(['pengguna_id' => $meja['pemindai']->id])
-            ->post(route('point.konfirmasi', $scan))
+            ->post(route('point.konfirmasi', $scan));
+
+        $this->setujuiOlehAdmin($scan)
             ->assertSessionHas('error', 'Pemain yang membuang tidak lagi terdaftar di meja ini. Point belum dibagikan.');
 
-        $this->assertSame('pending', $scan->refresh()->status);
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
         $this->assertSame(0, Rank::query()->count());
         foreach ([$meja['pemenang'], $meja['pemindai'], $meja['lawan_satu'], $meja['lawan_dua']] as $anggota) {
             $this->assertSame(0, $anggota->refresh()->points);
@@ -2116,10 +2140,12 @@ class PointScanTest extends TestCase
         ]);
 
         $this->withSession(['pengguna_id' => $meja['pemindai']->id])
-            ->post(route('point.konfirmasi', $scan))
+            ->post(route('point.konfirmasi', $scan));
+
+        $this->setujuiOlehAdmin($scan)
             ->assertSessionHas('error', 'Pemain yang membuang tidak boleh sama dengan pemenang. Point belum dibagikan.');
 
-        $this->assertSame('pending', $scan->refresh()->status);
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
         $this->assertSame(0, $meja['pemenang']->refresh()->points);
         $this->assertSame(0, Rank::query()->count());
     }
@@ -2273,6 +2299,11 @@ class PointScanTest extends TestCase
             ->post(route('point.konfirmasi', $scan))
             ->assertRedirect(route('point'));
 
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+        $this->assertSame(0, $pengguna->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan);
+
         $scan->refresh();
         $pengguna->refresh();
 
@@ -2297,8 +2328,14 @@ class PointScanTest extends TestCase
 
         $this->withSession(['pengguna_id' => $pengguna->id])
             ->post(route('point.konfirmasi', $scan))
-            ->assertSessionHas('error');
+            ->assertSessionHas('success');
 
+        $this->assertSame(0, $pengguna->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan);
+        $this->assertSame(6, $pengguna->refresh()->points);
+
+        $this->setujuiOlehAdmin($scan)->assertSessionHas('error');
         $this->assertSame(6, $pengguna->refresh()->points);
     }
 
@@ -2732,6 +2769,21 @@ class PointScanTest extends TestCase
             'faan_details' => $hasil['faan_details'],
             'status' => 'pending',
         ]);
+    }
+
+    /**
+     * Setujui klaim point lewat panel admin, seperti admin menekan tombol
+     * "Setujui" pada halaman antrian poin.
+     */
+    private function setujuiOlehAdmin(MahjongScan $scan): TestResponse
+    {
+        $response = $this->withSession(['admin_id' => 1])
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.setujui', $scan));
+
+        $response->assertRedirect(route('admin.antrian-poin.index'));
+
+        return $response;
     }
 
     private function buatPengguna(string $kode = 'PG-POINT01', string $email = 'point@example.com'): Pengguna

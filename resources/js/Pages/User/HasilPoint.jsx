@@ -2281,15 +2281,14 @@ export default function HasilPoint({
                             <StarIcon />
                         </span>
                         <div className="min-w-0 flex-1">
-                            <h2 className="text-sm font-bold text-slate-900">Konfirmasi hasil scan?</h2>
+                            <h2 className="text-sm font-bold text-slate-900">Ajukan klaim point?</h2>
                             {modePenilaian === 'chicken' ? (
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                                     <span className="font-bold text-slate-800">{namaAturanAktif}</span>{' '}
                                     memakai pembayaran nilai tetap; faan hanya rincian. Total{' '}
                                     <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
-                                    akan ditambahkan ke{' '}
-                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
-                                    setelah kamu menyetujui susunan ini.
+                                    akan diajukan ke admin untuk disetujui sebelum masuk ke akun{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>.
                                 </p>
                             ) : modePenilaian === 'pb_orama' ? (
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -2297,9 +2296,8 @@ export default function HasilPoint({
                                     menghasilkan{' '}
                                     <span className="font-bold text-emerald-700">{scan.faan ?? 0} poin ORAMA</span>. Match{' '}
                                     <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang}</span>{' '}
-                                    akan ditambahkan ke{' '}
-                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
-                                    setelah kamu menyetujui susunan ini.
+                                    akan diajukan ke admin untuk disetujui sebelum masuk ke akun{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>.
                                 </p>
                             ) : modePenilaian === 'mcr' ? (
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -2308,9 +2306,8 @@ export default function HasilPoint({
                                     <span className="font-bold text-emerald-700">{scan.faan ?? 0} fan</span>. Pembayaran MCR
                                     (fan + 8){' '}
                                     <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
-                                    akan ditambahkan ke{' '}
-                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
-                                    setelah kamu menyetujui susunan ini.
+                                    akan diajukan ke admin untuk disetujui sebelum masuk ke akun{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>.
                                 </p>
                             ) : (
                                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -2318,9 +2315,8 @@ export default function HasilPoint({
                                     menghasilkan{' '}
                                     <span className="font-bold text-emerald-700">{scan.faan ?? 0} faan</span>. Total pembayaran{' '}
                                     <span className="font-bold text-emerald-700">{nilaiDitambahkanPemenang} point</span>{' '}
-                                    akan ditambahkan ke{' '}
-                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>{' '}
-                                    setelah kamu menyetujui susunan ini.
+                                    akan diajukan ke admin untuk disetujui sebelum masuk ke akun{' '}
+                                    <span className="font-bold text-slate-800">{namaPemenangKonfirmasi}</span>.
                                 </p>
                             )}
                         </div>
@@ -2409,7 +2405,7 @@ export default function HasilPoint({
                             onClick={klaimPoint}
                             className={`flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 ${fokus}`}
                         >
-                            Ya, Klaim Point
+                            Ya, Ajukan Point
                         </button>
                     </div>
                 </ModalShell>

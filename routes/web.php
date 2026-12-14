@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\AntrianPoinController;
 use App\Http\Controllers\Admin\AturanDasarFaanController;
 use App\Http\Controllers\Admin\AturanMahjongController;
 use App\Http\Controllers\Admin\AturanPembayaranController;
@@ -95,7 +96,7 @@ Route::middleware('pengguna.auth')->group(function () {
     Route::post('/point/scan/{scan}/bandingkan', [PointController::class, 'bandingkanBukaan'])->name('point.bandingkan');
     Route::post('/point/scan/{scan}/aturan', [PointController::class, 'pilihAturan'])->name('point.aturan');
     Route::post('/point/scan/{scan}/aturan-main', [PointController::class, 'pilihAturanMain'])->name('point.aturan-main');
-    Route::post('/point/scan/{scan}/konfirmasi', [PointController::class, 'konfirmasi'])->name('point.konfirmasi');
+    Route::post('/point/scan/{scan}/konfirmasi', [PointController::class, 'antre'])->name('point.konfirmasi');
     Route::delete('/point/scan/{scan}', [PointController::class, 'batalkan'])->name('point.batalkan');
     Route::post('/point/teman', [TemanBermainController::class, 'store'])->name('point.teman.store');
     Route::delete('/point/teman/{teman}', [TemanBermainController::class, 'destroy'])->name('point.teman.destroy');
@@ -123,6 +124,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/kasir/{pesanan}/status', [KasirController::class, 'updateStatus'])->name('kasir.status');
         Route::get('/panggilan-staffs', [AdminPanggilanStaffController::class, 'index'])->name('panggilan-staffs.index');
         Route::delete('/panggilan-staffs/{panggilanStaff}', [AdminPanggilanStaffController::class, 'destroy'])->name('panggilan-staffs.destroy');
+        Route::get('/antrian-poin', [AntrianPoinController::class, 'index'])->name('antrian-poin.index');
+        Route::post('/antrian-poin/{scan}/setujui', [AntrianPoinController::class, 'setujui'])->name('antrian-poin.setujui');
+        Route::post('/antrian-poin/{scan}/tolak', [AntrianPoinController::class, 'tolak'])->name('antrian-poin.tolak');
         Route::get('mejas/qr-code/semua', [MejaController::class, 'downloadAllQrCodes'])->name('mejas.qr-code.semua');
         Route::get('mejas/{meja}/qr-code/gambar', [MejaController::class, 'qrCodeImage'])->name('mejas.qr-code.gambar');
         Route::get('mejas/{meja}/qr-code', [MejaController::class, 'downloadQrCode'])->name('mejas.qr-code');

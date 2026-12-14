@@ -70,6 +70,7 @@ class PointController extends Controller
     {
         $pengguna = $this->currentPengguna($request);
         $pendingScan = $pengguna ? $this->pendingScan($pengguna) : null;
+        $menungguScan = $pengguna ? $this->menungguScan($pengguna) : null;
 
         $riwayat = $pengguna
             ? MahjongScan::query()
@@ -91,6 +92,7 @@ class PointController extends Controller
             'pengguna' => $pengguna,
             'points' => (int) ($pengguna?->points ?? 0),
             'pendingScan' => $pendingScan ? $this->payloadScan($pendingScan) : null,
+            'menungguScan' => $menungguScan ? $this->payloadScan($menungguScan) : null,
             'riwayat' => $riwayat,
             'temanBermain' => $this->temanBermain->payload($pengguna),
             'daftarMain' => $this->temanBermain->daftarMain($pengguna),
@@ -444,11 +446,61 @@ class PointController extends Controller
         ]);
     }
 
-    public function konfirmasi(Request $request, MahjongScan $scan): RedirectResponse
+    public function antre(Request $request, MahjongScan $scan): RedirectResponse
     {
         $pengguna = $this->currentPengguna($request);
 
         $this->pastikanMilik($pengguna, $scan);
+
+        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
+
+        if (! in_array($idPemenang, $anggotaMeja, true)) {
+            return back()->with('error', 'Pemenang tidak lagi terdaftar di meja ini. Point belum ditambahkan.');
+        }
+
+        $pemenang = Pengguna::query()->whereKey($idPemenang)->first();
+
+        if (! $pemenang) {
+            return back()->with('error', 'Data pemenang tidak ditemukan. Point belum ditambahkan.');
+        }
+
+        if ($scan->status === 'pending') {
+            $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
+
+            if (! $fresh || ! in_array($fresh->status, [MahjongScan::STATUS_PENDING, MahjongScan::STATUS_MENUNGGU], true)) {
+                return back()->with('error', 'Scan ini sudah diproses sebelumnya.');
+            }
+
+            if (! $fresh->is_winning_hand) {
+                return back()->with('error', 'Susunan belum membentuk winning hand, point tidak dapat diklaim.');
+            }
+
+            $fresh->update(['status' => MahjongScan::STATUS_MENUNGGU]);
+
+            return redirect()->route('point')->with(
+                'success',
+                'Point siap ditinjau admin. Tidak ada perubahan poin sebelum disetujui.',
+            );
+        }
+
+        return redirect()->route('point')->with(
+            'success',
+            'Point sudah menunggu persetujuan admin.',
+        );
+    }
+
+    public function setujui(MahjongScan $scan): RedirectResponse
+    {
+        if ($scan->status !== MahjongScan::STATUS_MENUNGGU) {
+            return back()->with('error', 'Scan ini tidak sedang menunggu persetujuan.');
+        }
+
+        $pengguna = Pengguna::query()->find((string) ($scan->id_pengguna ?? ''));
+
+        if (! $pengguna) {
+            return back()->with('error', 'Data pemilik scan tidak ditemukan. Point belum ditambahkan.');
+        }
 
         $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
         $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
@@ -479,7 +531,7 @@ class PointController extends Controller
         $ditolak = DB::transaction(function () use ($scan, $pemenang, $hasilPembayaran): ?string {
             $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
 
-            if (! $fresh || $fresh->status !== 'pending') {
+            if (! $fresh || $fresh->status !== MahjongScan::STATUS_MENUNGGU) {
                 return 'Scan ini sudah diproses sebelumnya.';
             }
 
@@ -561,13 +613,13 @@ class PointController extends Controller
                 ? ''
                 : ' ke '.$this->namaPengguna($pemenang);
 
-            return redirect()->route('point')->with(
+            return back()->with(
                 'success',
                 'Point berhasil ditambahkan'.$tujuan.': +'.$scan->points.' point.',
             );
         }
 
-        return redirect()->route('point')->with(
+        return back()->with(
             'success',
             'Point berhasil dibagikan: '.$this->ringkasanTransfer($pemenang, $hasilPembayaran['transfers'], $hasilPembayaran['total']).'.',
         );
@@ -587,7 +639,7 @@ class PointController extends Controller
         $ditolak = DB::transaction(function () use ($anggota, $pemenang, $scan, $idPemenang): ?string {
             $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
 
-            if (! $fresh || $fresh->status !== 'pending') {
+            if (! $fresh || $fresh->status !== MahjongScan::STATUS_MENUNGGU) {
                 return 'Scan ini sudah diproses sebelumnya.';
             }
 
@@ -663,7 +715,7 @@ class PointController extends Controller
         $namaTujuan = $idPemenang === (string) $pemenang->id ? '' : ' ke '.$this->namaPengguna($pemenang);
         $totalSkor = (int) ($scan->points ?: $scan->faan);
 
-        return redirect()->route('point')->with('success', 'Poin ORAMA berhasil dihitung'.$namaTujuan.'. Conversion scan +'.$totalSkor.'.');
+        return back()->with('success', 'Poin ORAMA berhasil dihitung'.$namaTujuan.'. Conversion scan +'.$totalSkor.'.');
     }
 
     public function pilihAturan(Request $request, MahjongScan $scan): RedirectResponse
@@ -761,6 +813,18 @@ class PointController extends Controller
         return MahjongScan::query()
             ->where('id_pengguna', (string) $pengguna->id)
             ->where('status', 'pending')
+            ->latest()
+            ->first();
+    }
+
+    /**
+     * Scan yang sudah diklaim user dan sedang menunggu persetujuan admin.
+     */
+    private function menungguScan(Pengguna $pengguna): ?MahjongScan
+    {
+        return MahjongScan::query()
+            ->where('id_pengguna', (string) $pengguna->id)
+            ->where('status', MahjongScan::STATUS_MENUNGGU)
             ->latest()
             ->first();
     }
@@ -1716,6 +1780,7 @@ class PointController extends Controller
         return [
             'id' => $scan->id,
             'id_pemenang' => $scan->id_pemenang,
+            'kode_booking' => $scan->kode_booking,
             'aturan_main' => $scan->aturan_main,
             'sumber_kemenangan' => $scan->sumber_kemenangan,
             'id_pembuang' => $scan->id_pembuang,

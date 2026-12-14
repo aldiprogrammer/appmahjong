@@ -3,9 +3,18 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MahjongScan extends Model
 {
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_MENUNGGU = 'menunggu';
+
+    public const STATUS_CONFIRMED = 'confirmed';
+
+    public const STATUS_DITOLAK = 'ditolak';
+
     protected $fillable = [
         'id_pengguna',
         'id_pemenang',
@@ -74,6 +83,38 @@ class MahjongScan extends Model
             'confirmed_at' => 'datetime',
             'dihitung_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Pemilik scan (pemindai yang mengirim susunan mahjong).
+     */
+    public function pengguna(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_pengguna');
+    }
+
+    /**
+     * Pemain yang dipilih sebagai pemenang pada scan ini.
+     */
+    public function pemenang(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_pemenang');
+    }
+
+    /**
+     * Pemain yang membuang ubin pemenang (bila menang dari buangan).
+     */
+    public function pembuang(): BelongsTo
+    {
+        return $this->belongsTo(Pengguna::class, 'id_pembuang');
+    }
+
+    /**
+     * Aturan mahjong yang dipakai pada scan ini.
+     */
+    public function aturanMahjong(): BelongsTo
+    {
+        return $this->belongsTo(Aturanmahjong::class, 'id_aturanmahjong');
     }
 
     /**

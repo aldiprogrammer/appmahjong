@@ -172,6 +172,7 @@ export default function Point({
     pengguna,
     points = 0,
     pendingScan = null,
+    menungguScan = null,
     riwayat = [],
     aturanMain = null,
     chickenScoring = 'Chow 1 point · Pung 2 point · Kong 1 point · Own Flowers 1 point · Own Season 1 point',
@@ -794,6 +795,19 @@ export default function Point({
                             )}
                         </div>
                     </section>
+                )}
+
+                {menungguScan && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-sm">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700">
+                            Menunggu persetujuan admin
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                            Klaim <span className="font-bold">+{menungguScan.points ?? 0} point</span>
+                            {menungguScan.kode_booking ? ` untuk booking ${menungguScan.kode_booking}` : ''} sudah dikirim.
+                            Point baru masuk ke akun setelah admin menyetujuinya.
+                        </p>
+                    </div>
                 )}
 
                 {pendingScan && (

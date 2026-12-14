@@ -253,6 +253,7 @@ const menuIcons = {
     dashboard: DashboardIcon,
     kasir: KasirIcon,
     'panggilan-staffs': PanggilanStaffIcon,
+    'antrian-poin': AturanPointIcon,
     mejas: MejaIcon,
     vanues: VenueIcon,
     'jam-mains': JamMainIcon,

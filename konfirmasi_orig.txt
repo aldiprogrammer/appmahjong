@@ -1,0 +1,221 @@
+    public function konfirmasi(Request $request, MahjongScan $scan): RedirectResponse
+    {
+        $pengguna = $this->currentPengguna($request);
+
+        $this->pastikanMilik($pengguna, $scan);
+
+        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
+
+        if (! in_array($idPemenang, $anggotaMeja, true)) {
+            return back()->with('error', 'Pemenang tidak lagi terdaftar di meja ini. Point belum ditambahkan.');
+        }
+
+        $pemenang = Pengguna::query()->whereKey($idPemenang)->first();
+
+        if (! $pemenang) {
+            return back()->with('error', 'Data pemenang tidak ditemukan. Point belum ditambahkan.');
+        }
+
+        $aturanKonfirmasi = $this->aturanPoint($scan) ?? $this->aturanFaan->aturanAktif();
+        $this->kombinasi->gunakanAturan($aturanKonfirmasi);
+
+        if ($this->aturanFaan->modePenilaian($aturanKonfirmasi) === MahjongCombinationService::MODE_PB_ORMA) {
+            return $this->konfirmasiPbOrma($pemenang, $scan, $anggotaMeja, $idPemenang, $aturanKonfirmasi);
+        }
+
+        $hasilPembayaran = $this->pembayaran->hitung($scan, $anggotaMeja, $idPemenang, $aturanKonfirmasi);
+
+        if ($hasilPembayaran !== null && ! $hasilPembayaran['ok']) {
+            return back()->with('error', $hasilPembayaran['message']);
+        }
+
+        $ditolak = DB::transaction(function () use ($scan, $pemenang, $hasilPembayaran): ?string {
+            $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
+
+            if (! $fresh || $fresh->status !== 'pending') {
+                return 'Scan ini sudah diproses sebelumnya.';
+            }
+
+            if (! $fresh->is_winning_hand) {
+                return 'Susunan belum membentuk winning hand, point tidak dapat diklaim.';
+            }
+
+            $transfer = $hasilPembayaran['transfers'] ?? [];
+            $idTerlibat = collect(array_keys($transfer))
+                ->push((string) $pemenang->id)
+                ->unique()
+                ->values()
+                ->all();
+            $pemain = Pengguna::query()
+                ->whereIn('id', $idTerlibat)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(fn (Pengguna $item): string => (string) $item->id);
+
+            if (! $pemain->has((string) $pemenang->id)) {
+                return 'Data pemenang tidak ditemukan. Point belum ditambahkan.';
+            }
+
+            foreach ($transfer as $id => $jumlah) {
+                if (! $pemain->has((string) $id)) {
+                    return 'Salah satu pemain di meja tidak ditemukan. Point belum dibagikan.';
+                }
+            }
+
+            $fresh->update([
+                'status' => 'confirmed',
+                'confirmed_at' => now(),
+            ]);
+
+            $aturanMainRank = filled($fresh->aturan_main)
+                ? trim((string) $fresh->aturan_main)
+                : $this->aturanMainUntukRank($pemenang->kode_user, (string) ($fresh->kode_booking ?? ''));
+
+            if ($hasilPembayaran === null) {
+                $pemain->get((string) $pemenang->id)->increment('points', (int) $fresh->points);
+                Rank::create([
+                    'kode_user' => $pemenang->kode_user,
+                    'point' => (string) $fresh->points,
+                    'aturan_main' => $aturanMainRank,
+                ]);
+
+                return null;
+            }
+
+            foreach ($transfer as $id => $jumlah) {
+                $penerimaTransfer = $pemain->get((string) $id);
+
+                $penerimaTransfer->decrement('points', $jumlah);
+                Rank::create([
+                    'kode_user' => $penerimaTransfer->kode_user,
+                    'point' => (string) (-$jumlah),
+                    'aturan_main' => $aturanMainRank,
+                ]);
+            }
+
+            if ($hasilPembayaran['total'] > 0) {
+                $pemain->get((string) $pemenang->id)->increment('points', $hasilPembayaran['total']);
+                Rank::create([
+                    'kode_user' => $pemenang->kode_user,
+                    'point' => (string) $hasilPembayaran['total'],
+                    'aturan_main' => $aturanMainRank,
+                ]);
+            }
+
+            return null;
+        });
+
+        if ($ditolak !== null) {
+            return back()->with('error', $ditolak);
+        }
+
+        if ($hasilPembayaran === null) {
+            $tujuan = (string) $pemenang->id === (string) $pengguna->id
+                ? ''
+                : ' ke '.$this->namaPengguna($pemenang);
+
+            return redirect()->route('point')->with(
+                'success',
+                'Point berhasil ditambahkan'.$tujuan.': +'.$scan->points.' point.',
+            );
+        }
+
+        return redirect()->route('point')->with(
+            'success',
+            'Point berhasil dibagikan: '.$this->ringkasanTransfer($pemenang, $hasilPembayaran['transfers'], $hasilPembayaran['total']).'.',
+        );
+    }
+
+    /**
+     * Konversi printed ORAMA. Tidak ada pengurangan; semua pemain yang
+     * mendapat contribution mendapat penambahan masing-masing.
+     *
+     * @param  array<int, string>  $anggotaMeja
+     */
+    private function konfirmasiPbOrma(Pengguna $pemenang, MahjongScan $scan, array $anggotaMeja, string $idPemenang): RedirectResponse
+    {
+        $anggota = array_values(array_unique(array_map(strval(...), $anggotaMeja)));
+        $idPemenang = (string) $idPemenang;
+
+        $ditolak = DB::transaction(function () use ($anggota, $pemenang, $scan, $idPemenang): ?string {
+            $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
+
+            if (! $fresh || $fresh->status !== 'pending') {
+                return 'Scan ini sudah diproses sebelumnya.';
+            }
+
+            if (! $fresh->is_winning_hand) {
+                return 'Susunan belum membentuk winning hand ORAMA; point tidak dapat diklaim.';
+            }
+
+            $poinTotal = (int) $fresh->faan;
+            $idPembuang = (string) ($fresh->id_pembuang ?? '');
+            $makanBuangan = ($fresh->sumber_kemenangan ?? '') === 'makan_buangan';
+            $pengaliMatchOrma = $this->pbOrma->pengaliMatchOrma();
+            $matchPoints = $poinTotal * $pengaliMatchOrma[$makanBuangan ? 'makan_buangan' : 'zimo'];
+
+            if ($makanBuangan && ($idPembuang === '' || ! in_array($idPembuang, $anggota, true))) {
+                return 'Pemain yang membuang tidak lagi terdaftar di meja ini. Point belum dibagikan.';
+            }
+
+            if ($makanBuangan && $idPembuang === $idPemenang) {
+                return 'Pemain yang membuang tidak boleh sama dengan pemenang. Point belum dibagikan.';
+            }
+
+            $idTerlibat = $anggota;
+            if (! in_array($idPemenang, $idTerlibat, true)) {
+                $idTerlibat[] = $idPemenang;
+            }
+
+            /** @var Collection<string, Pengguna> $pemain */
+            $pemain = Pengguna::query()->whereIn('id', $idTerlibat)->get()->keyBy(fn (Pengguna $item): string => (string) $item->id);
+
+            if (! $pemain->has($idPemenang)) {
+                return 'Data pemenang tidak ditemukan. Point belum ditambahkan.';
+            }
+
+            $tambahPoin = function (string $id, int $jumlah) use ($pemain): void {
+                if ($jumlah <= 0 || ! $pemain->has($id)) {
+                    return;
+                }
+
+                $penerima = $pemain->get($id);
+                $penerima->increment('points', $jumlah);
+                Rank::create(['kode_user' => $penerima->kode_user, 'point' => (string) $jumlah]);
+            };
+
+            $fresh->update(['status' => 'confirmed', 'confirmed_at' => now()]);
+
+            if ($makanBuangan) {
+                // HU ORAMA: pemenang +x, pembuang 0, dua pemain lain +x.
+                $tambahPoin($idPemenang, $matchPoints);
+
+                $lainnya = array_values(array_filter(
+                    $anggota,
+                    fn (string $id): bool => $id !== $idPemenang && $id !== $idPembuang,
+                ));
+
+                foreach ($lainnya as $id) {
+                    $tambahPoin($id, $poinTotal * $pengaliMatchOrma['lainnya']);
+                }
+            } else {
+                // ZI-MO ORAMA: pemenang +x; lawan tidak dikurangi/ditambah.
+                $tambahPoin($idPemenang, $matchPoints);
+            }
+
+            // Referensi `$pemenang` sengaja tetap dipakai untuk konteks nama.
+            unset($pemenang);
+
+            return null;
+        });
+
+        if ($ditolak !== null) {
+            return back()->with('error', $ditolak);
+        }
+
+        $namaTujuan = $idPemenang === (string) $pemenang->id ? '' : ' ke '.$this->namaPengguna($pemenang);
+        $totalSkor = (int) ($scan->points ?: $scan->faan);
+
+        return redirect()->route('point')->with('success', 'Poin ORAMA berhasil dihitung'.$namaTujuan.'. Conversion scan +'.$totalSkor.'.');
+    }

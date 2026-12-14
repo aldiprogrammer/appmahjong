@@ -53,7 +53,7 @@ class PbOrmaPaymentTest extends TestCase
             'scoring_mode' => 'pb_orama',
             'faan' => $poin,
             'faan_details' => [],
-            'status' => 'pending',
+            'status' => MahjongScan::STATUS_MENUNGGU,
             'sumber_kemenangan' => $sumber,
             'id_pembuang' => $sumber === 'makan_buangan' ? $ids[1] : null,
         ]);
