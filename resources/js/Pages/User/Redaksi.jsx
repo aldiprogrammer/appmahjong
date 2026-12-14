@@ -20,10 +20,10 @@ export default function Redaksi({ pengguna, post }) {
                         <Link href="/" className="flex items-center gap-2.5 text-white">
                             <img
                                 src="/images/landing/logo.jpg"
-                                alt="Logo Medan Mahjong Club"
+                                alt="Logo 789 Mahjong Society"
                                 className="h-10 w-10 rounded-lg object-cover shadow-md"
                             />
-                            <span className="text-sm font-black tracking-tight sm:text-base">Medan Mahjong Club</span>
+                            <span className="text-sm font-black tracking-tight sm:text-base">789 Mahjong Society</span>
                         </Link>
 
                         <Link
@@ -105,7 +105,7 @@ export default function Redaksi({ pengguna, post }) {
 
                 <footer className="border-t border-emerald-100 bg-white py-6">
                     <p className="text-center text-[11px] text-slate-500">
-                        Medan Mahjong Club &middot; Booking mudah, main nyaman &middot; &copy; {new Date().getFullYear()}
+                        789 Mahjong Society &middot; Booking mudah, main nyaman &middot; &copy; {new Date().getFullYear()}
                     </p>
                 </footer>
             </div>
