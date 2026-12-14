@@ -34,6 +34,14 @@ function FoodIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function BookingIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3.75 8.25h16.5M4.5 21h15a.75.75 0 0 0 .75-.75V6.75A2.25 2.25 0 0 0 18 4.5H6a2.25 2.25 0 0 0-2.25 2.25v13.5A.75.75 0 0 0 4.5 21Z" />
+        </svg>
+    );
+}
+
 function CornerBrackets() {
     return (
         <>
@@ -306,6 +314,23 @@ export default function ScanMejaButton() {
                                     </div>
 
                                     <div className="space-y-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => pergiKe(mejaTerpilih.booking_url)}
+                                            className="flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-700 px-4 py-3.5 text-left text-white shadow-lg shadow-blue-500/30 transition active:scale-[0.98]"
+                                        >
+                                            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
+                                                <BookingIcon className="h-5 w-5" />
+                                            </span>
+                                            <span className="flex-1">
+                                                <span className="block text-sm font-bold">Booking Meja</span>
+                                                <span className="mt-0.5 block text-[11px] text-white/85">
+                                                    Pesan meja ini untuk jadwal main
+                                                </span>
+                                            </span>
+                                            <ChevronRightIcon />
+                                        </button>
+
                                         <button
                                             type="button"
                                             onClick={() => pergiKe(mejaTerpilih.pesan_url)}

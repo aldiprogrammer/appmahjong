@@ -13,6 +13,7 @@ function formatWaktu(value) {
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        timeZone: 'Asia/Jakarta',
     }).format(new Date(value));
 }
 
@@ -230,7 +231,7 @@ export default function Index({ panggilanStaffs, vanues = [], bolehPilihVanue = 
                                             <th className="px-5 py-3 font-semibold">Venue</th>
                                             <th className="px-5 py-3 font-semibold">Jenis Panggilan</th>
                                             <th className="px-5 py-3 font-semibold">Nomor Meja</th>
-                                            <th className="px-5 py-3 font-semibold">Jam Panggilan</th>
+                                            <th className="px-5 py-3 font-semibold">Jam Panggilan (WIB)</th>
                                             <th className="px-5 py-3 font-semibold">Status</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
                                         </tr>

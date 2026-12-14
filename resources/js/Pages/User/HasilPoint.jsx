@@ -428,7 +428,7 @@ function ModalShell({ label, children }) {
     );
 }
 
-function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) {
+function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false, terpilih = false, jumlahTerpilih = 0 }) {
     const gaya = infoKartu(code);
     const Elemen = onClick ? 'button' : 'span';
 
@@ -442,7 +442,7 @@ function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) 
             className={`group relative flex select-none flex-col items-center justify-center overflow-hidden rounded-[7px] border border-[#d8cfb6] bg-gradient-to-b from-[#fffef8] via-[#f7f1de] to-[#e4d9bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_3px_0_#bfb395,0_6px_12px_-6px_rgba(15,23,42,0.55)] transition duration-150 ${ringkas ? 'h-12 w-9 px-0.5 py-1' : 'aspect-[2/3] w-full px-1 py-1.5'} ${onClick
                 ? `cursor-pointer hover:-translate-y-0.5 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_0_#bfb395,0_10px_16px_-6px_rgba(15,23,42,0.6)] active:translate-y-0 active:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_2px_0_#bfb395,0_4px_8px_-6px_rgba(15,23,42,0.5)] ${fokus}`
                 : ''
-                } ${aktif ? 'ring-2 ring-fuchsia-500 ring-offset-2' : ''}`}
+                } ${terpilih ? 'ring-2 ring-emerald-500 ring-offset-1' : ''} ${aktif ? 'ring-2 ring-fuchsia-500 ring-offset-2' : ''}`}
         >
             <span className={`pointer-events-none absolute inset-x-1 top-1 h-1 rounded-full ${gaya.aksen} opacity-80`} />
             <span className="pointer-events-none absolute inset-[3px] rounded-[4px] border border-white/70 ring-1 ring-[#d8cfb6]/70" />
@@ -452,6 +452,11 @@ function KartuMahjong({ code, label, onClick, aktif = false, ringkas = false }) 
             {!ringkas && (
                 <span className="relative mt-auto w-full truncate text-center text-[8px] font-bold leading-tight text-slate-500">
                     {label}
+                </span>
+            )}
+            {jumlahTerpilih > 0 && (
+                <span className="pointer-events-none absolute right-0.5 top-0.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[8px] font-black text-white shadow-sm ring-1 ring-white">
+                    {jumlahTerpilih}
                 </span>
             )}
         </Elemen>
@@ -778,6 +783,15 @@ export default function HasilPoint({
         [kartu],
     );
 
+    const jumlahKartu = useMemo(
+        () => tiles.reduce((hasil, code) => {
+            hasil[code] = (hasil[code] ?? 0) + 1;
+
+            return hasil;
+        }, {}),
+        [tiles],
+    );
+
     const kategoriKartu = useMemo(
         () => KATEGORI_KARTU.map((kategori) => ({
             ...kategori,
@@ -809,6 +823,7 @@ export default function HasilPoint({
 
     const indeksKemenangan = winningTile ? tiles.findIndex((code) => code === winningTile) : -1;
     const daftarKombinasi = scan.combinations ?? [];
+    const sudahDihitung = Boolean(scan.sudah_dihitung);
     const daftarFaan = scan.faan_details ?? [];
     const adaBunga = tiles.some((code) => code?.[0] === 'f');
     const tanpaBungaOtomatis = modePenilaian === 'hk' && !adaBunga;
@@ -1478,7 +1493,7 @@ export default function HasilPoint({
                                             <div className="mt-3 flex flex-wrap gap-2.5">
                                                 {tiles.map((code, index) => (
                                                     <span key={`${code}-${index}`} className="relative">
-                                                        <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas />
+                                                        <KartuMahjong code={code} label={labelKartu[code] ?? code} ringkas terpilih />
                                                         {index === indeksKemenangan && (
                                                             <span className="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-fuchsia-600 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-white shadow-sm">
                                                                 Win
@@ -1559,6 +1574,10 @@ export default function HasilPoint({
                                             )}
                                         </label>
 
+                                        <p className="mt-2 px-1 text-[10px] font-medium leading-relaxed text-slate-500">
+                                            Ubin yang sudah dipilih ditandai hijau dengan jumlahnya. Ketuk lagi untuk menambah salinan.
+                                        </p>
+
                                         <div className="mt-3">
                                             {kategoriKartuTersaring.length > 0 ? (
                                                 <>
@@ -1625,6 +1644,8 @@ export default function HasilPoint({
                                                                                         code={item.code}
                                                                                         label={item.label}
                                                                                         onClick={() => tambahKartu(item.code)}
+                                                                                        terpilih={(jumlahKartu[item.code] ?? 0) > 0}
+                                                                                        jumlahTerpilih={jumlahKartu[item.code] ?? 0}
                                                                                     />
                                                                                 ))}
                                                                             </div>
@@ -1671,7 +1692,7 @@ export default function HasilPoint({
                                     </div>
                                 ) : (
                                     <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
-                                        Belum ada kombinasi yang terbentuk. Periksa susunan ubin, lalu hitung ulang.
+                                        Belum ada kombinasi yang terbentuk. Periksa susunan ubin, lalu {sudahDihitung ? 'hitung ulang' : 'hitung point'}.
                                     </p>
                                 )}
 
@@ -2090,8 +2111,8 @@ export default function HasilPoint({
                                     onClick={hitungUlang}
                                     className={`flex h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-emerald-200 bg-white px-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 ${fokus}`}
                                 >
-                                    <RefreshIcon className="h-4 w-4" />
-                                    Hitung Ulang
+                                    {sudahDihitung ? <RefreshIcon className="h-4 w-4" /> : <CheckIcon className="h-4 w-4" />}
+                                    {sudahDihitung ? 'Hitung Ulang' : 'Hitung Point'}
                                 </button>
                                 <button
                                     type="button"

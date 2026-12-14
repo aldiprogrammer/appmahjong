@@ -90,7 +90,7 @@ class PageController extends Controller
                 'jenis_panggilan' => $panggilan->jenis_panggilan,
                 'label' => $panggilan->labelJenis(),
                 'nomor_meja' => $panggilan->nomor_meja,
-                'jam_panggilan' => $panggilan->jam_panggilan?->format('H:i'),
+                'jam_panggilan' => $panggilan->jam_panggilan?->timezone('Asia/Jakarta')->format('H:i'),
                 'status' => $panggilan->status,
             ];
         }
@@ -215,6 +215,7 @@ class PageController extends Controller
             ] : null,
             'pesan_url' => route('pesan', ['meja' => $meja->kode_meja]),
             'point_url' => route('point'),
+            'booking_url' => route('booking', ['meja_id' => $meja->id]),
         ]);
     }
 

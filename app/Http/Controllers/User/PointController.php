@@ -193,6 +193,7 @@ class PointController extends Controller
             'faan' => $analisa['faan'],
             'faan_details' => $analisa['faan_details'],
             'status' => 'pending',
+            'dihitung_at' => now(),
         ], $this->kolomOpsi($opsi), $metadata));
 
         $pesan = $tiles === []
@@ -250,13 +251,14 @@ class PointController extends Controller
             'tiles' => [],
             'combinations' => [],
             'unmatched' => [],
-            'message' => 'Susunan manual dibuat. Tambahkan kartu lalu hitung ulang faan.',
+            'message' => 'Susunan manual dibuat. Tambahkan kartu lalu hitung point.',
             'is_winning_hand' => false,
             'points' => 0,
             'scoring_mode' => $mode,
             'faan' => 0,
             'faan_details' => [],
             'status' => 'pending',
+            'dihitung_at' => null,
         ], $this->kolomOpsi($opsi), $metadata));
 
         return redirect()->route('point.hasil')->with(
@@ -343,6 +345,7 @@ class PointController extends Controller
             'joker_count' => $opsi['joker_count'] ?? 0,
             'joker_kind' => $opsi['joker_kind'] ?? 'none',
             'is_using_joker' => (bool) ($opsi['pakai_joker'] ?? false),
+            'dihitung_at' => now(),
         ];
 
         if ($this->kejadianSelfDraw($opsi)) {
@@ -1754,6 +1757,7 @@ class PointController extends Controller
             'joker_kind' => $scan->joker_kind ?? 'none',
             'is_using_joker' => (bool) ($scan->is_using_joker ?? false),
             'status' => $scan->status,
+            'sudah_dihitung' => $scan->dihitung_at !== null || filled($scan->image_path),
         ];
     }
 

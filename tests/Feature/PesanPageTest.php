@@ -101,7 +101,8 @@ class PesanPageTest extends TestCase
                 ],
             ])
             ->assertJsonPath('point_url', route('point'))
-            ->assertJsonPath('pesan_url', route('pesan', ['meja' => 'MJ-01']));
+            ->assertJsonPath('pesan_url', route('pesan', ['meja' => 'MJ-01']))
+            ->assertJsonPath('booking_url', route('booking', ['meja_id' => $meja->id]));
     }
 
     public function test_pencarian_meja_mengembalikan_tidak_ditemukan_untuk_kode_asing(): void

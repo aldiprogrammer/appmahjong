@@ -1,7 +1,7 @@
 ﻿import { Deferred, Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import Swal from 'sweetalert2';
 import 'sweetalert2/dist/sweetalert2.min.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import UserLayout from '../../Layouts/UserLayout';
 import PilihVenue from '../../Components/PilihVenue';
 import ModalWhatsapp from '../../Components/ModalWhatsapp';
@@ -335,9 +335,12 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
         }
     }, [presetVoucher, voucherPresetValid, data.kode_voucher, setData]);
 
-    // Saat membuka "Tambah jam", tanggal dan meja sudah ditentukan dari halaman pembayaran.
+    // Saat meja sudah ditentukan dari luar (scan QR meja atau "Tambah jam"),
+    // langsung pilih meja tersebut dan buka langkah jam main.
+    const presetMejaDiterapkan = useRef(false);
+
     useEffect(() => {
-        if (!modeTambahJam || !bookingDataDimuat || !presetMejaId) {
+        if (presetMejaDiterapkan.current || !bookingDataDimuat || !presetMejaId) {
             return;
         }
 
@@ -351,6 +354,7 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
             return;
         }
 
+        presetMejaDiterapkan.current = true;
         setVanueId(String(meja.vanue_id ?? ''));
 
         if (String(data.meja_id) !== String(meja.id)) {
@@ -358,7 +362,7 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
         }
 
         setStep(2);
-    }, [modeTambahJam, bookingDataDimuat, presetMejaId, mejas, data.meja_id, setData]);
+    }, [bookingDataDimuat, presetMejaId, mejas, data.meja_id, setData]);
 
     const [deferredStuck, setDeferredStuck] = useState(false);
     const [deferredRetry, setDeferredRetry] = useState(0);

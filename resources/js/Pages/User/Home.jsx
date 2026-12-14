@@ -263,8 +263,12 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
                 preserveScroll: true,
                 onStart: () => setPanggilStaffDiproses(true),
                 onSuccess: () => {
-                    const sekarang = new Date();
-                    const jam = `${String(sekarang.getHours()).padStart(2, '0')}:${String(sekarang.getMinutes()).padStart(2, '0')}`;
+                    const jam = new Intl.DateTimeFormat('en-GB', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false,
+                        timeZone: 'Asia/Jakarta',
+                    }).format(new Date());
 
                     setPanggilStaffBaruSaja({ label, nomorMeja, jam_panggilan: jam, vanue_nama: namaVanue });
                     setPanggilStaffTerbuka(false);

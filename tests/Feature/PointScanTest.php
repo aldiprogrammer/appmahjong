@@ -1514,6 +1514,55 @@ class PointScanTest extends TestCase
         $this->assertTrue($scan->is_self_draw);
     }
 
+    public function test_scan_manual_baru_belum_dihitung_dan_berubah_setelah_hitung_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        config(['services.openai.key' => null, 'services.gemini.key' => null]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'kode_booking' => $this->kodeBookingUntuk($pengguna),
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        // Scan manual belum dihitung, jadi tombolnya masih "Hitung Point".
+        $this->assertNull($scan->dihitung_at);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('scan.sudah_dihitung', false)
+                ->etc());
+
+        $tiles = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'z5', 'z5', 'z5', 'z1', 'z1'];
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $tiles,
+                'seat_wind' => 'z1',
+            ])
+            ->assertRedirect();
+
+        $this->assertNotNull($scan->refresh()->dihitung_at);
+
+        // Setelah dihitung sekali, label berubah menjadi "Hitung Ulang".
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('scan.sudah_dihitung', true)
+                ->etc());
+    }
+
     public function test_scan_manual_mempertahankan_aturan_main_yang_dipilih_saat_scan_ulang(): void
     {
         $this->seed(FaanRuleSeeder::class);
