@@ -94,6 +94,7 @@ class PointController extends Controller
             'riwayat' => $riwayat,
             'temanBermain' => $this->temanBermain->payload($pengguna),
             'daftarMain' => $this->temanBermain->daftarMain($pengguna),
+            'kodeBookingGrup' => $this->temanBermain->kodeBookingGrup($pengguna),
             'batasTeman' => TemanBermainService::BATAS_MAKSIMAL,
             'kapasitasMeja' => TemanBermainService::KAPASITAS_MEJA,
         ], $this->propsPenilaian($pendingScan, $pengguna)));
@@ -145,7 +146,7 @@ class PointController extends Controller
 
         $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
         $scanSebelumnya = $this->pendingScan($pengguna);
-        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -179,8 +180,8 @@ class PointController extends Controller
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
             'kode_booking' => (string) $validated['kode_booking'],
-            'id_aturanmahjong' => $scanSebelumnya?->id_aturanmahjong,
-            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan),
+            'id_aturanmahjong' => $this->idAturanScanBaru($scanSebelumnya, $aturanScan, $bookingScan),
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']),
             'image_path' => $urlGambar,
             'tiles' => $analisa['tiles'],
             'combinations' => $analisa['combinations'],
@@ -224,7 +225,7 @@ class PointController extends Controller
 
         $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
         $scanSebelumnya = $this->pendingScan($pengguna);
-        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -243,8 +244,8 @@ class PointController extends Controller
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
             'kode_booking' => (string) $validated['kode_booking'],
-            'id_aturanmahjong' => $scanSebelumnya?->id_aturanmahjong,
-            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan),
+            'id_aturanmahjong' => $this->idAturanScanBaru($scanSebelumnya, $aturanScan, $bookingScan),
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']),
             'image_path' => null,
             'tiles' => [],
             'combinations' => [],
@@ -672,6 +673,12 @@ class PointController extends Controller
             return back()->with('error', 'Scan ini sudah diproses dan tidak dapat diubah.');
         }
 
+        if ($this->aturanTerkunci($scan)) {
+            return back()->withErrors([
+                'aturan_id' => 'Aturan main sudah ditetapkan untuk meja ini dan tidak dapat diubah.',
+            ]);
+        }
+
         $validated = $request->validate([
             'aturan_id' => ['required', 'integer', 'exists:aturanmahjongs,id'],
         ], [
@@ -702,6 +709,10 @@ class PointController extends Controller
         }
 
         $info = $this->aturanMainPoint($scan);
+
+        if ($this->aturanTerkunci($scan)) {
+            return back()->withErrors(['aturan_main' => 'Aturan main sudah ditetapkan untuk meja ini dan tidak dapat diubah.']);
+        }
 
         if (! $info['can_change']) {
             return back()->withErrors(['aturan_main' => 'Aturan main tidak bisa dipilih untuk meja ini.']);
@@ -795,6 +806,7 @@ class PointController extends Controller
             'daftarAturan' => $this->aturanFaan->daftarAturanAktif(),
             'aturanId' => $aturan?->id,
             'aturanMain' => $this->aturanMainPoint($scan),
+            'aturanTerkunci' => $this->aturanTerkunci($scan),
         ];
     }
 
@@ -817,6 +829,16 @@ class PointController extends Controller
     private function aturanPoint(?MahjongScan $scan = null): ?Aturanmahjong
     {
         if ($scan !== null) {
+            // Aturan main yang sudah ditetapkan meja/booking selalu menang
+            // atas pilihan aturan point lama yang mungkin masih tersimpan.
+            if ($this->aturanTerkunci($scan)) {
+                $aturan = $this->aturanMahjong((string) ($scan->aturan_main ?? ''));
+
+                if ($aturan !== null) {
+                    return $aturan;
+                }
+            }
+
             if (! empty($scan->id_aturanmahjong)) {
                 $aturan = Aturanmahjong::query()->find($scan->id_aturanmahjong);
 
@@ -889,6 +911,7 @@ class PointController extends Controller
 
         $efektif = $meja->aturanMainEfektif();
         $mode = (string) ($efektif['mode'] ?? 'tetap');
+        $sudahDitetapkan = filled($scan->aturan_main);
 
         return [
             'mode' => $mode,
@@ -898,8 +921,19 @@ class PointController extends Controller
                 (array) ($efektif['options'] ?? []),
             )),
             'current' => filled($scan->aturan_main) ? trim((string) $scan->aturan_main) : null,
-            'can_change' => $mode === 'bebas',
+            // Begitu aturan main terisi (dari booking/meja atau pilihan user),
+            // aturan itu dikunci dan dipakai sampai scan dikonfirmasi.
+            'can_change' => $mode === 'bebas' && ! $sudahDitetapkan,
         ];
+    }
+
+    /**
+     * Aturan main sudah melekat pada scan ini (dari booking atau aturan meja),
+     * sehingga pemilih aturan point umum tidak boleh menimpanya.
+     */
+    private function aturanTerkunci(?MahjongScan $scan): bool
+    {
+        return $scan !== null && filled($scan->aturan_main);
     }
 
     /**
@@ -1000,9 +1034,22 @@ class PointController extends Controller
     /**
      * Pilih aturan point yang sudah dipilih pada scan pending, lalu default booking/venue.
      */
-    private function aturanScanUntukScanBaru(?MahjongScan $scanSebelumnya, ?Booking $bookingScan): ?Aturanmahjong
-    {
-        if (! empty($scanSebelumnya?->id_aturanmahjong)) {
+    private function aturanScanUntukScanBaru(
+        ?MahjongScan $scanSebelumnya,
+        ?Booking $bookingScan,
+        string $kodeBooking = '',
+    ): ?Aturanmahjong {
+        $aturanBooking = $this->aturanMahjong($this->aturanUtamaBooking($bookingScan));
+
+        if ($aturanBooking !== null) {
+            return $aturanBooking;
+        }
+
+        if ($scanSebelumnya === null || ! $this->bookingSama($scanSebelumnya, $kodeBooking)) {
+            return null;
+        }
+
+        if (! empty($scanSebelumnya->id_aturanmahjong)) {
             $aturan = Aturanmahjong::query()->find($scanSebelumnya->id_aturanmahjong);
 
             if ($aturan !== null) {
@@ -1010,31 +1057,58 @@ class PointController extends Controller
             }
         }
 
-        $aturanMain = trim((string) ($scanSebelumnya?->aturan_main ?? ''));
+        $aturanMain = trim((string) ($scanSebelumnya->aturan_main ?? ''));
 
         if ($aturanMain !== '') {
-            $aturan = $this->aturanMahjong($aturanMain);
-
-            if ($aturan !== null) {
-                return $aturan;
-            }
+            return $this->aturanMahjong($aturanMain);
         }
 
-        return $this->aturanMahjong($this->aturanUtamaBooking($bookingScan));
+        return null;
     }
 
     /**
-     * Pertahankan aturan main yang sudah dipilih pada scan pending saat scan ulang.
+     * Pertahankan aturan main yang sudah dipilih pada scan pending saat scan
+     * ulang, tetapi hanya bila kode booking-nya masih sama.
      */
-    private function aturanMainScanBaru(?MahjongScan $scanSebelumnya, ?Booking $bookingScan): ?string
-    {
-        $aturanMain = trim((string) ($scanSebelumnya?->aturan_main ?? ''));
+    private function aturanMainScanBaru(
+        ?MahjongScan $scanSebelumnya,
+        ?Booking $bookingScan,
+        string $kodeBooking = '',
+    ): ?string {
+        $aturanBooking = $this->aturanUtamaBooking($bookingScan);
 
-        if ($aturanMain !== '') {
-            return $aturanMain;
+        if ($aturanBooking !== null) {
+            return $aturanBooking;
         }
 
-        return $this->aturanUtamaBooking($bookingScan);
+        if ($scanSebelumnya === null || ! $this->bookingSama($scanSebelumnya, $kodeBooking)) {
+            return null;
+        }
+
+        $aturanMain = trim((string) ($scanSebelumnya->aturan_main ?? ''));
+
+        return $aturanMain !== '' ? $aturanMain : null;
+    }
+
+    private function bookingSama(MahjongScan $scan, string $kodeBooking): bool
+    {
+        return trim((string) ($scan->kode_booking ?? '')) === trim($kodeBooking);
+    }
+
+    /**
+     * Bila booking/meja sudah punya aturan, simpan id aturan yang benar-benar
+     * dipakai agar tidak tertimpa pilihan aturan point dari scan sebelumnya.
+     */
+    private function idAturanScanBaru(
+        ?MahjongScan $scanSebelumnya,
+        ?Aturanmahjong $aturanScan,
+        ?Booking $bookingScan,
+    ): ?int {
+        if ($this->aturanUtamaBooking($bookingScan) !== null) {
+            return $aturanScan?->id;
+        }
+
+        return $scanSebelumnya?->id_aturanmahjong;
     }
 
     /**
@@ -1043,10 +1117,6 @@ class PointController extends Controller
      */
     private function aturanUtamaBooking(?Booking $booking): ?string
     {
-        if ($booking?->aturan_main) {
-            return trim((string) $booking->aturan_main);
-        }
-
         if (! $booking) {
             return null;
         }
@@ -1054,8 +1124,20 @@ class PointController extends Controller
         $meja = Meja::query()
             ->with('vanue:id,aturan_main_mode,aturan_main_default,aturan_main_options')
             ->find($booking->id_meja);
+        $efektif = $meja?->aturanMainEfektif();
 
-        return $meja?->aturanMainEfektif()['fixed'] ?? null;
+        // Aturan meja mode tetap selalu menang, termasuk bila admin baru
+        // mengubahnya setelah booking dibuat. Mode bebas memakai pilihan user
+        // yang tersimpan pada booking.
+        if (($efektif['mode'] ?? null) === 'tetap' && filled($efektif['fixed'] ?? null)) {
+            return trim((string) $efektif['fixed']);
+        }
+
+        if (filled($booking->aturan_main)) {
+            return trim((string) $booking->aturan_main);
+        }
+
+        return $efektif['fixed'] ?? null;
     }
 
     private function aturanMainUntukRank(?string $kodeUser, ?string $kodeBooking = null): ?string

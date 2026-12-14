@@ -218,4 +218,57 @@ class McrChineseOfficialTest extends TestCase
         $this->assertNotContains('嵌张 (Closed Wait)', $labelTanpaUbin);
         $this->assertNotContains('单钓将 (Single Wait)', $labelTanpaUbin);
     }
+
+    public function test_empat_pong_tertutup_mcr_memperhitungkan_ubin_menang_dan_tarik_sendiri(): void
+    {
+        $aturan = $this->seedMcr();
+        $service = app(MahjongCombinationService::class);
+        $service->gunakanAturan($aturan);
+
+        // Empat pong angin + pasangan Naga Merah.
+        $tiles = [
+            'z1', 'z1', 'z1',
+            'z2', 'z2', 'z2',
+            'z3', 'z3', 'z3',
+            'z4', 'z4', 'z4',
+            'z5', 'z5',
+        ];
+
+        $label = function (string $ubin, bool $tarikSendiri) use ($service, $tiles): array {
+            $hasil = $service->analisa($tiles, MahjongCombinationService::MODE_MCR, [
+                'self_draw' => $tarikSendiri,
+                'concealed' => true,
+                'winning_tile' => $ubin,
+            ]);
+
+            $this->assertTrue($hasil['is_winning_hand']);
+
+            return array_column($hasil['faan_details'], 'label');
+        };
+
+        // Tarik sendiri: ubin terakhir boleh membentuk pong, semua pong tetap
+        // tertutup. Ini yang sebelumnya salah: memilih Angin Timur menghapus
+        // Empat Pong Tertutup.
+        $zimoAngin = $label('z1', true);
+        $this->assertContains('四暗刻 (Four Concealed Pongs)', $zimoAngin);
+        $this->assertNotContains('三暗刻 (Three Concealed Pongs)', $zimoAngin);
+
+        $zimoNaga = $label('z5', true);
+        $this->assertContains('四暗刻 (Four Concealed Pongs)', $zimoNaga);
+
+        // Menang dari buangan dengan ubin terakhir membentuk pong: pong itu
+        // dianggap diklaim, jadi tersisa tiga pong tertutup dan tangan tidak
+        // lagi dihitung tertutup.
+        $buanganAngin = $label('z1', false);
+        $this->assertNotContains('四暗刻 (Four Concealed Pongs)', $buanganAngin);
+        $this->assertContains('三暗刻 (Three Concealed Pongs)', $buanganAngin);
+        $this->assertNotContains('门前清 (Concealed Hand)', $buanganAngin);
+
+        // Menang dari buangan dengan ubin terakhir menjadi pasangan: semua pong
+        // tetap tertutup. Concealed Hand tidak muncul karena sudah digantikan
+        // oleh Four Concealed Pongs.
+        $buanganNaga = $label('z5', false);
+        $this->assertContains('四暗刻 (Four Concealed Pongs)', $buanganNaga);
+        $this->assertNotContains('门前清 (Concealed Hand)', $buanganNaga);
+    }
 }

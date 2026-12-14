@@ -64,7 +64,7 @@ function statusBookingLabel(status) {
     return { label: `Status ${status ?? '-'}`, className: 'bg-slate-100 text-slate-600 ring-slate-200' };
 }
 
-export default function Index({ mejas, vanues = [], filters }) {
+export default function Index({ mejas, vanues = [], aturanMahjongs = [], filters }) {
     const { flash, auth } = usePage().props;
     const currentAdmin = auth?.admin ?? null;
     const [search, setSearch] = useState(filters?.search ?? '');
@@ -675,6 +675,7 @@ export default function Index({ mejas, vanues = [], filters }) {
                                 submitLabel={editingMeja ? 'Simpan Perubahan' : 'Simpan Meja'}
                                 isEditing={Boolean(editingMeja)}
                                 vanues={vanues}
+                                aturanMahjongs={aturanMahjongs}
                                 currentAdmin={currentAdmin}
                                 kodeInputRef={kodeInputRef}
                             />

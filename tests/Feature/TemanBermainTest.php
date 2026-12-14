@@ -417,6 +417,72 @@ class TemanBermainTest extends TestCase
                 ->etc());
     }
 
+    public function test_teman_melihat_kode_booking_grup_tanpa_mengetik_ulang(): void
+    {
+        $pemilik = $this->buatPengguna('PG-PEMILIK11', 'pemilik11@example.com');
+        $teman = $this->buatPengguna('PG-TEMAN11', 'teman11@example.com');
+        $kodeBooking = $this->buatBookingAktif();
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => $kodeBooking,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        // Teman yang ditambahkan langsung menerima kode booking grup di
+        // halaman Point, jadi tidak perlu mengetik ulang.
+        $this->withSession(['pengguna_id' => $teman->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('kodeBookingGrup.kode', $kodeBooking)
+                ->where('kodeBookingGrup.valid', true)
+                ->has('daftarMain', 2)
+                ->etc());
+    }
+
+    public function test_menambahkan_ulang_teman_dengan_kode_booking_baru_memperbarui_kode_grup(): void
+    {
+        $pemilik = $this->buatPengguna('PG-PEMILIK12', 'pemilik12@example.com');
+        $teman = $this->buatPengguna('PG-TEMAN12', 'teman12@example.com');
+
+        $kodeLama = $this->buatBookingAktif('BKG-TEMAN-LAMA');
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => $kodeLama,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $kodeBaru = $this->buatBookingAktif('BKG-TEMAN-BARU', '2026-12-01');
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => $kodeBaru,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Kode booking teman bermain diperbarui.');
+
+        $this->assertSame(1, TemanBermain::query()->count());
+        $this->assertDatabaseHas('teman_bermains', [
+            'id_pengguna' => (string) $pemilik->id,
+            'id_teman' => (string) $teman->id,
+            'kode_booking' => $kodeBaru,
+        ]);
+
+        $this->withSession(['pengguna_id' => $teman->id])
+            ->get(route('point'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('kodeBookingGrup.kode', $kodeBaru)
+                ->where('kodeBookingGrup.valid', true)
+                ->etc());
+    }
+
     private function assertDaftarMejaUntuk(Pengguna $pengguna, string $kodeSaya): void
     {
         $this->withSession(['pengguna_id' => $pengguna->id])

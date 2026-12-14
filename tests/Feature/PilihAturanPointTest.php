@@ -277,6 +277,126 @@ class PilihAturanPointTest extends TestCase
         $this->assertNull($scan->refresh()->id_aturanmahjong);
     }
 
+    public function test_aturan_meja_dipakai_otomatis_dan_tidak_bisa_diganti_lewat_pemilih_aturan_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturanMeja = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturanLain = $this->buatAturanKedua($aturanMeja);
+        $pengguna = $this->buatPengguna();
+        $meja = Meja::query()->create([
+            'kode_meja' => 'M-TETAP',
+            'nama_meja' => 'Meja Tetap',
+            'vanue_id' => null,
+            'aturan_main_mode' => 'tetap',
+            'aturan_main' => $aturanMeja->nama_aturan,
+        ]);
+        $kodeBooking = 'BKG-MEJA-TETAP';
+        $this->buatBooking($pengguna, $meja, $kodeBooking)
+            ->update(['aturan_main' => $aturanLain->nama_aturan]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        // Aturan meja langsung dipakai tanpa perlu memilih ulang.
+        $this->assertSame($aturanMeja->nama_aturan, $scan->aturan_main);
+
+        // Halaman hasil menandai aturan terkunci dan menyembunyikan pemilih aturan.
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('aturanTerkunci', true)
+                ->where('aturanMain.can_change', false)
+                ->where('aturanMain.current', $aturanMeja->nama_aturan));
+
+        // Endpoint pemilih aturan point menolak perubahan.
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.aturan', $scan), ['aturan_id' => $aturanLain->id])
+            ->assertSessionHasErrors(['aturan_id']);
+
+        $this->assertSame((string) $aturanMeja->id, (string) $scan->refresh()->id_aturanmahjong);
+        $this->assertSame($aturanMeja->nama_aturan, $scan->aturan_main);
+    }
+
+    public function test_scan_dengan_kode_booking_baru_tidak_mewarisi_aturan_scan_pending_lama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturanMeja = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $pengguna = $this->buatPengguna();
+        $meja = Meja::query()->create([
+            'kode_meja' => 'M-BARU',
+            'nama_meja' => 'Meja Baru',
+            'vanue_id' => null,
+            'aturan_main_mode' => 'tetap',
+            'aturan_main' => $aturanMeja->nama_aturan,
+        ]);
+        $kodeBooking = 'BKG-MEJA-BARU';
+        $this->buatBooking($pengguna, $meja, $kodeBooking);
+
+        MahjongScan::query()->create([
+            'id_pengguna' => (string) $pengguna->id,
+            'kode_booking' => 'BKG-MEJA-LAMA',
+            'aturan_main' => 'Aturan Dua',
+            'tiles' => [],
+            'combinations' => [],
+            'unmatched' => [],
+            'message' => null,
+            'is_winning_hand' => false,
+            'points' => 0,
+            'scoring_mode' => 'hk',
+            'faan' => 0,
+            'faan_details' => [],
+            'status' => 'pending',
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'kode_booking' => $kodeBooking,
+                'seat_wind' => 'z1',
+                'pemenang_id' => (string) $pengguna->id,
+                'sumber_kemenangan' => 'tarik_sendiri',
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->where('kode_booking', $kodeBooking)->firstOrFail();
+
+        $this->assertSame($aturanMeja->nama_aturan, $scan->aturan_main);
+    }
+
+    private function buatBooking(Pengguna $pengguna, Meja $meja, string $kodeBooking): Booking
+    {
+        $sekarang = now('Asia/Jakarta');
+
+        return Booking::query()->create([
+            'kode_booking' => $kodeBooking,
+            'id_pengguna' => (string) $pengguna->id,
+            'id_meja' => (string) $meja->id,
+            'jam_mulai' => $sekarang->copy()->subHour()->format('H:i'),
+            'jam_selesai' => $sekarang->format('H:i'),
+            'tgl_main' => now()->toDateString(),
+            'tgl_booking' => now()->toDateString(),
+            'sistem_pembayaran' => 'transfer',
+            'harga' => '50000',
+            'total_harga' => '50000',
+            'bukti_pembayaran' => '',
+            'status_booking' => '100',
+            'status_pembayaran' => 'lunas',
+            'status_hapus' => '0',
+        ]);
+    }
+
     private function buatAturanKedua(Aturanmahjong $aturanPertama): Aturanmahjong
     {
         $aturanKedua = Aturanmahjong::query()->create([

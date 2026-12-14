@@ -43,6 +43,8 @@ class FaanRuleDefinition
         'no flower' => 'no flowers',
         'four concealed pung' => 'four concealed pungs',
         'three concealed pung' => 'three concealed pungs',
+        'three concealed pongs' => 'three concealed pungs',
+        'four concealed pongs' => 'four concealed pungs',
         'setiap joker' => 'each joker',
         'setiap joke' => 'each joker',
         'each joke' => 'each joker',

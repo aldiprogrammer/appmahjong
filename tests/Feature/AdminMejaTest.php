@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Aturanmahjong;
 use App\Models\Meja;
 use App\Models\Vanue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,6 +59,93 @@ class AdminMejaTest extends TestCase
                 ->has('vanues', 1)
                 ->where('vanues.0.nama', 'Mahjong Center Jakarta')
             );
+    }
+
+    public function test_halaman_meja_menampilkan_daftar_aturan_mahjong(): void
+    {
+        $superAdmin = $this->buatAdmin(null, 'super_admin', 'super');
+        Aturanmahjong::create([
+            'kode' => 'AM010',
+            'nama_aturan' => 'MCR Chinese Official',
+            'sistem_penilaian' => 'mcr',
+            'is_active' => false,
+        ]);
+
+        $this->masukSebagai($superAdmin)
+            ->get('/admin/mejas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Meja/Index')
+                ->has('aturanMahjongs', 1)
+                ->where('aturanMahjongs.0.kode', 'AM010')
+                ->where('aturanMahjongs.0.nama_aturan', 'MCR Chinese Official')
+                ->where('aturanMahjongs.0.sistem_penilaian', 'mcr')
+                ->where('aturanMahjongs.0.is_active', false)
+            );
+    }
+
+    public function test_aturan_main_meja_disimpan_sebagai_nama_dari_daftar_aturan_mahjong(): void
+    {
+        $vanue = $this->buatVanue('Mahjong Center Jakarta');
+        $superAdmin = $this->buatAdmin(null, 'super_admin', 'super');
+        Aturanmahjong::create([
+            'kode' => 'AM010',
+            'nama_aturan' => 'MCR Chinese Official',
+            'sistem_penilaian' => 'mcr',
+            'is_active' => false,
+        ]);
+
+        // Form mengirim kode aturan; backend menyimpannya sebagai nama tampilan
+        // agar label pada booking dan halaman meja tetap terbaca.
+        $this->masukSebagai($superAdmin)
+            ->post('/admin/mejas', [
+                'kode_meja' => 'MJ-01',
+                'nama_meja' => 'Meja MCR',
+                'vanue_id' => $vanue->id,
+                'aturan_main_mode' => 'tetap',
+                'aturan_main' => 'AM010',
+            ])
+            ->assertRedirect(route('admin.mejas.index'))
+            ->assertSessionHasNoErrors();
+
+        $meja = Meja::query()->where('nama_meja', 'Meja MCR')->firstOrFail();
+
+        $this->assertSame('MCR Chinese Official', $meja->aturan_main);
+        $this->assertNull($meja->aturan_main_options);
+    }
+
+    public function test_pilihan_aturan_bebas_disimpan_dari_daftar_aturan_mahjong(): void
+    {
+        $vanue = $this->buatVanue('Mahjong Center Jakarta');
+        $superAdmin = $this->buatAdmin(null, 'super_admin', 'super');
+        Aturanmahjong::create([
+            'kode' => 'AM010',
+            'nama_aturan' => 'MCR Chinese Official',
+            'sistem_penilaian' => 'mcr',
+            'is_active' => false,
+        ]);
+        Aturanmahjong::create([
+            'kode' => 'AM001',
+            'nama_aturan' => 'HK New 18',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+
+        $this->masukSebagai($superAdmin)
+            ->post('/admin/mejas', [
+                'kode_meja' => 'MJ-01',
+                'nama_meja' => 'Meja Bebas',
+                'vanue_id' => $vanue->id,
+                'aturan_main_mode' => 'bebas',
+                'aturan_main_options_text' => "AM010\nHK New 18\nMCR Chinese Official",
+            ])
+            ->assertRedirect(route('admin.mejas.index'))
+            ->assertSessionHasNoErrors();
+
+        $meja = Meja::query()->where('nama_meja', 'Meja Bebas')->firstOrFail();
+
+        $this->assertSame(['MCR Chinese Official', 'HK New 18'], $meja->aturan_main_options);
+        $this->assertNull($meja->aturan_main);
     }
 
     public function test_menambah_meja_wajib_memilih_venue(): void

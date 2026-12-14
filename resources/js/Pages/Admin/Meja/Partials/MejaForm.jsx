@@ -8,10 +8,30 @@ export default function MejaForm({
     submitLabel = 'Simpan',
     isEditing = false,
     vanues = [],
+    aturanMahjongs = [],
     currentAdmin = null,
     kodeInputRef,
 }) {
     const vanueTerkunci = currentAdmin?.role !== 'super_admin' && Boolean(currentAdmin?.vanue);
+    const daftarAturan = Array.isArray(aturanMahjongs) ? aturanMahjongs : [];
+
+    const aturanTetap = String(data.aturan_main ?? '').trim();
+    const aturanTetapDikenal = aturanTetap === '' || daftarAturan.some((aturan) => aturan.nama_aturan === aturanTetap);
+
+    const opsiTerpilih = String(data.aturan_main_options_text ?? '')
+        .split(/\r\n|\r|\n/)
+        .map((item) => item.trim())
+        .filter(Boolean);
+    const opsiLama = opsiTerpilih.filter((nama) => !daftarAturan.some((aturan) => aturan.nama_aturan === nama));
+    const semuaOpsi = [...daftarAturan.map((aturan) => aturan.nama_aturan), ...opsiLama];
+
+    const toggleOpsi = (nama) => {
+        const berikut = opsiTerpilih.includes(nama)
+            ? opsiTerpilih.filter((item) => item !== nama)
+            : [...opsiTerpilih, nama];
+
+        setData('aturan_main_options_text', berikut.join('\n'));
+    };
 
     return (
         <form onSubmit={onSubmit} className="space-y-5">
@@ -124,37 +144,69 @@ export default function MejaForm({
                         <label htmlFor="aturan_main" className="mb-1.5 block text-sm font-medium text-slate-700">
                             Aturan Main Meja <span className="text-rose-500">*</span>
                         </label>
-                        <input
+                        <select
                             id="aturan_main"
-                            type="text"
-                            value={data.aturan_main ?? ''}
+                            value={aturanTetap}
                             onChange={(event) => setData('aturan_main', event.target.value)}
-                            placeholder="Contoh: Mahjong Klasik tanpa pangkat"
-                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
                                 errors.aturan_main ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
                             }`}
-                        />
+                        >
+                            <option value="">Pilih aturan mahjong...</option>
+                            {!aturanTetapDikenal && <option value={aturanTetap}>{aturanTetap} (data lama)</option>}
+                            {daftarAturan.map((aturan) => (
+                                <option key={aturan.id} value={aturan.nama_aturan}>
+                                    {aturan.nama_aturan}
+                                    {aturan.kode ? ` · ${aturan.kode}` : ''}
+                                    {aturan.is_active ? '' : ' (nonaktif)'}
+                                </option>
+                            ))}
+                        </select>
                         {errors.aturan_main && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main}</p>}
+                        <p className="mt-1.5 text-xs text-slate-500">Daftar aturan diambil dari menu Aturan Mahjong.</p>
                     </div>
                 )}
 
                 {data.aturan_main_mode === 'bebas' && (
                     <div className="mt-3">
-                        <label htmlFor="aturan_main_options_text" className="mb-1.5 block text-sm font-medium text-slate-700">
-                            Pilihan Aturan (satu baris satu aturan) <span className="text-rose-500">*</span>
-                        </label>
-                        <textarea
-                            id="aturan_main_options_text"
-                            value={data.aturan_main_options_text ?? ''}
-                            onChange={(event) => setData('aturan_main_options_text', event.target.value)}
-                            rows={4}
-                            placeholder={"Mahjong Klasik tanpa pangkat\nMahjong Klasik dengan pangkat\nAturan bebas"}
-                            className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
-                                errors.aturan_main_options_text ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
-                            }`}
-                        />
+                        <p className="mb-1.5 block text-sm font-medium text-slate-700">
+                            Pilihan Aturan <span className="text-rose-500">*</span>
+                        </p>
+                        {semuaOpsi.length > 0 ? (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {semuaOpsi.map((nama) => {
+                                    const aturan = daftarAturan.find((item) => item.nama_aturan === nama);
+
+                                    return (
+                                        <label
+                                            key={nama}
+                                            className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
+                                                opsiTerpilih.includes(nama)
+                                                    ? 'border-emerald-300 bg-emerald-50/70 text-emerald-900'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={opsiTerpilih.includes(nama)}
+                                                onChange={() => toggleOpsi(nama)}
+                                                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                            />
+                                            <span className="leading-snug">
+                                                {nama}
+                                                {aturan?.kode ? <span className="ml-1 text-xs text-slate-400">· {aturan.kode}</span> : null}
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-500 ring-1 ring-slate-200">
+                                Belum ada aturan mahjong. Tambahkan dulu di menu Aturan Mahjong.
+                            </p>
+                        )}
                         {errors.aturan_main_options_text && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.aturan_main_options_text}</p>}
-                        <p className="mt-1.5 text-xs text-slate-500">User akan memilih salah satu aturan ini saat booking meja ini.</p>
+                        <p className="mt-1.5 text-xs text-slate-500">Centang aturan yang boleh dipilih user saat booking meja ini.</p>
                     </div>
                 )}
 

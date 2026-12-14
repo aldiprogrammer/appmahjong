@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\VanueScope;
 use App\Http\Controllers\Controller;
+use App\Models\Aturanmahjong;
 use App\Models\Booking;
 use App\Models\Meja;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -13,6 +14,7 @@ use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -122,6 +124,10 @@ class MejaController extends Controller
         return Inertia::render('Admin/Meja/Index', [
             'mejas' => $mejas,
             'vanues' => $this->daftarVanueTersedia($request),
+            'aturanMahjongs' => Aturanmahjong::query()
+                ->orderByDesc('is_active')
+                ->orderBy('nama_aturan')
+                ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian', 'is_active']),
             'filters' => [
                 'search' => $search,
                 'vanue_id' => $vanueIdFilter,
@@ -298,14 +304,20 @@ class MejaController extends Controller
     private function normalisasiAturanMain(array $validated): array
     {
         $mode = (string) ($validated['aturan_main_mode'] ?? 'ikut_venue');
+        $kanonik = $this->petaAturanMahjong();
         $opsi = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['aturan_main_options_text'] ?? '')))
             ->map(fn ($item) => trim((string) $item))
             ->filter()
+            ->map(fn (string $item): string => $kanonik[Str::lower($item)] ?? $item)
             ->unique()
             ->values()
             ->all();
 
-        $validated['aturan_main'] = $mode === 'tetap' ? (trim((string) ($validated['aturan_main'] ?? '')) ?: null) : null;
+        $aturanTetap = trim((string) ($validated['aturan_main'] ?? ''));
+
+        $validated['aturan_main'] = $mode === 'tetap' && $aturanTetap !== ''
+            ? ($kanonik[Str::lower($aturanTetap)] ?? $aturanTetap)
+            : null;
         $validated['aturan_main_options'] = $mode === 'bebas' ? $opsi : null;
         unset($validated['aturan_main_options_text']);
 
@@ -322,6 +334,31 @@ class MejaController extends Controller
         }
 
         return $validated;
+    }
+
+    /**
+     * Peta kode/nama aturan mahjong ke nama tampilan kanonik, supaya meja
+     * menyimpan nama aturan yang konsisten walaupun form mengirim kode.
+     *
+     * @return array<string, string>
+     */
+    private function petaAturanMahjong(): array
+    {
+        return Aturanmahjong::query()
+            ->get(['kode', 'nama_aturan'])
+            ->flatMap(function (Aturanmahjong $aturan): array {
+                $nama = trim((string) $aturan->nama_aturan);
+
+                if ($nama === '') {
+                    return [];
+                }
+
+                return array_filter([
+                    Str::lower(trim((string) $aturan->kode)) => $nama,
+                    Str::lower($nama) => $nama,
+                ], fn (string $namaAturan, string $kunci): bool => $kunci !== '', ARRAY_FILTER_USE_BOTH);
+            })
+            ->all();
     }
 
     /**

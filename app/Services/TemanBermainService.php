@@ -19,6 +19,10 @@ class TemanBermainService
      */
     public const BATAS_MAKSIMAL = self::KAPASITAS_MEJA - 1;
 
+    public function __construct(
+        private readonly BookingJadwalService $jadwalBooking,
+    ) {}
+
     /**
      * @return Collection<int, TemanBermain>
      */
@@ -58,6 +62,48 @@ class TemanBermainService
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * Kode booking dari grup teman bermain yang bisa dipakai user tanpa
+     * mengetik ulang. Kode yang masih aktif diprioritaskan; bila belum ada
+     * yang aktif, kode terbaru tetap dikirim agar user tinggal menunggu jam
+     * main tanpa mencari kodenya lagi.
+     *
+     * @return array{kode: string, valid: bool}|null
+     */
+    public function kodeBookingGrup(?Pengguna $pengguna): ?array
+    {
+        if (! $pengguna) {
+            return null;
+        }
+
+        $idPengguna = (string) $pengguna->id;
+        $daftarKode = TemanBermain::query()
+            ->where(function ($query) use ($idPengguna): void {
+                $query->where('id_pengguna', $idPengguna)
+                    ->orWhere('id_teman', $idPengguna);
+            })
+            ->whereNotNull('kode_booking')
+            ->where('kode_booking', '!=', '')
+            ->orderByDesc('id')
+            ->pluck('kode_booking')
+            ->map(fn ($kode): string => trim((string) $kode))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($daftarKode->isEmpty()) {
+            return null;
+        }
+
+        foreach ($daftarKode as $kode) {
+            if ($this->jadwalBooking->periksaKodeBooking($kode, 'scan point')['valid']) {
+                return ['kode' => $kode, 'valid' => true];
+            }
+        }
+
+        return ['kode' => $daftarKode->first(), 'valid' => false];
     }
 
     /**
@@ -188,9 +234,25 @@ class TemanBermainService
             $sudahAda = TemanBermain::query()
                 ->where('id_pengguna', (string) $pengguna->id)
                 ->where('id_teman', (string) $calonTeman->id)
-                ->exists();
+                ->first();
 
-            if ($sudahAda) {
+            if ($sudahAda !== null) {
+                // Teman yang sama boleh ditambahkan lagi untuk booking baru;
+                // kode booking grupnya diperbarui agar dia tidak perlu
+                // mengetik kode baru saat scan.
+                if ((string) $sudahAda->kode_booking !== $kodeBooking) {
+                    $sudahAda->update([
+                        'kode_booking' => $kodeBooking,
+                        'kode_user' => $calonTeman->kode_user,
+                    ]);
+
+                    return [
+                        'ok' => true,
+                        'message' => 'Kode booking teman bermain diperbarui.',
+                        'teman' => $sudahAda,
+                    ];
+                }
+
                 return $this->gagal('Teman ini sudah ditambahkan.');
             }
 

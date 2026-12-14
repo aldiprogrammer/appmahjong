@@ -185,6 +185,7 @@ export default function Point({
     daftarAturan = [],
     temanBermain = [],
     daftarMain = [],
+    kodeBookingGrup = null,
     batasTeman = 3,
     kapasitasMeja = 4,
 }) {
@@ -204,11 +205,15 @@ export default function Point({
     const fileRef = useRef(null);
 
     const [kodeBooking, setKodeBooking] = useState(() => {
-        if (typeof window === 'undefined') {
-            return '';
+        if (pendingScan?.kode_booking) {
+            return String(pendingScan.kode_booking);
         }
 
-        return window.localStorage.getItem(KUNCI_KODE_BOOKING) ?? '';
+        if (typeof window === 'undefined') {
+            return kodeBookingGrup?.kode ?? '';
+        }
+
+        return window.localStorage.getItem(KUNCI_KODE_BOOKING) || kodeBookingGrup?.kode || '';
     });
     const [modalKodeTerbuka, setModalKodeTerbuka] = useState(false);
     const [memeriksaKode, setMemeriksaKode] = useState(false);
@@ -337,6 +342,26 @@ export default function Point({
             window.localStorage.setItem(KUNCI_KODE_BOOKING, kode);
         }
     };
+
+    const kodeGrup = String(kodeBookingGrup?.kode ?? '').trim();
+    const memakaiKodeGrup = kodeGrup !== '' && kodeBooking.trim().toUpperCase() === kodeGrup.toUpperCase();
+
+    useEffect(() => {
+        if (kodeGrup === '' || pendingScan?.kode_booking) {
+            return;
+        }
+
+        if (kodeBooking.trim().toUpperCase() === kodeGrup.toUpperCase()) {
+            return;
+        }
+
+        // Kalau kode dari grup teman masih berlaku, pakai otomatis supaya
+        // anggota yang ditambahkan tidak perlu mengetik ulang. Kode lama yang
+        // tersimpan di perangkat akan diperbarui. User tetap bisa menggantinya.
+        if (kodeBookingGrup?.valid || kodeBooking.trim() === '') {
+            simpanKodeBooking(kodeGrup);
+        }
+    }, [kodeGrup, kodeBookingGrup?.valid, kodeBooking, pendingScan?.kode_booking]);
 
     const pilihAturanMain = (nilai) => {
         if (!pendingScan) {
@@ -722,9 +747,11 @@ export default function Point({
                                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
                                     {aturanMain.can_change
                                         ? 'Pilih aturan main yang berlaku untuk sesi ini.'
-                                        : aturanMain.mode === 'tetap'
-                                            ? 'Aturan main sudah ditetapkan untuk meja ini.'
-                                            : 'Aturan main mengikuti pengaturan venue/meja.'}
+                                        : aturanMain.current
+                                            ? 'Aturan main sudah ditetapkan dan tidak dapat diubah.'
+                                            : aturanMain.mode === 'tetap'
+                                                ? 'Aturan main sudah ditetapkan untuk meja ini.'
+                                                : 'Aturan main mengikuti pengaturan venue/meja.'}
                                 </p>
                             </div>
                             {aturanMain.can_change && (
@@ -1044,7 +1071,7 @@ export default function Point({
                             </p>
                             {kodeBooking && (
                                 <p className="mt-1.5 text-center text-[10px] leading-relaxed text-slate-500">
-                                    Kode booking tersimpan:{' '}
+                                    Kode booking {memakaiKodeGrup ? 'dari teman bermain' : 'tersimpan'}:{' '}
                                     <span className="font-bold text-slate-700">{kodeBooking}</span>
                                     <button
                                         type="button"
@@ -1650,6 +1677,12 @@ export default function Point({
                                     maksimal <span className="font-semibold text-slate-700">30 menit</span> setelah jam
                                     main berakhir. Kode akan diingat di perangkat ini agar tidak perlu diketik ulang.
                                 </p>
+                                {kodeGrup && (
+                                    <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-100">
+                                        Kode dari teman bermain: <span className="font-bold">{kodeGrup}</span>
+                                        {kodeBookingGrup?.valid ? ' · sudah bisa dipakai' : ' · menunggu jadwal main'}
+                                    </p>
+                                )}
                             </div>
                         </div>
 

@@ -714,6 +714,7 @@ export default function HasilPoint({
     kapasitasMeja = 4,
     daftarAturan = [],
     aturanId = null,
+    aturanTerkunci = false,
 }) {
     const { flash } = usePage().props;
     const modePenilaian = ['chicken', 'pb_orama', 'mcr'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
@@ -1370,7 +1371,7 @@ export default function HasilPoint({
                                     </div>
                                 )}
 
-                                {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
+                                {!aturanTerkunci && aturanPoint?.tersedia && daftarAturan?.length > 1 && (
                                     <div className="mt-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
                                         <div className="flex items-center justify-between gap-2">
                                             <p className="block text-[10px] font-black uppercase tracking-wide text-emerald-700">
@@ -2393,7 +2394,7 @@ export default function HasilPoint({
                 </ModalShell>
             )}
 
-            {aturanPoint?.tersedia && daftarAturan?.length > 1 && (
+            {!aturanTerkunci && aturanPoint?.tersedia && daftarAturan?.length > 1 && (
                 <PilihAturanModal
                     open={modalAturanTerbuka}
                     onClose={() => setModalAturanTerbuka(false)}

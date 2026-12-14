@@ -909,6 +909,10 @@ class MahjongCombinationService
         $pungTiles = array_map(fn (array $meld): string => (string) $meld['tiles'][0], $pungs);
         $kongCount = count(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'kong'));
         $pungCount = count($pungs);
+        $pungTersembunyi = $this->jumlahPungTersembunyi($dekomposisi, $opsi);
+        // Pung yang dibentuk dari buangan membuat tangan tidak lagi tertutup,
+        // sehingga Concealed Hand tidak berlaku pada kemenangan begitu.
+        $concealedEfektif = ($opsi['concealed'] ?? false) && $pungTersembunyi === $pungCount;
         $chiCount = count($chows);
         $dragonPungs = count(array_filter($pungTiles, fn (string $tile): bool => in_array($tile, ['z5', 'z6', 'z7'], true)));
         $windPungs = count(array_filter($pungTiles, fn (string $tile): bool => in_array($tile, ['z1', 'z2', 'z3', 'z4'], true)));
@@ -984,7 +988,7 @@ class MahjongCombinationService
         if ($this->mcrPungSamaAngka($melds, 3)) {
             $fans['triple pong'] = 1;
         }
-        if (($opsi['three_concealed_pungs'] ?? false) || (($opsi['concealed'] ?? false) && $pungCount >= 3)) {
+        if (($opsi['three_concealed_pungs'] ?? false) || $pungTersembunyi >= 3) {
             $fans['three concealed pongs'] = 1;
         }
         if ($windPungs >= 3) {
@@ -1027,10 +1031,10 @@ class MahjongCombinationService
         if ($this->setiapGrupAdaTerminal($dekomposisi)) {
             $fans['outside hand'] = 1;
         }
-        if (($opsi['concealed'] ?? false) && ($opsi['self_draw'] ?? false)) {
+        if ($concealedEfektif && ($opsi['self_draw'] ?? false)) {
             $fans['fully concealed hand'] = 1;
         }
-        if (($opsi['concealed'] ?? false) && ! ($opsi['self_draw'] ?? false)) {
+        if ($concealedEfektif && ! ($opsi['self_draw'] ?? false)) {
             $fans['concealed hand'] = 1;
         }
         if (($opsi['concealed'] ?? false) && $kongCount >= 2) {
@@ -1045,7 +1049,7 @@ class MahjongCombinationService
         if (! ($opsi['concealed'] ?? false) && $kongCount >= 1) {
             $fans['melded kong'] = 1;
         }
-        if (($opsi['concealed'] ?? false) && $pungCount >= 2) {
+        if ($pungTersembunyi >= 2) {
             $fans['two concealed pongs'] = 1;
         }
 
@@ -3113,20 +3117,44 @@ class MahjongCombinationService
             }
         }
 
+        return $this->jumlahPungTersembunyi($dekomposisi, $opsi) >= 4;
+    }
+
+    /**
+     * Jumlah pung/kong yang benar-benar tertutup. Bila menang dari buangan
+     * dengan ubin terakhir membentuk pung, pung itu dianggap diklaim sehingga
+     * tidak lagi tertutup. Menang tarik sendiri tetap menghitung semua pung
+     * sebagai tertutup, termasuk pung yang dibentuk ubin terakhir.
+     *
+     * @param  array<string, mixed>  $dekomposisi
+     * @param  array<string, mixed>  $opsi
+     */
+    private function jumlahPungTersembunyi(array $dekomposisi, array $opsi): int
+    {
         if (! ($opsi['concealed'] ?? false)) {
-            return false;
+            return 0;
         }
 
+        $melds = is_array($dekomposisi['melds'] ?? null) ? $dekomposisi['melds'] : [];
+        $pungs = array_values(array_filter(
+            $melds,
+            fn (array $meld): bool => in_array($meld['type'] ?? '', ['pung', 'kong'], true),
+        ));
+
+        $jumlah = count($pungs);
         $winningTile = $opsi['winning_tile'] ?? null;
-        if ($winningTile !== null) {
-            foreach ($melds as $meld) {
-                if (($meld['type'] ?? '') === 'pung' && in_array($winningTile, $meld['tiles'] ?? [], true)) {
-                    return false;
+
+        if ($winningTile !== null && ! ($opsi['self_draw'] ?? false)) {
+            foreach ($pungs as $meld) {
+                if (in_array($winningTile, $meld['tiles'] ?? [], true)) {
+                    $jumlah--;
+
+                    break;
                 }
             }
         }
 
-        return true;
+        return max(0, $jumlah);
     }
 
     /**
