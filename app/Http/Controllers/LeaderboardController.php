@@ -18,11 +18,6 @@ class LeaderboardController extends Controller
      */
     private const PER_PAGE = 15;
 
-    /**
-     * Jumlah aturan main yang ditampilkan pada ringkasan distribusi.
-     */
-    private const BATAS_DISTRIBUSI = 6;
-
     public function index(Request $request): Response
     {
         $aturanMain = trim((string) $request->query('aturan_main', ''));
@@ -37,7 +32,6 @@ class LeaderboardController extends Controller
             'podium' => $podium,
             'klasemen' => $klasemen,
             'ringkasan' => $ringkasan,
-            'distribusiAturan' => $this->distribusiAturan(),
             'filters' => [
                 'aturan_main' => $aturanMain,
                 'search' => $search,
@@ -156,36 +150,6 @@ class LeaderboardController extends Controller
             'point_tertinggi' => (int) ($podium[0]['point'] ?? 0),
             'pemain_teratas' => (string) ($podium[0]['nama'] ?? ''),
         ];
-    }
-
-    /**
-     * Sebaran point dan pemain untuk tiap aturan main.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function distribusiAturan(): array
-    {
-        $distribusi = Rank::query()
-            ->whereNotNull('aturan_main')
-            ->where('aturan_main', '!=', '')
-            ->selectRaw('aturan_main')
-            ->selectRaw('COUNT(DISTINCT kode_user) as jumlah_pemain')
-            ->selectRaw('COALESCE(SUM(point + 0), 0) as total_point')
-            ->groupBy('aturan_main')
-            ->orderByDesc('total_point')
-            ->limit(self::BATAS_DISTRIBUSI)
-            ->get();
-
-        $tertinggi = max(1, (int) $distribusi->max('total_point'));
-
-        return $distribusi
-            ->map(fn ($item): array => [
-                'aturan_main' => trim((string) $item->aturan_main) ?: 'Tanpa aturan',
-                'jumlah_pemain' => (int) $item->jumlah_pemain,
-                'total_point' => (int) $item->total_point,
-                'persentase' => (int) round(((int) $item->total_point / $tertinggi) * 100),
-            ])
-            ->all();
     }
 
     /**
