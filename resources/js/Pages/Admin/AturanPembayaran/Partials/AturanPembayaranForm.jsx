@@ -78,6 +78,7 @@ export default function AturanPembayaranForm({
     aturanSelectRef,
     opsiBuangan = [],
     opsiZimo = [],
+    kunciAturan = false,
 }) {
     const aturanMahjongDipilih = aturanMahjongs.find((item) => String(item.id) === String(data.id_aturanmahjong));
     const adalahOrma = aturanMahjongDipilih?.sistem_penilaian === 'pb_orama';
@@ -138,6 +139,7 @@ export default function AturanPembayaranForm({
 
     return (
         <form onSubmit={onSubmit} className="space-y-5">
+            {!kunciAturan && (
             <div>
                 <label htmlFor="id_aturanmahjong" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Aturan Mahjong <span className="text-rose-500">*</span>
@@ -163,6 +165,7 @@ export default function AturanPembayaranForm({
                     <p className="mt-1 text-xs font-medium text-rose-600">{errors.id_aturanmahjong}</p>
                 )}
             </div>
+            )}
 
             <div>
                 <label htmlFor="mode_pembayaran" className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -172,7 +175,8 @@ export default function AturanPembayaranForm({
                     id="mode_pembayaran"
                     value={modePembayaran}
                     onChange={(event) => pilihMode(event.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    disabled={kunciAturan}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-50 disabled:text-slate-500"
                 >
                     <option value="hk_klasik" disabled={!adaAturanHkKlasik}>HK Klasik</option>
                     <option value="chicken" disabled={!adaAturanChicken}>Chicken Hand</option>

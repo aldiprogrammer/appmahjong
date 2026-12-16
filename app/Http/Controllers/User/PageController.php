@@ -18,6 +18,7 @@ use App\Models\Post;
 use App\Models\Settingbookingroom;
 use App\Models\Statusvoucher;
 use App\Models\Vanue;
+use App\Models\Verifikasiwhatsapp;
 use App\Models\Voucher;
 use App\Rules\NomorWhatsappBelumTerdaftar;
 use App\Services\BuktiPembayaranService;
@@ -255,6 +256,7 @@ class PageController extends Controller
 
         return Inertia::render('User/Booking', [
             'pengguna' => $pengguna,
+            'otpAktif' => Verifikasiwhatsapp::otpDiaktifkan(),
             'vanues' => $vanues,
             // Bila hanya ada satu venue aktif, halaman langsung membuka pilihan
             // meja venue tersebut tanpa melewati langkah pilih venue.
@@ -1034,6 +1036,7 @@ class PageController extends Controller
 
         return Inertia::render('User/RoomBooking', [
             'pengguna' => $pengguna,
+            'otpAktif' => Verifikasiwhatsapp::otpDiaktifkan(),
             'rooms' => $rooms,
         ]);
     }
@@ -1884,6 +1887,7 @@ class PageController extends Controller
 
         return Inertia::render('User/Profil', [
             'pengguna' => $pengguna,
+            'otpAktif' => Verifikasiwhatsapp::otpDiaktifkan(),
             'kodeQr' => $pengguna && filled($pengguna->kode_user)
                 ? (new QRCode)->render($pengguna->kode_user)
                 : null,
@@ -1924,6 +1928,12 @@ class PageController extends Controller
             'nowa.regex' => 'Format nomor WhatsApp tidak valid. Contoh: 08xxxxxxxxxx.',
         ]);
 
+        if (! Verifikasiwhatsapp::otpDiaktifkan()) {
+            throw ValidationException::withMessages([
+                'nowa' => 'Verifikasi kode OTP sedang tidak diaktifkan.',
+            ]);
+        }
+
         if (! $otp->bisaKirim($validated['nowa'])) {
             throw ValidationException::withMessages([
                 'nowa' => 'Tunggu 60 detik sebelum meminta kode OTP lagi.',
@@ -1953,7 +1963,7 @@ class PageController extends Controller
 
         $validated = $request->validate([
             'nowa' => ['required', 'string', 'max:20', 'regex:/^(\+?62|0|8)[0-9]{8,13}$/', new NomorWhatsappBelumTerdaftar($pengguna->id)],
-            'otp' => ['required', 'string', 'size:6', 'regex:/^[0-9]{6}$/'],
+            'otp' => [Verifikasiwhatsapp::otpDiaktifkan() ? 'required' : 'nullable', 'string', 'size:6', 'regex:/^[0-9]{6}$/'],
         ], [
             'nowa.regex' => 'Format nomor WhatsApp tidak valid. Contoh: 08xxxxxxxxxx.',
             'otp.required' => 'Kode OTP wajib diisi.',
@@ -1961,7 +1971,7 @@ class PageController extends Controller
             'otp.regex' => 'Kode OTP harus terdiri dari 6 angka.',
         ]);
 
-        if (! $otp->verifikasiKode($validated['nowa'], $validated['otp'])) {
+        if (Verifikasiwhatsapp::otpDiaktifkan() && ! $otp->verifikasiKode($validated['nowa'], (string) ($validated['otp'] ?? ''))) {
             throw ValidationException::withMessages([
                 'otp' => 'Kode OTP salah atau sudah kedaluwarsa. Minta kode baru jika perlu.',
             ]);

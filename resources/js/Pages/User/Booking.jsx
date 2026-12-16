@@ -284,7 +284,7 @@ function BookingSkeleton() {
 }
 
 // mejas/jamMains/hargas/bookedSlots/settingBookingRooms/vouchers/paketHargas sengaja di-default agar aman saat deferred (belum dimuat).
-export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mejas = [], jamMains = [], hargas = [], bookedSlots = [], settingBookingRooms = [], vouchers = [], paketHargas = [] }) {
+export default function Booking({ pengguna, otpAktif = true, vanues = [], vanueAwalId = null, mejas = [], jamMains = [], hargas = [], bookedSlots = [], settingBookingRooms = [], vouchers = [], paketHargas = [] }) {
     // Default destrukturisasi menyembunyikan undefined, cek status deferred via page props.
     const deferredKeys = ['mejas', 'jamMains', 'hargas', 'bookedSlots', 'settingBookingRooms', 'vouchers', 'paketHargas'];
     const pageProps = usePage().props;
@@ -1406,7 +1406,7 @@ export default function Booking({ pengguna, vanues = [], vanueAwalId = null, mej
                 )}
             </form>
 
-            {pengguna && ! pengguna.nowa && <ModalWhatsapp />}
+            {pengguna && ! pengguna.nowa && <ModalWhatsapp otpAktif={otpAktif} />}
         </>
     );
 }

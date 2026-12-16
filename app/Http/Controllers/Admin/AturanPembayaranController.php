@@ -62,7 +62,7 @@ class AturanPembayaranController extends Controller
         });
 
         return redirect()
-            ->route('admin.aturan-pembayarans.index')
+            ->back()
             ->with('success', 'Aturan pembayaran poin berhasil ditambahkan.');
     }
 
@@ -79,7 +79,7 @@ class AturanPembayaranController extends Controller
         });
 
         return redirect()
-            ->route('admin.aturan-pembayarans.index')
+            ->back()
             ->with('success', 'Aturan pembayaran poin berhasil diperbarui.');
     }
 

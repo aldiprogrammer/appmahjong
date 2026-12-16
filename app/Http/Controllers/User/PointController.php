@@ -7,6 +7,7 @@ use App\Models\Aturanmahjong;
 use App\Models\Booking;
 use App\Models\MahjongScan;
 use App\Models\Meja;
+use App\Models\Pengaturanscanpoint;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use App\Services\AturanFaanService;
@@ -99,6 +100,10 @@ class PointController extends Controller
             'kodeBookingGrup' => $this->temanBermain->kodeBookingGrup($pengguna),
             'batasTeman' => TemanBermainService::BATAS_MAKSIMAL,
             'kapasitasMeja' => TemanBermainService::KAPASITAS_MEJA,
+            'pengaturanScanPoint' => [
+                'wajib_kode_booking' => Pengaturanscanpoint::wajibKodeBooking(),
+                'toleransi_menit' => Pengaturanscanpoint::toleransiMenit(),
+            ],
         ], $this->propsPenilaian($pendingScan, $pengguna)));
     }
 
@@ -138,7 +143,8 @@ class PointController extends Controller
 
         $validated = $this->validasiScan($request, $pengguna, true);
 
-        $pemeriksaanKode = $this->jadwalBooking->periksaKodeBooking((string) $validated['kode_booking']);
+        $kodeBooking = trim((string) ($validated['kode_booking'] ?? ''));
+        $pemeriksaanKode = $this->periksaKodeBookingScan($kodeBooking);
 
         if (! $pemeriksaanKode['valid']) {
             return back()
@@ -146,9 +152,9 @@ class PointController extends Controller
                 ->withInput();
         }
 
-        $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
+        $bookingScan = $kodeBooking !== '' ? $this->jadwalBooking->bookingAktif($kodeBooking) : null;
         $scanSebelumnya = $this->pendingScan($pengguna);
-        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, $kodeBooking);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -181,9 +187,9 @@ class PointController extends Controller
 
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
-            'kode_booking' => (string) $validated['kode_booking'],
+            'kode_booking' => $kodeBooking,
             'id_aturanmahjong' => $this->idAturanScanBaru($scanSebelumnya, $aturanScan, $bookingScan),
-            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']),
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, $kodeBooking),
             'image_path' => $urlGambar,
             'tiles' => $analisa['tiles'],
             'combinations' => $analisa['combinations'],
@@ -218,7 +224,9 @@ class PointController extends Controller
         }
 
         $validated = $this->validasiScan($request, $pengguna, false);
-        $pemeriksaanKode = $this->jadwalBooking->periksaKodeBooking((string) $validated['kode_booking']);
+
+        $kodeBooking = trim((string) ($validated['kode_booking'] ?? ''));
+        $pemeriksaanKode = $this->periksaKodeBookingScan($kodeBooking);
 
         if (! $pemeriksaanKode['valid']) {
             return back()
@@ -226,9 +234,9 @@ class PointController extends Controller
                 ->withInput();
         }
 
-        $bookingScan = $this->jadwalBooking->bookingAktif((string) $validated['kode_booking']);
+        $bookingScan = $kodeBooking !== '' ? $this->jadwalBooking->bookingAktif($kodeBooking) : null;
         $scanSebelumnya = $this->pendingScan($pengguna);
-        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']);
+        $aturanScan = $this->aturanScanUntukScanBaru($scanSebelumnya, $bookingScan, $kodeBooking);
 
         if (! $this->aturanFaan->terkonfigurasi($aturanScan)) {
             return back()
@@ -246,9 +254,9 @@ class PointController extends Controller
 
         MahjongScan::create(array_merge([
             'id_pengguna' => (string) $pengguna->id,
-            'kode_booking' => (string) $validated['kode_booking'],
+            'kode_booking' => $kodeBooking,
             'id_aturanmahjong' => $this->idAturanScanBaru($scanSebelumnya, $aturanScan, $bookingScan),
-            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, (string) $validated['kode_booking']),
+            'aturan_main' => $this->aturanMainScanBaru($scanSebelumnya, $bookingScan, $kodeBooking),
             'image_path' => null,
             'tiles' => [],
             'combinations' => [],
@@ -283,6 +291,16 @@ class PointController extends Controller
             ], 401);
         }
 
+        $wajibKode = Pengaturanscanpoint::wajibKodeBooking();
+        $kodeBooking = trim((string) $request->input('kode_booking', ''));
+
+        if (! $wajibKode && $kodeBooking === '') {
+            return response()->json([
+                'valid' => true,
+                'message' => 'Scan point dapat dilakukan tanpa kode booking.',
+            ]);
+        }
+
         $validated = $request->validate([
             'kode_booking' => ['required', 'string', 'max:50'],
         ], [
@@ -292,6 +310,31 @@ class PointController extends Controller
         $hasil = $this->jadwalBooking->periksaKodeBooking($validated['kode_booking']);
 
         return response()->json($hasil, $hasil['valid'] ? 200 : 422);
+    }
+
+    /**
+     * Kode booking hanya diwajibkan bila diaktifkan admin. Saat mode langsung
+     * scan, kode kosong dilewati dan kode yang tetap dikirim tetap diperiksa.
+     *
+     * @return array{valid: bool, message: string}
+     */
+    private function periksaKodeBookingScan(string $kodeBooking): array
+    {
+        if ($kodeBooking === '') {
+            if (Pengaturanscanpoint::wajibKodeBooking()) {
+                return [
+                    'valid' => false,
+                    'message' => 'Kode booking wajib diisi sebelum scan point.',
+                ];
+            }
+
+            return [
+                'valid' => true,
+                'message' => 'Scan point dapat dilakukan tanpa kode booking.',
+            ];
+        }
+
+        return $this->jadwalBooking->periksaKodeBooking($kodeBooking);
     }
 
     public function perbaruiKartu(Request $request, MahjongScan $scan): RedirectResponse
@@ -1283,7 +1326,9 @@ class PointController extends Controller
     {
         $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
         $aturan = [
-            'kode_booking' => ['required', 'string', 'max:50'],
+            'kode_booking' => Pengaturanscanpoint::wajibKodeBooking()
+                ? ['required', 'string', 'max:50']
+                : ['nullable', 'string', 'max:50'],
             'seat_wind' => ['required', 'string', 'in:z1,z2,z3,z4'],
             'round_wind' => ['nullable', 'string', 'in:z1,z2,z3,z4'],
             'self_draw' => ['nullable', 'boolean'],

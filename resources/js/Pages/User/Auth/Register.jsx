@@ -37,7 +37,7 @@ function ShieldIcon() {
 
 const labelClass = 'mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500';
 
-export default function Register() {
+export default function Register({ otpAktif = true }) {
     const [showPassword, setShowPassword] = useState(false);
     const [otpTerkirim, setOtpTerkirim] = useState(false);
     const [detikCooldown, setDetikCooldown] = useState(0);
@@ -194,30 +194,36 @@ export default function Register() {
                             <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.nowa || otpErrors.nowa}</p>
                         )}
 
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <button
-                                type="button"
-                                onClick={kirimOtp}
-                                disabled={processing || mengirimOtp || detikCooldown > 0}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {mengirimOtp
-                                    ? 'Mengirim...'
-                                    : detikCooldown > 0
-                                        ? `Kirim ulang OTP (${detikCooldown}s)`
-                                        : otpTerkirim
-                                            ? 'Kirim ulang OTP'
-                                            : 'Kirim kode OTP'}
-                            </button>
-                            {otpTerkirim && (
-                                <span className="text-[11px] font-medium text-emerald-700">
-                                    Kode dikirim ke WhatsApp Anda
-                                </span>
-                            )}
-                        </div>
+                        {otpAktif ? (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={kirimOtp}
+                                    disabled={processing || mengirimOtp || detikCooldown > 0}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {mengirimOtp
+                                        ? 'Mengirim...'
+                                        : detikCooldown > 0
+                                            ? `Kirim ulang OTP (${detikCooldown}s)`
+                                            : otpTerkirim
+                                                ? 'Kirim ulang OTP'
+                                                : 'Kirim kode OTP'}
+                                </button>
+                                {otpTerkirim && (
+                                    <span className="text-[11px] font-medium text-emerald-700">
+                                        Kode dikirim ke WhatsApp Anda
+                                    </span>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                                Verifikasi kode OTP sedang tidak diaktifkan. Nomor WhatsApp langsung disimpan tanpa kode OTP.
+                            </p>
+                        )}
                     </div>
 
-                    {otpTerkirim && (
+                    {otpAktif && otpTerkirim && (
                         <div>
                             <label htmlFor="otp" className={labelClass}>
                                 Kode OTP WhatsApp
@@ -291,7 +297,7 @@ export default function Register() {
 
                     <button
                         type="submit"
-                        disabled={processing || !otpTerkirim}
+                        disabled={processing || (otpAktif && !otpTerkirim)}
                         className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {processing ? (
@@ -315,7 +321,9 @@ export default function Register() {
                             <ShieldIcon />
                         </span>
                         <p className="text-[11px] leading-relaxed text-amber-800">
-                            Gunakan nomor WhatsApp aktif. Nomor diverifikasi dengan kode OTP, lalu dipakai bersama email untuk masuk ke akunmu.
+                            {otpAktif
+                                ? 'Gunakan nomor WhatsApp aktif. Nomor diverifikasi dengan kode OTP, lalu dipakai bersama email untuk masuk ke akunmu.'
+                                : 'Gunakan nomor WhatsApp aktif. Nomor langsung disimpan tanpa kode OTP, lalu dipakai bersama email untuk masuk ke akunmu.'}
                         </p>
                     </div>
                 </form>

@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
  * maupun bergabung ke room booking. Nomor diverifikasi lewat kode OTP
  * WhatsApp dengan alur yang sama seperti register manual.
  */
-export default function ModalWhatsapp({ nilaiAwal = '' }) {
+export default function ModalWhatsapp({ nilaiAwal = '', otpAktif = true }) {
     const [otpTerkirim, setOtpTerkirim] = useState(false);
     const [detikCooldown, setDetikCooldown] = useState(0);
     const { data, setData, post, processing, errors } = useForm({ nowa: nilaiAwal, otp: '' });
@@ -77,7 +77,7 @@ export default function ModalWhatsapp({ nilaiAwal = '' }) {
                         Lengkapi Nomor WhatsApp
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-emerald-100">
-                        Nomor WhatsApp wajib diisi dan diverifikasi kode OTP sebelum kamu bisa booking meja. Kami memakainya untuk menghubungi kamu terkait booking dan pembayaran.
+                        Nomor WhatsApp wajib diisi{otpAktif ? ' dan diverifikasi kode OTP' : ''} sebelum kamu bisa booking meja. Kami memakainya untuk menghubungi kamu terkait booking dan pembayaran.
                     </p>
                 </div>
 
@@ -112,30 +112,36 @@ export default function ModalWhatsapp({ nilaiAwal = '' }) {
                             <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.nowa || otpErrors.nowa}</p>
                         )}
 
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <button
-                                type="button"
-                                onClick={kirimOtp}
-                                disabled={processing || mengirimOtp || detikCooldown > 0 || data.nowa.trim() === ''}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-                            >
-                                {mengirimOtp
-                                    ? 'Mengirim...'
-                                    : detikCooldown > 0
-                                        ? `Kirim ulang OTP (${detikCooldown}s)`
-                                        : otpTerkirim
-                                            ? 'Kirim ulang OTP'
-                                            : 'Kirim kode OTP'}
-                            </button>
-                            {otpTerkirim && (
-                                <span className="text-[11px] font-medium text-emerald-700">
-                                    Kode dikirim ke WhatsApp Anda
-                                </span>
-                            )}
-                        </div>
+                        {otpAktif ? (
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={kirimOtp}
+                                    disabled={processing || mengirimOtp || detikCooldown > 0 || data.nowa.trim() === ''}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {mengirimOtp
+                                        ? 'Mengirim...'
+                                        : detikCooldown > 0
+                                            ? `Kirim ulang OTP (${detikCooldown}s)`
+                                            : otpTerkirim
+                                                ? 'Kirim ulang OTP'
+                                                : 'Kirim kode OTP'}
+                                </button>
+                                {otpTerkirim && (
+                                    <span className="text-[11px] font-medium text-emerald-700">
+                                        Kode dikirim ke WhatsApp Anda
+                                    </span>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                                Verifikasi kode OTP sedang tidak diaktifkan. Nomor WhatsApp langsung disimpan tanpa kode OTP.
+                            </p>
+                        )}
                     </div>
 
-                    {otpTerkirim && (
+                    {otpAktif && otpTerkirim && (
                         <div>
                             <label htmlFor="otp-booking" className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
                                 Kode OTP WhatsApp
@@ -164,10 +170,10 @@ export default function ModalWhatsapp({ nilaiAwal = '' }) {
 
                     <button
                         type="submit"
-                        disabled={processing || !otpTerkirim || data.otp.length !== 6}
+                        disabled={processing || (otpAktif && (!otpTerkirim || data.otp.length !== 6))}
                         className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {processing ? 'Menyimpan...' : 'Verifikasi & Lanjutkan'}
+                        {processing ? 'Menyimpan...' : otpAktif ? 'Verifikasi & Lanjutkan' : 'Simpan & Lanjutkan'}
                     </button>
 
                     <Link

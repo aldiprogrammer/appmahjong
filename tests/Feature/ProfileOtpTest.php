@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Pengguna;
+use App\Models\Verifikasiwhatsapp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -103,6 +104,44 @@ class ProfileOtpTest extends TestCase
 
         $response->assertSessionHasErrors([
             'nowa' => 'Format nomor WhatsApp tidak valid. Contoh: 08xxxxxxxxxx.',
+        ]);
+        Http::assertNothingSent();
+    }
+
+    public function test_profil_menyimpan_nomor_tanpa_otp_saat_kode_otp_nonaktif(): void
+    {
+        Verifikasiwhatsapp::create([
+            'nowa' => '08111111111',
+            'token' => 'token-aktif',
+            'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+            'otp_aktif' => false,
+        ]);
+        $pengguna = $this->buatPengguna();
+
+        $response = $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post('/profil/whatsapp', ['nowa' => '08123456789']);
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success', 'Nomor WhatsApp berhasil disimpan.');
+        $this->assertSame('08123456789', $pengguna->refresh()->nowa);
+    }
+
+    public function test_kirim_otp_profil_ditolak_saat_kode_otp_nonaktif(): void
+    {
+        Verifikasiwhatsapp::create([
+            'nowa' => '08111111111',
+            'token' => 'token-aktif',
+            'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+            'otp_aktif' => false,
+        ]);
+        $this->fakeFonnte();
+        $pengguna = $this->buatPengguna();
+
+        $response = $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post('/profil/whatsapp/otp', ['nowa' => '08123456789']);
+
+        $response->assertSessionHasErrors([
+            'nowa' => 'Verifikasi kode OTP sedang tidak diaktifkan.',
         ]);
         Http::assertNothingSent();
     }

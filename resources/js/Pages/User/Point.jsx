@@ -189,6 +189,7 @@ export default function Point({
     kodeBookingGrup = null,
     batasTeman = 3,
     kapasitasMeja = 4,
+    pengaturanScanPoint = null,
 }) {
     const { flash, errors } = usePage().props;
     const modePenilaian = ['chicken', 'pb_orama', 'mcr'].includes(aturanPoint?.mode) ? aturanPoint.mode : 'hk';
@@ -203,6 +204,8 @@ export default function Point({
                     : 'Chicken Hand';
     const satuanNilai = modePenilaian === 'pb_orama' ? 'point' : 'faan';
     const totalPembayaranPending = pembayaranPratinjau?.total ?? 0;
+    const wajibKodeBooking = pengaturanScanPoint?.wajib_kode_booking ?? true;
+    const toleransiMenit = Number(pengaturanScanPoint?.toleransi_menit ?? 30);
     const fileRef = useRef(null);
 
     const [kodeBooking, setKodeBooking] = useState(() => {
@@ -498,8 +501,24 @@ export default function Point({
     const lanjutDenganKode = async (kode, tujuan = 'foto') => {
         const kodeBersih = kode.trim();
 
-        if (!kodeBersih) {
+        if (kodeBersih === '' && wajibKodeBooking) {
             setGalatKode('Kode booking wajib diisi sebelum scan point.');
+
+            return;
+        }
+
+        if (kodeBersih === '' && !wajibKodeBooking) {
+            setModalKodeTerbuka(false);
+
+            if (tujuan === 'manual') {
+                router.post('/point/scan/manual', {
+                    kode_booking: '',
+                    ...dataOpsi(),
+                    ...metadataKemenangan(),
+                }, { preserveScroll: true });
+            } else {
+                setTimeout(() => fileRef.current?.click(), 0);
+            }
 
             return;
         }
@@ -538,6 +557,13 @@ export default function Point({
     };
 
     const bukaScan = () => {
+        if (!wajibKodeBooking) {
+            setTujuanScan('foto');
+            lanjutDenganKode('', 'foto');
+
+            return;
+        }
+
         const kode = kodeBooking.trim();
 
         if (!kode) {
@@ -552,6 +578,13 @@ export default function Point({
 
     const mulaiManual = () => {
         if (!aturanPoint?.tersedia || !seatWind || !pemenangId) {
+            return;
+        }
+
+        if (!wajibKodeBooking) {
+            setTujuanScan('manual');
+            lanjutDenganKode('', 'manual');
+
             return;
         }
 
@@ -581,7 +614,7 @@ export default function Point({
             return;
         }
 
-        if (!kodeBooking.trim()) {
+        if (!kodeBooking.trim() && wajibKodeBooking) {
             event.target.value = '';
             bukaModalKode('foto');
 
@@ -598,7 +631,10 @@ export default function Point({
 
         const formData = new FormData();
         formData.append('image', file);
-        formData.append('kode_booking', kodeBooking.trim());
+
+        if (wajibKodeBooking && kodeBooking.trim() !== '') {
+            formData.append('kode_booking', kodeBooking.trim());
+        }
 
         Object.entries({ ...dataOpsi(), ...metadataKemenangan() }).forEach(([kunci, nilai]) => {
             if (nilai !== null && nilai !== undefined && nilai !== '') {
@@ -1083,7 +1119,7 @@ export default function Point({
                                 Pastikan seluruh kartu terlihat jelas, tidak terpotong, dan pencahayaan cukup.
                                 Hasil faan dapat dikoreksi di halaman tersendiri setelah scan.
                             </p>
-                            {kodeBooking && (
+                            {wajibKodeBooking && kodeBooking && (
                                 <p className="mt-1.5 text-center text-[10px] leading-relaxed text-slate-500">
                                     Kode booking {memakaiKodeGrup ? 'dari teman bermain' : 'tersimpan'}:{' '}
                                     <span className="font-bold text-slate-700">{kodeBooking}</span>
@@ -1677,7 +1713,7 @@ export default function Point({
                 />
             )}
 
-            {modalKodeTerbuka && (
+            {modalKodeTerbuka && wajibKodeBooking && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center">
                     <form onSubmit={lanjutkanScan} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
                         <div className="flex items-start gap-3">
@@ -1688,7 +1724,7 @@ export default function Point({
                                 <h2 className="text-sm font-bold text-slate-900">Masukkan Kode Booking</h2>
                                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
                                     Scan point hanya bisa dilakukan pada hari booking, mulai jam main dimulai sampai
-                                    maksimal <span className="font-semibold text-slate-700">30 menit</span> setelah jam
+                                    maksimal <span className="font-semibold text-slate-700">{toleransiMenit} menit</span> setelah jam
                                     main berakhir. Kode akan diingat di perangkat ini agar tidak perlu diketik ulang.
                                 </p>
                                 {kodeGrup && (

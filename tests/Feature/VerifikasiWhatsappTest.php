@@ -134,6 +134,51 @@ class VerifikasiWhatsappTest extends TestCase
         $this->assertSame('token-baru', Verifikasiwhatsapp::tokenAktif());
     }
 
+    public function test_admin_bisa_mengatur_kode_otp_aktif_atau_nonaktif(): void
+    {
+        $this->masukSebagai($this->buatAdmin())
+            ->post('/admin/verifikasi-whatsapps', [
+                'nowa' => '08123456789',
+                'token' => 'token-baru',
+                'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+                'otp_aktif' => false,
+            ])
+            ->assertSessionHas('success', 'Verifikasi WhatsApp berhasil ditambahkan.');
+
+        $this->assertDatabaseHas('verifikasiwhatsapps', [
+            'nowa' => '08123456789',
+            'otp_aktif' => false,
+        ]);
+        $this->assertFalse(Verifikasiwhatsapp::otpDiaktifkan());
+    }
+
+    public function test_kode_otp_mengikuti_data_yang_berstatus_aktif(): void
+    {
+        Verifikasiwhatsapp::create([
+            'nowa' => '08111111111',
+            'token' => 'token-lama',
+            'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+            'otp_aktif' => false,
+        ]);
+        Verifikasiwhatsapp::create([
+            'nowa' => '08222222222',
+            'token' => 'token-baru',
+            'status' => Verifikasiwhatsapp::STATUS_NONAKTIF,
+            'otp_aktif' => true,
+        ]);
+
+        $this->assertFalse(Verifikasiwhatsapp::otpDiaktifkan());
+
+        Verifikasiwhatsapp::query()
+            ->where('token', 'token-baru')
+            ->update(['status' => Verifikasiwhatsapp::STATUS_AKTIF]);
+        Verifikasiwhatsapp::query()
+            ->where('token', 'token-lama')
+            ->update(['status' => Verifikasiwhatsapp::STATUS_NONAKTIF]);
+
+        $this->assertTrue(Verifikasiwhatsapp::otpDiaktifkan());
+    }
+
     public function test_admin_bisa_mengubah_dan_menghapus_data_verifikasi(): void
     {
         $tokenLama = Verifikasiwhatsapp::create([

@@ -111,6 +111,7 @@ class PbOrmaAdjustablePaymentTest extends TestCase
         $aturan = $this->aturanOrma();
 
         $this->withSession(['admin_id' => 1])
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', [
                 'id_aturanmahjong' => $aturan->id,
                 'nama' => 'ORAMA fleksibel',

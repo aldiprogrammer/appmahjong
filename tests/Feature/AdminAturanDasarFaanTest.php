@@ -83,6 +83,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 1,
@@ -103,6 +104,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 3,
@@ -120,6 +122,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 3,
@@ -145,6 +148,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 3,
@@ -163,6 +167,7 @@ class AdminAturanDasarFaanTest extends TestCase
     public function test_field_wajib_diisi(): void
     {
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [])
             ->assertSessionHasErrors([
                 'id_aturanmahjong' => 'Aturan mahjong wajib dipilih.',
@@ -176,6 +181,7 @@ class AdminAturanDasarFaanTest extends TestCase
     public function test_aturan_mahjong_yang_tidak_ada_ditolak(): void
     {
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => 999,
                 'minimal_faan' => 1,
@@ -193,6 +199,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => -1,
@@ -210,6 +217,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 1,
@@ -227,6 +235,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->post('/admin/aturan-dasar-faans', [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 3,
@@ -246,6 +255,7 @@ class AdminAturanDasarFaanTest extends TestCase
         $aturanDasarFaan = $this->buatAturanDasarFaan($aturanMahjong);
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->put("/admin/aturan-dasar-faans/{$aturanDasarFaan->id}", [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 2,
@@ -269,6 +279,7 @@ class AdminAturanDasarFaanTest extends TestCase
         ]);
 
         $this->admin()
+            ->from(route('admin.aturan-dasar-faans.index'))
             ->put("/admin/aturan-dasar-faans/{$aturanDasarFaan->id}", [
                 'id_aturanmahjong' => $aturanMahjong->id,
                 'minimal_faan' => 3,

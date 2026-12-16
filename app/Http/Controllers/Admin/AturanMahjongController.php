@@ -25,6 +25,7 @@ class AturanMahjongController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $aturanMahjongs = Aturanmahjong::query()
+            ->withCount('faanHands')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('kode', 'like', "%{$search}%")
@@ -44,11 +45,153 @@ class AturanMahjongController extends Controller
         ]);
     }
 
+    public function show(Aturanmahjong $aturanMahjong): Response
+    {
+        $aturanMahjong->load([
+            'aturanDasarFaans' => fn ($query) => $query->orderBy('id'),
+            'faanHands' => fn ($query) => $query->with('kategoriFaan:id,nama')->orderBy('id'),
+            'aturanPembayarans' => fn ($query) => $query->orderByDesc('is_active')->orderByDesc('id'),
+        ]);
+
+        $dasar = $aturanMahjong->aturanDasarFaans->first();
+        $pembayaran = $aturanMahjong->aturanPembayarans->first();
+
+        $faanHands = $aturanMahjong->faanHands
+            ->map(fn (Faanhand $faanHand): array => [
+                'id' => $faanHand->id,
+                'kode' => trim((string) $faanHand->kode) !== '' ? (string) $faanHand->kode : '-',
+                'nama' => trim((string) $faanHand->nama_faan) !== '' ? (string) $faanHand->nama_faan : (string) $faanHand->inggris,
+                'inggris' => (string) $faanHand->inggris,
+                'label_hasil' => (string) ($faanHand->label_hasil ?? ''),
+                'kategori' => trim((string) $faanHand->kategoriFaan?->nama) !== '' ? (string) $faanHand->kategoriFaan?->nama : 'Lainnya',
+                'faan' => (int) $faanHand->faan,
+                'faan_asli' => $faanHand->faan_asli !== null ? (int) $faanHand->faan_asli : null,
+                'point_pakai_joker' => $faanHand->point_pakai_joker !== null ? (int) $faanHand->point_pakai_joker : null,
+                'is_active' => (bool) $faanHand->is_active,
+                'per_kejadian' => (bool) $faanHand->per_kejadian,
+                'kelompok_eksklusif' => (string) ($faanHand->kelompok_eksklusif ?? ''),
+                'pola_kartu' => (string) ($faanHand->pola_kartu ?? ''),
+            ])
+            ->values();
+
+        $grupFaan = $faanHands
+            ->groupBy('kategori')
+            ->sortKeys()
+            ->map(fn ($items, string $kategori): array => [
+                'kategori' => $kategori,
+                'jumlah' => $items->count(),
+                'items' => $items->values()->all(),
+            ])
+            ->values()
+            ->all();
+
+        return Inertia::render('Admin/AturanMahjong/Show', [
+            'aturan' => [
+                'id' => $aturanMahjong->id,
+                'kode' => $aturanMahjong->kode,
+                'nama_aturan' => $aturanMahjong->nama_aturan,
+                'sistem_penilaian' => $aturanMahjong->sistem_penilaian,
+                'is_active' => (bool) $aturanMahjong->is_active,
+            ],
+            'dasar' => $dasar === null ? null : [
+                'id' => $dasar->id,
+                'minimal_faan' => (int) $dasar->minimal_faan,
+                'batas_faan' => (int) $dasar->batas_faan,
+                'hitung_kelipatan' => (bool) $dasar->hitung_kelipatan,
+                'poin_dasar' => (int) $dasar->poin_dasar,
+                'pangkat' => (float) $dasar->pangkat,
+                'faan_dasar' => (int) $dasar->faan_dasar,
+                'minimal_point' => (int) $dasar->minimal_point,
+                'maksimal_point' => $dasar->maksimal_point !== null ? (int) $dasar->maksimal_point : null,
+            ],
+            'pembayaran' => $pembayaran === null ? null : [
+                'id' => $pembayaran->id,
+                'nama' => $pembayaran->nama,
+                'kode' => $pembayaran->kode,
+                'mode_pembayaran' => $pembayaran->mode_pembayaran,
+                'pola_buangan' => $pembayaran->pola_buangan,
+                'pola_zimo' => $pembayaran->pola_zimo,
+                'kali_tarik_sendiri' => (int) $pembayaran->kali_tarik_sendiri,
+                'tetap_tarik_sendiri' => (int) $pembayaran->tetap_tarik_sendiri,
+                'kali_pembuang' => (int) $pembayaran->kali_pembuang,
+                'tetap_pembuang' => (int) $pembayaran->tetap_pembuang,
+                'kali_lainnya' => (int) $pembayaran->kali_lainnya,
+                'tetap_lainnya' => (int) $pembayaran->tetap_lainnya,
+                'orama_kali_zimo' => (int) $pembayaran->orama_kali_zimo,
+                'orama_kali_makan_buangan' => (int) $pembayaran->orama_kali_makan_buangan,
+                'orama_kali_lainnya' => (int) $pembayaran->orama_kali_lainnya,
+                'is_active' => (bool) $pembayaran->is_active,
+            ],
+            'opsiBuangan' => $this->opsiPola(Aturanpembayaran::POLA_BUANGAN),
+            'opsiZimo' => $this->opsiPola(Aturanpembayaran::POLA_ZIMO),
+            'grupFaan' => $grupFaan,
+            'menggunakanJoker' => $aturanMahjong->sistem_penilaian === MahjongCombinationService::MODE_PB_ORAMA
+                || $faanHands->contains(fn (array $item): bool => $item['point_pakai_joker'] !== null),
+            'ringkasan' => [
+                'total_faan' => $faanHands->count(),
+                'faan_aktif' => $faanHands->where('is_active', true)->count(),
+                'jumlah_kategori' => count($grupFaan),
+                'faan_tertinggi' => (int) ($faanHands->max('faan') ?? 0),
+            ],
+        ]);
+    }
+
     public function kodeBaru(): JsonResponse
     {
         return response()->json([
             'kode' => $this->kodeMahjongBaru(),
         ]);
+    }
+
+    /**
+     * Perbarui nilai faan dan point joker langsung dari halaman detail aturan.
+     */
+    public function updateFaan(Request $request, Aturanmahjong $aturanMahjong): RedirectResponse
+    {
+        $validated = $request->validate([
+            'faan' => ['required', 'array'],
+            'faan.*.id' => ['required', 'integer', Rule::exists('faanhands', 'id')],
+            'faan.*.faan' => ['required', 'integer', 'min:0', 'max:999'],
+            'faan.*.point_pakai_joker' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'faan.*.is_active' => ['nullable', 'boolean'],
+        ], [
+            'faan.required' => 'Daftar faan wajib diisi.',
+            'faan.*.id.exists' => 'Faan hand yang dipilih tidak ditemukan.',
+            'faan.*.faan.required' => 'Nilai faan wajib diisi.',
+            'faan.*.faan.integer' => 'Nilai faan harus berupa angka bulat.',
+            'faan.*.faan.min' => 'Nilai faan tidak boleh kurang dari 0.',
+            'faan.*.faan.max' => 'Nilai faan maksimal 999.',
+            'faan.*.point_pakai_joker.integer' => 'Point pakai joker harus berupa angka bulat.',
+            'faan.*.point_pakai_joker.min' => 'Point pakai joker tidak boleh kurang dari 0.',
+        ]);
+
+        $faanHands = Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturanMahjong->id)
+            ->whereIn('id', collect($validated['faan'])->pluck('id')->map(fn ($id): int => (int) $id)->all())
+            ->get()
+            ->keyBy('id');
+
+        DB::transaction(function () use ($validated, $faanHands): void {
+            foreach ($validated['faan'] as $item) {
+                $faanHand = $faanHands->get((int) $item['id']);
+
+                if ($faanHand === null) {
+                    continue;
+                }
+
+                $joker = $item['point_pakai_joker'] ?? null;
+
+                $faanHand->update([
+                    'faan' => (string) max(0, (int) $item['faan']),
+                    'point_pakai_joker' => $joker === null || $joker === '' ? null : max(0, (int) $joker),
+                    'is_active' => (bool) ($item['is_active'] ?? false),
+                ]);
+            }
+        });
+
+        return redirect()
+            ->back()
+            ->with('success', 'Nilai faan berhasil diperbarui.');
     }
 
     /**

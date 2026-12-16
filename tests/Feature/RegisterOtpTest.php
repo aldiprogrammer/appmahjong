@@ -210,6 +210,43 @@ class RegisterOtpTest extends TestCase
             && $request->hasHeader('Authorization', 'token-rahasia'));
     }
 
+    public function test_register_tanpa_otp_saat_kode_otp_nonaktif(): void
+    {
+        Verifikasiwhatsapp::create([
+            'nowa' => '08111111111',
+            'token' => 'token-aktif',
+            'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+            'otp_aktif' => false,
+        ]);
+
+        $response = $this->post('/register', $this->payloadBaru());
+
+        $response->assertRedirect(route('home'));
+        $response->assertSessionHas('success');
+        $this->assertDatabaseHas('penggunas', [
+            'email' => 'budi@example.com',
+            'nowa' => '08123456789',
+        ]);
+    }
+
+    public function test_kirim_otp_ditolak_saat_kode_otp_nonaktif(): void
+    {
+        Verifikasiwhatsapp::create([
+            'nowa' => '08111111111',
+            'token' => 'token-aktif',
+            'status' => Verifikasiwhatsapp::STATUS_AKTIF,
+            'otp_aktif' => false,
+        ]);
+        $this->fakeFonnte();
+
+        $response = $this->post('/register/otp/kirim', ['nowa' => '08123456789']);
+
+        $response->assertSessionHasErrors([
+            'nowa' => 'Verifikasi kode OTP sedang tidak diaktifkan.',
+        ]);
+        Http::assertNothingSent();
+    }
+
     public function test_kirim_otp_dibatasi_saat_masih_dalam_cooldown(): void
     {
         $this->fakeFonnte();

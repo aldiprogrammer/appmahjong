@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\Pengaturanscanpoint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Throwable;
@@ -14,9 +15,12 @@ use Throwable;
 class BookingJadwalService
 {
     /**
-     * Toleransi setelah jam main berakhir.
+     * Toleransi bawaan setelah jam main berakhir.
+     *
+     * @deprecated Gunakan Pengaturanscanpoint::toleransiMenit() agar mengikuti
+     *             pengaturan admin.
      */
-    public const TOLERANSI_MENIT = 30;
+    public const TOLERANSI_MENIT = Pengaturanscanpoint::TOLERANSI_MENIT_DEFAULT;
 
     private const ZONA_WAKTU = 'Asia/Jakarta';
 
@@ -28,6 +32,7 @@ class BookingJadwalService
     public function periksaKodeBooking(string $kodeBooking, string $aktivitas = 'scan point'): array
     {
         $kodeBooking = trim($kodeBooking);
+        $toleransiMenit = Pengaturanscanpoint::toleransiMenit();
 
         $bookings = Booking::query()
             ->where('kode_booking', $kodeBooking)
@@ -54,7 +59,7 @@ class BookingJadwalService
             $tanggalMain = Carbon::parse((string) $booking->tgl_main, self::ZONA_WAKTU)->startOfDay();
             $jamSelesai = substr((string) $booking->jam_selesai, 0, 5);
             $batasBerlaku = Carbon::parse($tanggalMain->toDateString().' '.$jamSelesai, self::ZONA_WAKTU)
-                ->addMinutes(self::TOLERANSI_MENIT);
+                ->addMinutes($toleransiMenit);
 
             // Kode baru berlaku sejak sesi paling awal, bukan sebelum jam main
             // dimulai.
@@ -97,7 +102,7 @@ class BookingJadwalService
         if ($sekarang->greaterThan($batasBerlaku)) {
             return [
                 'valid' => false,
-                'message' => 'Waktu main sudah lewat lebih dari '.self::TOLERANSI_MENIT.' menit, '.$aktivitas.' tidak dapat dilakukan.',
+                'message' => 'Waktu main sudah lewat lebih dari '.$toleransiMenit.' menit, '.$aktivitas.' tidak dapat dilakukan.',
             ];
         }
 

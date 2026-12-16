@@ -47,6 +47,7 @@ class VerifikasiwhatsappController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
+        $validated['otp_aktif'] ??= true;
 
         DB::transaction(function () use ($validated) {
             if ($validated['status'] === Verifikasiwhatsapp::STATUS_AKTIF) {
@@ -100,6 +101,7 @@ class VerifikasiwhatsappController extends Controller
             ],
             'token' => ['required', 'string', 'max:200'],
             'status' => ['required', Rule::in($this->statusTersedia())],
+            'otp_aktif' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -115,6 +117,7 @@ class VerifikasiwhatsappController extends Controller
             'token.required' => 'Token wajib diisi.',
             'status.required' => 'Status wajib dipilih.',
             'status.in' => 'Status tidak valid.',
+            'otp_aktif.boolean' => 'Pengaturan kode OTP tidak valid.',
         ];
     }
 

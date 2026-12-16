@@ -168,7 +168,7 @@ export default function Index({ aturanMahjongs, filters }) {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">Aturan Mahjong</h1>
-                        <p className="text-sm text-slate-500">Kelola daftar aturan mahjong.</p>
+                        <p className="text-sm text-slate-500">Pilih aturan untuk mengatur faan, point, dan pembayaran di halaman detail.</p>
                     </div>
                     <Link
                         href="/admin/aturan-mahjongs/wizard"
@@ -247,75 +247,72 @@ export default function Index({ aturanMahjongs, filters }) {
                         </div>
                     ) : (
                         <>
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[720px] text-left text-sm">
-                                    <thead className="bg-emerald-50/60 text-xs uppercase tracking-wide text-emerald-800">
-                                        <tr>
-                                            <th className="px-5 py-3 font-semibold">No</th>
-                                            <th className="px-5 py-3 font-semibold">Kode</th>
-                                            <th className="px-5 py-3 font-semibold">Nama Aturan</th>
-                                            <th className="px-5 py-3 font-semibold">Sistem</th>
-                                            <th className="px-5 py-3 font-semibold">Status</th>
-                                            <th className="px-5 py-3 text-right font-semibold">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-emerald-50">
-                                        {aturanMahjongs.data.map((aturan, index) => (
-                                            <tr key={aturan.id} className="transition hover:bg-emerald-50/40">
-                                                <td className="px-5 py-3.5 text-slate-500">
-                                                    {(aturanMahjongs.from ?? 0) + index}
-                                                </td>
-                                                <td className="px-5 py-3.5">
-                                                    <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 font-mono text-xs font-semibold text-slate-700">
-                                                        {aturan.kode}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 font-semibold text-slate-800">{aturan.nama_aturan}</td>
-                                                <td className="px-5 py-3.5">
-                                                    <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-                                                        {aturan.sistem_penilaian === 'chicken' ? 'Chicken Hand' : aturan.sistem_penilaian === 'pb_orama' ? 'Poin 108 PB ORAMA' : aturan.sistem_penilaian === 'mcr' ? 'MCR (Chinese Official)' : 'HK Klasik'}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5">
-                                                    {aturan.is_active ? (
-                                                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                                                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                                            Aktif
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-                                                            Nonaktif
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-5 py-3.5">
-                                                    <div className="flex items-center justify-end gap-2">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openEditModal(aturan)}
-                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-100 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
-                                                        >
-                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125" />
-                                                            </svg>
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setDeleteTarget(aturan)}
-                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-100 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
-                                                        >
-                                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-                                                            </svg>
-                                                            Hapus
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+                                {aturanMahjongs.data.map((aturan) => (
+                                    <article
+                                        key={aturan.id}
+                                        className="group flex flex-col overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-md"
+                                    >
+                                        <div className="flex items-center justify-between gap-2 border-b border-emerald-50 bg-gradient-to-r from-emerald-50/80 to-white px-4 py-3">
+                                            <code className="rounded-lg bg-white px-2 py-1 font-mono text-xs font-bold text-emerald-800 ring-1 ring-emerald-100">
+                                                {aturan.kode}
+                                            </code>
+                                            {aturan.is_active ? (
+                                                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                                    Aktif
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500 ring-1 ring-slate-200">
+                                                    Nonaktif
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-1 flex-col p-4">
+                                            <h2 className="text-base font-bold leading-snug text-slate-800">{aturan.nama_aturan}</h2>
+
+                                            <div className="mt-3 flex flex-wrap gap-1.5">
+                                                <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                                                    {aturan.sistem_penilaian === 'chicken' ? 'Chicken Hand' : aturan.sistem_penilaian === 'pb_orama' ? 'Poin 108 PB ORAMA' : aturan.sistem_penilaian === 'mcr' ? 'MCR (Chinese Official)' : 'HK Klasik'}
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 ring-1 ring-sky-100">
+                                                    {aturan.faan_hands_count ?? 0} faan hand
+                                                </span>
+                                            </div>
+
+                                            <div className="mt-auto flex items-center gap-2 pt-4">
+                                                <Link
+                                                    href={`/admin/aturan-mahjongs/${aturan.id}`}
+                                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                                                >
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                                    </svg>
+                                                    Detail
+                                                </Link>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openEditModal(aturan)}
+                                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-100 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeleteTarget(aturan)}
+                                                    className="inline-flex items-center justify-center rounded-xl border border-rose-100 bg-white px-2.5 py-2 text-rose-600 transition hover:bg-rose-50"
+                                                    aria-label={`Hapus ${aturan.nama_aturan}`}
+                                                >
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </article>
+                                ))}
                             </div>
 
                             <div className="flex flex-col gap-3 border-t border-emerald-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -455,7 +452,7 @@ export default function Index({ aturanMahjongs, filters }) {
 }
 
 Index.layout = (page) => (
-    <AdminLayout title="Aturan Mahjong" subtitle="Kelola daftar aturan mahjong">
+    <AdminLayout title="Aturan Mahjong" subtitle="Daftar aturan dan detail faan hand">
         {page}
     </AdminLayout>
 );

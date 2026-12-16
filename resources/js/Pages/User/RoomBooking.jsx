@@ -40,7 +40,7 @@ function RoomIcon({ className = 'h-5 w-5' }) {
     );
 }
 
-export default function RoomBooking({ pengguna = null, rooms = [] }) {
+export default function RoomBooking({ pengguna = null, otpAktif = true, rooms = [] }) {
     const { flash } = usePage().props;
     const [joining, setJoining] = useState(null);
 
@@ -209,7 +209,7 @@ export default function RoomBooking({ pengguna = null, rooms = [] }) {
                 )}
             </div>
 
-            {pengguna && !pengguna.nowa && <ModalWhatsapp />}
+            {pengguna && !pengguna.nowa && <ModalWhatsapp otpAktif={otpAktif} />}
         </>
     );
 }

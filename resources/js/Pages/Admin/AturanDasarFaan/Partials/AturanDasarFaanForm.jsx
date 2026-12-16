@@ -8,6 +8,7 @@ export default function AturanDasarFaanForm({
     submitLabel = 'Simpan',
     aturanMahjongs = [],
     aturanSelectRef,
+    kunciAturan = false,
 }) {
     const aturanDipilih = aturanMahjongs.find(
         (aturan) => String(aturan.id) === String(data.id_aturanmahjong),
@@ -25,6 +26,19 @@ export default function AturanDasarFaanForm({
 
     return (
         <form onSubmit={onSubmit} className="space-y-5">
+            {kunciAturan ? (
+                <div>
+                    <p className="mb-1.5 block text-sm font-medium text-slate-700">Aturan Mahjong</p>
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-3.5 py-2.5">
+                        <code className="rounded bg-white px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">
+                            {aturanDipilih?.kode ?? '-'}
+                        </code>
+                        <span className="text-sm font-semibold text-slate-800">
+                            {aturanDipilih?.nama_aturan ?? 'Aturan terpilih'}
+                        </span>
+                    </div>
+                </div>
+            ) : (
             <div>
                 <label htmlFor="id_aturanmahjong" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Aturan Mahjong <span className="text-rose-500">*</span>
@@ -55,6 +69,7 @@ export default function AturanDasarFaanForm({
                     <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.id_aturanmahjong}</p>
                 )}
             </div>
+            )}
 
             {!adalahOrma && (
             <div className="grid gap-5 sm:grid-cols-2">

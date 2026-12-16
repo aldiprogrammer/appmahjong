@@ -32,6 +32,7 @@ class Admin extends Model
         'posts' => 'Post Blog',
         'penggunas' => 'Pengguna',
         'setting-booking-rooms' => 'Setting Room Booking',
+        'pengaturan-scan-points' => 'Pengaturan Scan Point',
         'aturan-mahjongs' => 'Aturan Mahjong',
         'aturan-dasar-faans' => 'Aturan Dasar Faan',
         'aturan-pembayarans' => 'Aturan Pembayaran Poin',

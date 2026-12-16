@@ -116,6 +116,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong))
             ->assertRedirect(route('admin.aturan-pembayarans.index'))
             ->assertSessionHas('success', 'Aturan pembayaran poin berhasil ditambahkan.');
@@ -134,6 +135,7 @@ class AdminAturanPembayaranTest extends TestCase
         $lama = $this->buatAturanPembayaran($aturanMahjong, ['is_active' => true]);
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong, [
                 'nama' => 'Aturan baru',
                 'is_active' => true,
@@ -148,6 +150,7 @@ class AdminAturanPembayaranTest extends TestCase
     public function test_field_wajib_aturan_pembayaran_diisi(): void
     {
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', [])
             ->assertSessionHasErrors([
                 'id_aturanmahjong' => 'Aturan mahjong wajib dipilih.',
@@ -166,6 +169,7 @@ class AdminAturanPembayaranTest extends TestCase
     public function test_aturan_mahjong_yang_tidak_ada_ditolak(): void
     {
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($this->buatAturanMahjong(), [
                 'id_aturanmahjong' => 9999,
             ]))
@@ -181,6 +185,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong, [
                 'pengali_nilai' => 99,
             ]))
@@ -199,6 +204,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturan = $this->buatAturanPembayaran($aturanMahjong);
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->put("/admin/aturan-pembayarans/{$aturan->id}", $this->dataPembayaran($aturanMahjong, [
                 'nama' => 'MCR: delapan poin untuk lainnya',
                 'tetap_lainnya' => 8,
@@ -306,6 +312,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong, [
                 'nama' => 'Aturan dari pilihan pola',
                 'pola_buangan' => $polaBuangan,
@@ -333,6 +340,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturanMahjong = $this->buatAturanMahjong();
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', $this->dataPembayaran($aturanMahjong, [
                 'pola_buangan' => 'pola_tidak_ada',
             ]))
@@ -347,6 +355,7 @@ class AdminAturanPembayaranTest extends TestCase
         $aturan = $this->buatAturanPembayaran($aturanMahjong);
 
         $this->admin()
+            ->from(route('admin.aturan-pembayarans.index'))
             ->put("/admin/aturan-pembayarans/{$aturan->id}", $this->dataPembayaran($aturanMahjong, [
                 'nama' => 'Aturan lama dipertahankan',
                 'pola_buangan' => 'manual',

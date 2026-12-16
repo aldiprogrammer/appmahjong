@@ -264,6 +264,7 @@ const menuIcons = {
     bookings: BookingIcon,
     penggunas: PenggunaIcon,
     'setting-booking-rooms': SettingRoomIcon,
+    'pengaturan-scan-points': AturanPointIcon,
     'faan-hands': FaanHandIcon,
     'kategori-faans': KategoriFaanIcon,
     'aturan-dasar-faans': AturanDasarFaanIcon,
@@ -317,6 +318,10 @@ const menuGroups = {
     'setting-booking-rooms': {
         label: 'Pengaturan',
         icon: SettingRoomIcon,
+    },
+    'pengaturan-scan-points': {
+        label: 'Pengaturan',
+        icon: AturanPointIcon,
     },
     'status-vouchers': {
         label: 'Pengaturan',

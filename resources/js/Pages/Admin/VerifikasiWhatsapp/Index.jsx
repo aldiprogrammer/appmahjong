@@ -47,6 +47,7 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
         nowa: '',
         token: '',
         status: 'aktif',
+        otp_aktif: true,
     });
 
     useEffect(() => {
@@ -78,6 +79,7 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
             nowa: item.nowa,
             token: item.token,
             status: item.status,
+            otp_aktif: Boolean(item.otp_aktif),
         });
         setEditing(item);
         setFormOpen(true);
@@ -169,7 +171,8 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
                 </div>
 
                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-900">
-                    Token berstatus <span className="font-semibold">aktif</span> dipakai untuk mengirim kode OTP. Bila belum ada token aktif, sistem memakai{' '}
+                    Token berstatus <span className="font-semibold">aktif</span> dipakai untuk mengirim kode OTP. Jika <span className="font-semibold">Kode OTP</span> pada data aktif
+                    diatur ke <span className="font-semibold">Nonaktif</span>, pengguna cukup memasukkan nomor WhatsApp tanpa meminta kode OTP. Bila belum ada token aktif, sistem memakai{' '}
                     <code className="rounded bg-white/70 px-1.5 py-0.5 text-xs">FONNTE_TOKEN</code> dari file <code className="rounded bg-white/70 px-1.5 py-0.5 text-xs">.env</code>.
                 </div>
 
@@ -248,6 +251,7 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
                                             <th className="px-5 py-3 font-semibold">Nomor WhatsApp</th>
                                             <th className="px-5 py-3 font-semibold">Token</th>
                                             <th className="px-5 py-3 font-semibold">Status</th>
+                                            <th className="px-5 py-3 font-semibold">Kode OTP</th>
                                             <th className="px-5 py-3 font-semibold">Dibuat</th>
                                             <th className="px-5 py-3 text-right font-semibold">Aksi</th>
                                         </tr>
@@ -276,6 +280,22 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
                                                             }`}
                                                         />
                                                         {item.status === 'aktif' ? 'Aktif' : 'Nonaktif'}
+                                                    </span>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <span
+                                                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
+                                                            item.otp_aktif
+                                                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-100'
+                                                                : 'bg-amber-50 text-amber-700 ring-amber-100'
+                                                        }`}
+                                                    >
+                                                        <span
+                                                            className={`h-1.5 w-1.5 rounded-full ${
+                                                                item.otp_aktif ? 'bg-emerald-500' : 'bg-amber-500'
+                                                            }`}
+                                                        />
+                                                        {item.otp_aktif ? 'Aktif' : 'Nonaktif'}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5 text-slate-500">{formatDate(item.created_at)}</td>
@@ -431,6 +451,28 @@ export default function Index({ verifikasiWhatsapps, statuses = [], filters }) {
                                 </select>
                                 {errors.status && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.status}</p>}
                                 <p className="mt-1.5 text-xs text-slate-500">Menjadikan satu data aktif akan menonaktifkan token lainnya.</p>
+                            </div>
+
+                            <div>
+                                <label htmlFor="otp_aktif" className="mb-1.5 block text-sm font-medium text-slate-700">
+                                    Kode OTP <span className="text-rose-500">*</span>
+                                </label>
+                                <select
+                                    id="otp_aktif"
+                                    value={data.otp_aktif ? 'aktif' : 'nonaktif'}
+                                    onChange={(event) => setData('otp_aktif', event.target.value === 'aktif')}
+                                    required
+                                    className={`w-full rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                        errors.otp_aktif ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                                    }`}
+                                >
+                                    <option value="aktif">Aktif</option>
+                                    <option value="nonaktif">Nonaktif</option>
+                                </select>
+                                {errors.otp_aktif && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.otp_aktif}</p>}
+                                <p className="mt-1.5 text-xs text-slate-500">
+                                    Jika nonaktif, pengguna hanya memasukkan nomor WhatsApp tanpa meminta kode OTP.
+                                </p>
                             </div>
 
                             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">

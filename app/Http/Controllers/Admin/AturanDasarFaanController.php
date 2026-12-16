@@ -54,7 +54,7 @@ class AturanDasarFaanController extends Controller
         Aturandasarfaan::create($validated);
 
         return redirect()
-            ->route('admin.aturan-dasar-faans.index')
+            ->back()
             ->with('success', 'Aturan dasar faan berhasil ditambahkan.');
     }
 
@@ -66,7 +66,7 @@ class AturanDasarFaanController extends Controller
         $aturanDasarFaan->update($validated);
 
         return redirect()
-            ->route('admin.aturan-dasar-faans.index')
+            ->back()
             ->with('success', 'Aturan dasar faan berhasil diperbarui.');
     }
 

@@ -118,7 +118,7 @@ function DeferredTimeoutError({ onReload }) {
     );
 }
 
-export default function Profil({ pengguna, kodeQr = null, points = 0, stats = { total: 0, disetujui: 0, menunggu: 0 } }) {
+export default function Profil({ pengguna, otpAktif = true, kodeQr = null, points = 0, stats = { total: 0, disetujui: 0, menunggu: 0 } }) {
     // stats sengaja di-default agar aman saat deferred (belum dimuat).
     const statsDimuat = usePage().props.stats !== undefined;
 
@@ -343,28 +343,34 @@ export default function Profil({ pengguna, kodeQr = null, points = 0, stats = { 
                             )}
 
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <button
-                                    type="button"
-                                    onClick={kirimOtpNowa}
-                                    disabled={savingNowa || mengirimOtp || detikCooldown > 0 || nowaData.nowa.trim() === ''}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    {mengirimOtp
-                                        ? 'Mengirim...'
-                                        : detikCooldown > 0
-                                            ? `Kirim ulang OTP (${detikCooldown}s)`
-                                            : otpTerkirim
-                                                ? 'Kirim ulang OTP'
-                                                : 'Kirim kode OTP'}
-                                </button>
-                                {otpTerkirim && (
+                                {otpAktif ? (
+                                    <button
+                                        type="button"
+                                        onClick={kirimOtpNowa}
+                                        disabled={savingNowa || mengirimOtp || detikCooldown > 0 || nowaData.nowa.trim() === ''}
+                                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        {mengirimOtp
+                                            ? 'Mengirim...'
+                                            : detikCooldown > 0
+                                                ? `Kirim ulang OTP (${detikCooldown}s)`
+                                                : otpTerkirim
+                                                    ? 'Kirim ulang OTP'
+                                                    : 'Kirim kode OTP'}
+                                    </button>
+                                ) : (
+                                    <p className="text-[11px] leading-relaxed text-amber-800">
+                                        Verifikasi kode OTP sedang tidak diaktifkan. Nomor WhatsApp langsung disimpan tanpa kode OTP.
+                                    </p>
+                                )}
+                                {otpAktif && otpTerkirim && (
                                     <span className="text-[11px] font-medium text-emerald-700">
                                         Kode dikirim ke WhatsApp Anda
                                     </span>
                                 )}
                             </div>
 
-                            {otpTerkirim && (
+                            {otpAktif && otpTerkirim && (
                                 <div>
                                     <input
                                         type="text"
@@ -389,10 +395,10 @@ export default function Profil({ pengguna, kodeQr = null, points = 0, stats = { 
 
                             <button
                                 type="submit"
-                                disabled={savingNowa || !otpTerkirim || nowaData.otp.length !== 6}
+                                disabled={savingNowa || (otpAktif && (!otpTerkirim || nowaData.otp.length !== 6))}
                                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                                {savingNowa ? 'Menyimpan...' : 'Verifikasi & Simpan Nomor WhatsApp'}
+                                {savingNowa ? 'Menyimpan...' : otpAktif ? 'Verifikasi & Simpan Nomor WhatsApp' : 'Simpan Nomor WhatsApp'}
                             </button>
                         </form>
                     </section>

@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\Faanhand;
 use App\Models\Kategorifaan;
 use App\Models\MahjongScan;
+use App\Models\Pengaturanscanpoint;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use App\Models\TemanBermain;
@@ -3869,5 +3870,115 @@ class PointScanTest extends TestCase
         $this->assertTrue($hasil['is_winning_hand']);
         $this->assertSame(MahjongCombinationService::MODE_HK, $hasil['scoring_mode']);
         $this->assertSame(10, $hasil['faan']);
+    }
+
+    public function test_scan_manual_tanpa_kode_booking_saat_mode_langsung_scan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Pengaturanscanpoint::create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 30,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'seat_wind' => 'z1',
+                'self_draw' => 1,
+            ])
+            ->assertRedirect(route('point.hasil'))
+            ->assertSessionHasNoErrors();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertSame((string) $pengguna->id, (string) $scan->id_pengguna);
+        $this->assertSame('', (string) $scan->kode_booking);
+        $this->assertSame('pending', $scan->status);
+    }
+
+    public function test_scan_manual_tetap_menolak_tanpa_kode_booking_saat_wajib_kode(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.scan.manual'), [
+                'seat_wind' => 'z1',
+                'self_draw' => 1,
+            ])
+            ->assertSessionHasErrors('kode_booking');
+
+        $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_cek_booking_tanpa_kode_valid_saat_mode_langsung_scan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Pengaturanscanpoint::create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 30,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->postJson(route('point.cek-booking'))
+            ->assertOk()
+            ->assertJson(['valid' => true]);
+    }
+
+    public function test_toleransi_dari_pengaturan_admin_dipakai_untuk_cek_booking(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Pengaturanscanpoint::create([
+            'wajib_kode_booking' => true,
+            'toleransi_menit' => 10,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+        $kode = $this->kodeBookingUntuk($pengguna, 'BKG-POINT-TEST', '2026-11-20', '09:00', '10:00');
+
+        $this->travelTo(Carbon::parse('2026-11-20 10:09:00', 'Asia/Jakarta'));
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->postJson(route('point.cek-booking'), ['kode_booking' => $kode])
+            ->assertOk()
+            ->assertJson(['valid' => true]);
+
+        $this->travelTo(Carbon::parse('2026-11-20 10:11:00', 'Asia/Jakarta'));
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->postJson(route('point.cek-booking'), ['kode_booking' => $kode])
+            ->assertStatus(422)
+            ->assertJson([
+                'valid' => false,
+                'message' => 'Waktu main sudah lewat lebih dari 10 menit, scan point tidak dapat dilakukan.',
+            ]);
+    }
+
+    public function test_halaman_point_mengirim_pengaturan_scan_point(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        Pengaturanscanpoint::create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 45,
+        ]);
+
+        $pengguna = $this->buatPengguna();
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('pengaturanScanPoint.wajib_kode_booking', false)
+                ->where('pengaturanScanPoint.toleransi_menit', 45)
+            );
     }
 }

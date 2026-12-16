@@ -406,6 +406,7 @@ class ChickenHandTest extends TestCase
         $aturan = $this->seedChicken();
 
         $this->withSession(['admin_id' => 1])
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', [
                 'id_aturanmahjong' => $aturan->id,
                 'nama' => 'Chicken tetap admin',
@@ -438,6 +439,7 @@ class ChickenHandTest extends TestCase
         $aturan = $this->seedChicken();
 
         $this->withSession(['admin_id' => 1])
+            ->from(route('admin.aturan-pembayarans.index'))
             ->post('/admin/aturan-pembayarans', [
                 'id_aturanmahjong' => $aturan->id,
                 'nama' => 'Chicken additive admin',
