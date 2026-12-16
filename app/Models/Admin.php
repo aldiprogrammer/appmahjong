@@ -22,6 +22,7 @@ class Admin extends Model
         'bookings' => 'Booking',
         'kasir' => 'Kasir',
         'panggilan-staffs' => 'Panggil Staff',
+        'leaderboard' => 'Leaderboard',
         'antrian-poin' => 'Antrian Poin',
         'mejas' => 'Meja',
         'vanues' => 'Venue',

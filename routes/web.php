@@ -32,6 +32,7 @@ use App\Http\Controllers\Admin\SuplayerFoodController;
 use App\Http\Controllers\Admin\VanueController;
 use App\Http\Controllers\Admin\VerifikasiwhatsappController;
 use App\Http\Controllers\Admin\VoucherController;
+use App\Http\Controllers\LeaderboardController;
 use App\Http\Controllers\User\AuthController;
 use App\Http\Controllers\User\GoogleAuthController;
 use App\Http\Controllers\User\NotifikasiPenggunaController;
@@ -45,6 +46,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PageController::class, 'landing'])->name('landing');
 Route::get('/home', [PageController::class, 'home'])->name('home');
+Route::get('/leaderboard', [LeaderboardController::class, 'index'])->name('leaderboard');
 Route::get('/pesan', [PageController::class, 'pesan'])->name('pesan');
 Route::get('/meja/cari', [PageController::class, 'cariMeja'])->name('meja.cari');
 Route::post('/pesan', [PesananController::class, 'store'])->name('pesan.store');
