@@ -56,6 +56,28 @@ export default function AturanMahjongForm({
             </div>
 
             <div>
+                <label htmlFor="keterangan" className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Keterangan
+                </label>
+                <textarea
+                    id="keterangan"
+                    rows={3}
+                    value={data.keterangan}
+                    onChange={(event) => setData('keterangan', event.target.value)}
+                    placeholder="Contoh: Poin dihitung dari total faan, cocok untuk permainan santai."
+                    className={`w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                        errors.keterangan ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                    }`}
+                />
+                <p className="mt-1.5 text-xs text-slate-500">
+                    Deskripsi singkat agar aturan ini mudah dipahami pemain. Maksimal 1000 karakter.
+                </p>
+                {errors.keterangan && (
+                    <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.keterangan}</p>
+                )}
+            </div>
+
+            <div>
                 <label htmlFor="sistem_penilaian" className="mb-1.5 block text-sm font-medium text-slate-700">
                     Sistem Penilaian <span className="text-rose-500">*</span>
                 </label>

@@ -1,5 +1,4 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
 
 const gayaGrid = {
     backgroundImage:
@@ -53,14 +52,6 @@ function StarIcon({ className = 'h-4 w-4' }) {
     );
 }
 
-function SearchIcon({ className = 'h-5 w-5' }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z" />
-        </svg>
-    );
-}
-
 function UsersIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
@@ -73,22 +64,6 @@ function BoltIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 13.5 14.25 2.25 12 10.5h8.25L10.5 21.75 12.75 13.5H3.75Z" />
-        </svg>
-    );
-}
-
-function ExpandIcon({ className = 'h-4 w-4' }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15" />
-        </svg>
-    );
-}
-
-function ShrinkIcon({ className = 'h-4 w-4' }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M15 9h4.5M15 9V4.5M15 9l5.25-5.25M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25" />
         </svg>
     );
 }
@@ -122,34 +97,10 @@ export default function Index({
     ringkasan = {},
     filters = {},
     daftarAturanMain = [],
+    keteranganAturanMain = {},
 }) {
     const daftar = klasemen?.data ?? [];
     const aturanDipilih = filters?.aturan_main ?? '';
-    const [search, setSearch] = useState(filters?.search ?? '');
-    const [layarPenuh, setLayarPenuh] = useState(false);
-
-    useEffect(() => {
-        setSearch(filters?.search ?? '');
-    }, [filters?.search]);
-
-    useEffect(() => {
-        const pantauLayar = () => setLayarPenuh(Boolean(document.fullscreenElement));
-
-        document.addEventListener('fullscreenchange', pantauLayar);
-
-        return () => document.removeEventListener('fullscreenchange', pantauLayar);
-    }, []);
-
-    const toggleLayarPenuh = () => {
-        if (document.fullscreenElement) {
-            document.exitFullscreen?.();
-
-            return;
-        }
-
-        document.documentElement.requestFullscreen?.();
-    };
-
     const juara = podium[0] ?? null;
 
     const muatUlang = (params) => {
@@ -160,30 +111,11 @@ export default function Index({
         });
     };
 
-    const gantiAturan = (event) => {
-        const value = event.target.value;
-
-        muatUlang({
-            ...(value ? { aturan_main: value } : {}),
-            ...(search ? { search } : {}),
-        });
+    const pilihAturan = (aturan) => {
+        muatUlang(aturan && aturan !== aturanDipilih ? { aturan_main: aturan } : {});
     };
 
-    const kirimPencarian = (event) => {
-        event.preventDefault();
-
-        muatUlang({
-            ...(aturanDipilih ? { aturan_main: aturanDipilih } : {}),
-            ...(search ? { search } : {}),
-        });
-    };
-
-    const resetFilter = () => {
-        setSearch('');
-        muatUlang({});
-    };
-
-    const adaFilter = Boolean(filters?.aturan_main) || Boolean(filters?.search);
+    const adaFilter = Boolean(aturanDipilih);
     const pointTertinggi = Math.max(1, Number(ringkasan.point_tertinggi) || 1);
 
     return (
@@ -194,46 +126,6 @@ export default function Index({
                 <div className="pointer-events-none fixed inset-0 opacity-[0.07]" style={gayaGrid} />
                 <div className="pointer-events-none fixed left-1/2 top-0 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-indigo-600/20 blur-[130px]" />
                 <div className="pointer-events-none fixed -bottom-40 -right-20 h-[420px] w-[420px] rounded-full bg-sky-500/10 blur-[120px]" />
-
-                <header className="sticky top-0 z-30 border-b border-white/5 bg-[#060a15]/80 backdrop-blur">
-                    <div className="mx-auto flex h-16 w-full max-w-[1500px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-sky-400/20 bg-sky-400/10 text-sky-300">
-                            <TrophyIcon className="h-[18px] w-[18px]" />
-                        </span>
-                        <div className="leading-tight">
-                            <p className="text-sm font-semibold text-white">Mahjong</p>
-                            <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">Leaderboard Publik</p>
-                        </div>
-
-                        <span className="ml-3 hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 sm:inline-flex">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                            Dapat diakses tanpa login
-                        </span>
-
-                        <div className="ml-auto flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={toggleLayarPenuh}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 text-[11px] font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/10"
-                            >
-                                {layarPenuh ? <ShrinkIcon /> : <ExpandIcon />}
-                                <span className="hidden sm:inline">{layarPenuh ? 'Keluar' : 'Layar Penuh'}</span>
-                            </button>
-                            <Link
-                                href="/"
-                                className="inline-flex h-9 items-center rounded-lg px-3 text-[11px] font-semibold text-slate-400 transition hover:bg-white/5 hover:text-white"
-                            >
-                                Beranda
-                            </Link>
-                            <Link
-                                href="/login"
-                                className="inline-flex h-9 items-center rounded-lg bg-sky-500 px-3.5 text-[11px] font-semibold text-slate-950 transition hover:bg-sky-400"
-                            >
-                                Masuk
-                            </Link>
-                        </div>
-                    </div>
-                </header>
 
                 <main className="relative z-10 mx-auto w-full max-w-[1500px] space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
                     <section className="grid items-center gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -333,82 +225,46 @@ export default function Index({
                         )}
                     </section>
 
-                    <section className="rounded-2xl border border-white/10 bg-slate-950/50 p-4 backdrop-blur-sm sm:p-5">
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                            <div className="flex items-center gap-3">
-                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-sky-300">
-                                    <SearchIcon className="h-4 w-4" />
-                                </span>
-                                <div>
-                                    <h2 className="text-sm font-semibold text-white">Filter Klasemen</h2>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">
-                                        Saring berdasarkan aturan main atau cari pemain tertentu.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <form onSubmit={kirimPencarian} className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
-                                <div className="relative flex-1 sm:w-64">
-                                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-500">
-                                        <SearchIcon className="h-4 w-4" />
-                                    </span>
-                                    <input
-                                        type="text"
-                                        value={search}
-                                        onChange={(event) => setSearch(event.target.value)}
-                                        placeholder="Cari nama atau kode user..."
-                                        className="w-full rounded-lg border border-white/10 bg-white/5 py-2.5 pl-9 pr-3 text-sm text-white transition placeholder:text-slate-600 focus:border-sky-400/60 focus:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-sky-400/15"
-                                    />
-                                </div>
-
-                                <select
-                                    value={aturanDipilih}
-                                    onChange={gantiAturan}
-                                    className="rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-sm font-medium text-slate-200 transition focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/15 sm:w-44 [&>option]:bg-slate-900 [&>option]:text-slate-100"
-                                >
-                                    <option value="">Semua aturan</option>
-                                    {daftarAturanMain.map((aturan) => (
-                                        <option key={aturan} value={aturan}>
-                                            {aturan}
-                                        </option>
-                                    ))}
-                                </select>
-
+                    <section className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                                Aturan Main
+                            </span>
+                            {aturanDipilih && (
                                 <button
-                                    type="submit"
-                                    className="inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+                                    type="button"
+                                    onClick={() => pilihAturan('')}
+                                    className="inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
                                 >
-                                    Cari
+                                    Semua
                                 </button>
+                            )}
+                            {daftarAturanMain.map((aturan) => {
+                                const aktif = aturanDipilih === aturan;
+                                const keterangan = String(keteranganAturanMain?.[aturan] ?? '').trim();
 
-                                {adaFilter && (
+                                return (
                                     <button
+                                        key={aturan}
                                         type="button"
-                                        onClick={resetFilter}
-                                        className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm font-medium text-slate-400 transition hover:bg-white/10 hover:text-slate-200"
+                                        onClick={() => pilihAturan(aturan)}
+                                        aria-pressed={aktif}
+                                        title={keterangan !== '' ? keterangan : undefined}
+                                        className={`inline-flex items-center rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                                            aktif
+                                                ? 'border-sky-400 bg-sky-500 text-slate-950'
+                                                : 'border-white/10 bg-white/5 text-slate-300 hover:border-white/20 hover:bg-white/10 hover:text-white'
+                                        }`}
                                     >
-                                        Reset
+                                        {aturan}
                                     </button>
-                                )}
-                            </form>
+                                );
+                            })}
                         </div>
-
-                        {(aturanDipilih || filters?.search) && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3">
-                                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">
-                                    Filter aktif
-                                </span>
-                                {aturanDipilih && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/20 bg-sky-400/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300">
-                                        Aturan: {aturanDipilih}
-                                    </span>
-                                )}
-                                {filters?.search && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-                                        Pencarian: {filters.search}
-                                    </span>
-                                )}
-                            </div>
+                        {String(keteranganAturanMain?.[aturanDipilih] ?? '').trim() !== '' && (
+                            <p className="max-w-3xl whitespace-pre-line text-xs leading-relaxed text-slate-400">
+                                {keteranganAturanMain[aturanDipilih]}
+                            </p>
                         )}
                     </section>
 
@@ -436,7 +292,7 @@ export default function Index({
                                     </h3>
                                     <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
                                         {adaFilter
-                                            ? 'Coba ubah aturan main atau kata kunci pencarian untuk melihat pemain lain.'
+                                            ? `Belum ada pemain yang memiliki poin untuk aturan ${aturanDipilih}.`
                                             : 'Klasemen akan terisi setelah pemain mengumpulkan poin dari winning hand.'}
                                     </p>
                                 </div>

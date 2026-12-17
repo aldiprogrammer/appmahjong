@@ -10,6 +10,7 @@ class Aturanmahjong extends Model
     protected $fillable = [
         'kode',
         'nama_aturan',
+        'keterangan',
         'sistem_penilaian',
         'is_active',
     ];

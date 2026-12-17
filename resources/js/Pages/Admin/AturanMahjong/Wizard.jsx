@@ -38,6 +38,7 @@ export default function Wizard({
 }) {
     const { data, setData, post, processing, errors } = useForm({
         nama_aturan: '',
+        keterangan: '',
         sistem_penilaian: 'hk',
         is_active: false,
         minimal_faan: 3,
@@ -280,6 +281,28 @@ export default function Wizard({
                                     <p className="mt-1.5 text-xs text-slate-500">
                                         Nama ini yang dilihat pemain saat menghitung poin.
                                     </p>
+                                </div>
+
+                                <div>
+                                    <label htmlFor="keterangan" className="mb-1.5 block text-sm font-semibold text-slate-700">
+                                        Keterangan
+                                    </label>
+                                    <textarea
+                                        id="keterangan"
+                                        rows={3}
+                                        value={data.keterangan}
+                                        onChange={(event) => setData('keterangan', event.target.value)}
+                                        placeholder="Contoh: Poin dihitung dari total faan, cocok untuk permainan santai."
+                                        className={`w-full resize-y rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-800 shadow-sm transition placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
+                                            errors.keterangan ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'
+                                        }`}
+                                    />
+                                    <p className="mt-1.5 text-xs text-slate-500">
+                                        Deskripsi singkat agar aturan ini mudah dipahami pemain. Maksimal 1000 karakter.
+                                    </p>
+                                    {errors.keterangan && (
+                                        <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.keterangan}</p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -875,6 +898,14 @@ export default function Wizard({
                                         <p className="mt-1 text-sm font-semibold text-slate-700">
                                             {SISTEM.find((sistem) => sistem.value === data.sistem_penilaian)?.label ?? data.sistem_penilaian}
                                         </p>
+                                        {data.keterangan.trim() !== '' && (
+                                            <>
+                                                <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Keterangan</p>
+                                                <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-slate-600">
+                                                    {data.keterangan}
+                                                </p>
+                                            </>
+                                        )}
                                     </div>
                                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
                                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Cara hitung</p>

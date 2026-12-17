@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Aturanmahjong;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,7 +24,25 @@ class LeaderboardController extends Controller
         $aturanMain = trim((string) $request->query('aturan_main', ''));
         $search = trim((string) $request->query('search', ''));
 
-        $daftarAturanMain = $this->daftarAturanMain();
+        $aturanAktif = Aturanmahjong::query()
+            ->where('is_active', true)
+            ->orderBy('nama_aturan')
+            ->get(['nama_aturan', 'keterangan']);
+
+        $daftarAturanMain = $aturanAktif
+            ->pluck('nama_aturan')
+            ->map(fn ($item): string => trim((string) $item))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $keteranganAturanMain = $aturanAktif
+            ->mapWithKeys(fn (Aturanmahjong $aturan): array => [
+                trim((string) $aturan->nama_aturan) => trim((string) ($aturan->keterangan ?? '')),
+            ])
+            ->all();
+
         $podium = $this->ambilPodium($aturanMain);
         $ringkasan = $this->ringkasan($aturanMain, $podium);
         $klasemen = $this->klasemen($aturanMain, $search);
@@ -37,28 +56,8 @@ class LeaderboardController extends Controller
                 'search' => $search,
             ],
             'daftarAturanMain' => $daftarAturanMain,
+            'keteranganAturanMain' => $keteranganAturanMain,
         ]);
-    }
-
-    /**
-     * Daftar aturan main yang memiliki riwayat ranking.
-     *
-     * @return array<int, string>
-     */
-    private function daftarAturanMain(): array
-    {
-        return Rank::query()
-            ->whereNotNull('aturan_main')
-            ->where('aturan_main', '!=', '')
-            ->select('aturan_main')
-            ->distinct()
-            ->orderBy('aturan_main')
-            ->pluck('aturan_main')
-            ->map(fn ($item): string => trim((string) $item))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
     }
 
     /**

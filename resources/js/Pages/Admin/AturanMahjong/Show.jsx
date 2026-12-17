@@ -455,6 +455,22 @@ export default function Show({
                     </div>
                 </div>
 
+                <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
+                            </svg>
+                        </span>
+                        <h2 className="text-sm font-bold text-slate-800">Keterangan Aturan</h2>
+                    </div>
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                        {String(aturan.keterangan ?? '').trim() !== ''
+                            ? aturan.keterangan
+                            : 'Belum ada keterangan untuk aturan ini.'}
+                    </p>
+                </section>
+
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <RingkasanCard label="Total Faan" value={ringkasan.total_faan} hint="Kondisi tangan terdaftar" tone="emerald" />
                     <RingkasanCard label="Kategori" value={ringkasan.jumlah_kategori} hint="Kelompok faan" tone="sky" />

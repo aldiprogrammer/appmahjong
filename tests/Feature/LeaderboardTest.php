@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
+use App\Models\Aturanmahjong;
 use App\Models\Pengguna;
 use App\Models\Rank;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -35,6 +36,16 @@ class LeaderboardTest extends TestCase
         ]);
     }
 
+    private function buatAturanMahjong(string $namaAturan, bool $aktif = true, ?string $keterangan = null): Aturanmahjong
+    {
+        return Aturanmahjong::create([
+            'kode' => strtoupper(str_replace(' ', '_', $namaAturan)),
+            'nama_aturan' => $namaAturan,
+            'keterangan' => $keterangan,
+            'is_active' => $aktif,
+        ]);
+    }
+
     public function test_halaman_leaderboard_dapat_diakses_tanpa_login(): void
     {
         $this->get('/leaderboard')
@@ -48,6 +59,9 @@ class LeaderboardTest extends TestCase
 
     public function test_halaman_leaderboard_menampilkan_klasemen_dan_ringkasan(): void
     {
+        $this->buatAturanMahjong('HK', true, 'Aturan Hong Kong klasik.');
+        $this->buatAturanMahjong('MCR');
+        $this->buatAturanMahjong('Riichi', false);
         $this->buatPengguna('PG-AAA', 'Budi');
         $this->buatPengguna('PG-BBB', 'Siti');
         $this->catatRank('PG-AAA', 30, 'HK');
@@ -71,11 +85,15 @@ class LeaderboardTest extends TestCase
                 ->where('ringkasan.point_tertinggi', 40)
                 ->where('ringkasan.pemain_teratas', 'Budi Pemain')
                 ->where('daftarAturanMain', ['HK', 'MCR'])
+                ->where('keteranganAturanMain.HK', 'Aturan Hong Kong klasik.')
+                ->where('keteranganAturanMain.MCR', '')
             );
     }
 
     public function test_filter_aturan_main_membatasi_klasemen_dan_podium(): void
     {
+        $this->buatAturanMahjong('HK');
+        $this->buatAturanMahjong('MCR');
         $this->buatPengguna('PG-AAA', 'Budi');
         $this->buatPengguna('PG-BBB', 'Siti');
         $this->catatRank('PG-AAA', 30, 'HK');

@@ -3849,6 +3849,100 @@ class PointScanTest extends TestCase
             );
     }
 
+    public function test_kartu_menyimpan_jenis_joker_orama_dan_menampilkannya_di_hasil(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::PB_TILES, MahjongCombinationService::MODE_PB_ORAMA);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'joker_kind' => 'w2',
+                'pakai_joker' => 1,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertSame('w2', $scan->joker_kind);
+        $this->assertTrue((bool) $scan->is_using_joker);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->get(route('point.hasil'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/HasilPoint')
+                ->where('scan.joker_kind', 'w2')
+                ->where('scan.is_using_joker', true)
+                ->where('aturanPoint.mode', MahjongCombinationService::MODE_PB_ORAMA)
+            );
+    }
+
+    public function test_mengganti_joker_orama_ke_tanpa_joker_tidak_menyisakan_ubin_joker(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::PB_TILES, MahjongCombinationService::MODE_PB_ORAMA);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'joker_kind' => 'w1',
+                'pakai_joker' => 1,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertSame(self::PB_TILES, $scan->tiles);
+        $this->assertSame('w1', $scan->joker_kind);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => $scan->tiles,
+                'seat_wind' => 'z1',
+                'joker_kind' => 'none',
+                'pakai_joker' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertSame(self::PB_TILES, $scan->tiles);
+        $this->assertSame('none', $scan->joker_kind);
+        $this->assertFalse((bool) $scan->is_using_joker);
+
+        $rincian = collect($scan->faan_details ?? []);
+        $this->assertTrue($rincian->whereIn('id', ['j2-joker', 'j2-joker-pair', 'j2-joker-pung', 'j2-joker-instant'])->isEmpty());
+
+        $tanpaJoker = app(MahjongCombinationService::class)->analisa(
+            self::PB_TILES,
+            MahjongCombinationService::MODE_PB_ORAMA,
+            ['joker_kind' => 'none', 'concealed' => false],
+        );
+        $this->assertSame($tanpaJoker['faan'], (int) $scan->faan);
+    }
+
     public function test_hk_klasik_tetap_memakai_batas_faan_saat_aturan_pb_orama_ada(): void
     {
         $this->seed(FaanRuleSeeder::class);

@@ -90,6 +90,7 @@ class AturanMahjongController extends Controller
                 'id' => $aturanMahjong->id,
                 'kode' => $aturanMahjong->kode,
                 'nama_aturan' => $aturanMahjong->nama_aturan,
+                'keterangan' => $aturanMahjong->keterangan,
                 'sistem_penilaian' => $aturanMahjong->sistem_penilaian,
                 'is_active' => (bool) $aturanMahjong->is_active,
             ],
@@ -306,6 +307,7 @@ class AturanMahjongController extends Controller
         }
 
         $aktif = $request->boolean('is_active');
+        $keterangan = trim((string) ($validated['keterangan'] ?? ''));
         $hitungKelipatan = $chicken ? false : $request->boolean('hitung_kelipatan');
         $poinDasar = max(1, (int) ($validated['poin_dasar'] ?? 1));
         $pangkat = max(1.0, (float) ($validated['pangkat'] ?? 2));
@@ -341,10 +343,11 @@ class AturanMahjongController extends Controller
                 ...Aturanpembayaran::POLA_ZIMO[$polaZimo]['nilai'],
             ];
 
-        DB::transaction(function () use ($validated, $minimal, $batas, $minimalPoint, $maksimalPoint, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $namaPembayaran, $nilaiPembayaran): void {
+        DB::transaction(function () use ($validated, $keterangan, $minimal, $batas, $minimalPoint, $maksimalPoint, $aktif, $hitungKelipatan, $poinDasar, $pangkat, $faanDasar, $pilihan, $sumberFaan, $buatPembayaran, $namaPembayaran, $nilaiPembayaran): void {
             $aturan = Aturanmahjong::create([
                 'kode' => $this->kodeMahjongBaru(),
                 'nama_aturan' => $validated['nama_aturan'],
+                'keterangan' => $keterangan !== '' ? $keterangan : null,
                 'sistem_penilaian' => $validated['sistem_penilaian'],
                 'is_active' => $aktif,
             ]);
@@ -415,6 +418,7 @@ class AturanMahjongController extends Controller
 
         $validated['kode'] = $this->kodeMahjongBaru();
         $validated['is_active'] = $request->boolean('is_active');
+        $validated['keterangan'] = $this->normalisasiKeterangan($validated['keterangan'] ?? null);
 
         DB::transaction(function () use ($validated): void {
             Aturanmahjong::create($validated);
@@ -430,6 +434,7 @@ class AturanMahjongController extends Controller
         $validated = $request->validate($this->aturanValidasi(), $this->pesanValidasi());
 
         $validated['is_active'] = $request->boolean('is_active');
+        $validated['keterangan'] = $this->normalisasiKeterangan($validated['keterangan'] ?? null);
 
         DB::transaction(function () use ($validated, $aturanMahjong): void {
             $aturanMahjong->update($validated);
@@ -447,6 +452,16 @@ class AturanMahjongController extends Controller
         return redirect()
             ->route('admin.aturan-mahjongs.index')
             ->with('success', 'Aturan mahjong berhasil dihapus.');
+    }
+
+    /**
+     * Keterangan kosong disimpan sebagai null agar kolom opsional tetap bersih.
+     */
+    private function normalisasiKeterangan(mixed $keterangan): ?string
+    {
+        $teks = trim((string) ($keterangan ?? ''));
+
+        return $teks !== '' ? $teks : null;
     }
 
     /**
@@ -495,6 +510,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
+            'keterangan' => ['nullable', 'string', 'max:1000'],
             'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama,mcr'],
             'is_active' => ['nullable', 'boolean'],
             'minimal_faan' => ['required', 'integer', 'min:0'],
@@ -529,6 +545,8 @@ class AturanMahjongController extends Controller
             'nama_aturan.required' => 'Nama aturan wajib diisi.',
             'nama_aturan.string' => 'Nama aturan harus berupa teks.',
             'nama_aturan.max' => 'Nama aturan maksimal 200 karakter.',
+            'keterangan.string' => 'Keterangan harus berupa teks.',
+            'keterangan.max' => 'Keterangan maksimal 1000 karakter.',
             'sistem_penilaian.required' => 'Sistem penilaian wajib dipilih.',
             'sistem_penilaian.in' => 'Sistem penilaian tidak dikenal.',
             'minimal_faan.required' => 'Minimal faan wajib diisi.',
@@ -566,6 +584,7 @@ class AturanMahjongController extends Controller
     {
         return [
             'nama_aturan' => ['required', 'string', 'max:200'],
+            'keterangan' => ['nullable', 'string', 'max:1000'],
             'sistem_penilaian' => ['required', 'string', 'in:chicken,hk,pb_orama,mcr'],
             'is_active' => ['nullable', 'boolean'],
         ];
@@ -580,6 +599,8 @@ class AturanMahjongController extends Controller
             'nama_aturan.required' => 'Nama aturan wajib diisi.',
             'nama_aturan.string' => 'Nama aturan harus berupa teks.',
             'nama_aturan.max' => 'Nama aturan maksimal 200 karakter.',
+            'keterangan.string' => 'Keterangan harus berupa teks.',
+            'keterangan.max' => 'Keterangan maksimal 1000 karakter.',
             'sistem_penilaian.required' => 'Sistem penilaian wajib dipilih.',
             'sistem_penilaian.in' => 'Sistem penilaian tidak dikenal.',
             'is_active.boolean' => 'Penanda aturan aktif tidak valid.',

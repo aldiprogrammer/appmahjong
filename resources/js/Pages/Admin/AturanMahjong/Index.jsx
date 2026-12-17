@@ -32,6 +32,7 @@ export default function Index({ aturanMahjongs, filters }) {
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         kode: '',
         nama_aturan: '',
+        keterangan: '',
         sistem_penilaian: 'hk',
         is_active: false,
     });
@@ -86,6 +87,7 @@ export default function Index({ aturanMahjongs, filters }) {
         setData({
             kode: aturan.kode,
             nama_aturan: aturan.nama_aturan,
+            keterangan: aturan.keterangan ?? '',
             sistem_penilaian: ['chicken', 'pb_orama', 'mcr'].includes(aturan.sistem_penilaian) ? aturan.sistem_penilaian : 'hk',
             is_active: Boolean(aturan.is_active),
         });
@@ -271,6 +273,9 @@ export default function Index({ aturanMahjongs, filters }) {
 
                                         <div className="flex flex-1 flex-col p-4">
                                             <h2 className="text-base font-bold leading-snug text-slate-800">{aturan.nama_aturan}</h2>
+                                            {aturan.keterangan && (
+                                                <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{aturan.keterangan}</p>
+                                            )}
 
                                             <div className="mt-3 flex flex-wrap gap-1.5">
                                                 <span className="inline-flex items-center rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">

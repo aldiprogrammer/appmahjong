@@ -152,6 +152,39 @@ class AdminAturanMahjongTest extends TestCase
         ]);
     }
 
+    public function test_keterangan_aturan_disimpan_dinormalisasi_dan_tampil_di_detail(): void
+    {
+        $this->admin()
+            ->post('/admin/aturan-mahjongs', [
+                'nama_aturan' => 'Aturan dengan keterangan',
+                'keterangan' => '  Poin dihitung dari total faan.  ',
+                'sistem_penilaian' => 'hk',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $aturan = Aturanmahjong::query()->firstOrFail();
+
+        $this->assertSame('Poin dihitung dari total faan.', $aturan->keterangan);
+
+        $this->admin()
+            ->put("/admin/aturan-mahjongs/{$aturan->id}", [
+                'nama_aturan' => $aturan->nama_aturan,
+                'keterangan' => '   ',
+                'sistem_penilaian' => 'hk',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($aturan->refresh()->keterangan);
+
+        $aturan->update(['keterangan' => 'Keterangan baru']);
+
+        $this->admin()
+            ->get("/admin/aturan-mahjongs/{$aturan->id}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('aturan.keterangan', 'Keterangan baru')
+            );
+    }
+
     public function test_tamu_tidak_bisa_mengambil_kode_baru(): void
     {
         $this->get('/admin/aturan-mahjongs/kode-baru')->assertRedirect(route('admin.login'));

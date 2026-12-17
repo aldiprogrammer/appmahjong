@@ -147,6 +147,7 @@ class AdminAturanWizardTest extends TestCase
         $this->admin()
             ->post('/admin/aturan-mahjongs/wizard', [
                 'nama_aturan' => 'Aturan wizard',
+                'keterangan' => 'Deskripsi aturan dari wizard.',
                 'sistem_penilaian' => 'hk',
                 'is_active' => 1,
                 'minimal_faan' => 3,
@@ -165,6 +166,7 @@ class AdminAturanWizardTest extends TestCase
         $aturan = Aturanmahjong::query()->where('kode', 'AM002')->firstOrFail();
 
         $this->assertSame('Aturan wizard', $aturan->nama_aturan);
+        $this->assertSame('Deskripsi aturan dari wizard.', $aturan->keterangan);
         $this->assertTrue($aturan->is_active);
         // Bisa aktifkan lebih dari satu aturan; menambah aturan baru tidak menonaktifkan AM001.
         $this->assertTrue(Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail()->is_active);

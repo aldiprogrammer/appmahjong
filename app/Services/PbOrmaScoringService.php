@@ -120,6 +120,10 @@ class PbOrmaScoringService
         // Tilerank ORAMA: pilih jenis ubin penanda per hand; kartu yang cocok
         // otomatis dianggap JOKER. Kartu JOKER printed tetap selalu dihitung.
         $tiles = array_values(array_map(strval(...), $tiles));
+        $tilesAsli = array_map(
+            fn (string $tile): string => $this->aliasUbin($tile) === 'jk' ? 'j' : $tile,
+            $tiles,
+        );
         $kind = (string) ($opsi['joker_kind'] ?? $opsi['joker_type'] ?? 'none');
         $tiles = $this->tandaiJokerUntukKind($tiles, $kind);
 
@@ -154,7 +158,7 @@ class PbOrmaScoringService
             'roundWind' => $this->angin((string) ($opsi['round_wind'] ?? 'z1'), 'east'),
             'selfDrawn' => (bool) ($opsi['self_draw'] ?? false),
             'winningTile' => $normalTiles[0] ?? '1m',
-            'originalTiles' => array_values(array_map(strval(...), $tiles)),
+            'originalTiles' => $tilesAsli,
             'flags' => [],
         ], $opsi);
     }
