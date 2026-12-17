@@ -135,6 +135,63 @@ function labelSumber(value) {
     return '-';
 }
 
+function RincianPembagianPoint({ pembagian }) {
+    if (! pembagian) {
+        return null;
+    }
+
+    const rincian = pembagian.rincian ?? [];
+
+    return (
+        <div className="mt-3 rounded-xl border border-sky-100 bg-sky-50/50 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] font-black uppercase tracking-wide text-sky-800">
+                    Pembagian point · {pembagian.jenis || 'Tidak diketahui'}
+                </p>
+                <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    Diterima +{pembagian.total_diterima ?? 0} point
+                </span>
+            </div>
+
+            {rincian.length > 0 ? (
+                <ul className="mt-2 space-y-1">
+                    {rincian.map((baris, index) => {
+                        const penerima = baris.peran === 'penerima';
+
+                        return (
+                            <li
+                                key={`${baris.kode_user ?? baris.nama}-${index}`}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1.5 text-[11px] ring-1 ring-sky-100"
+                            >
+                                <span className="min-w-0 truncate font-semibold text-slate-700">
+                                    {baris.nama}
+                                    {baris.kode_user && (
+                                        <span className="ml-1 text-[9px] font-medium text-slate-400">{baris.kode_user}</span>
+                                    )}
+                                    <span className={`ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold uppercase ${penerima ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
+                                        {penerima ? 'Penerima' : 'Membayar'}
+                                    </span>
+                                </span>
+                                <span className={`shrink-0 font-black ${baris.jumlah >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                    {baris.jumlah >= 0 ? '+' : ''}{baris.jumlah} point
+                                </span>
+                            </li>
+                        );
+                    })}
+                </ul>
+            ) : (
+                <p className="mt-1.5 text-[10px] text-slate-500">
+                    {pembagian.keterangan || 'Rincian pembagian point tidak tersedia.'}
+                </p>
+            )}
+
+            {rincian.length > 0 && pembagian.keterangan && (
+                <p className="mt-1.5 text-[10px] leading-relaxed text-sky-800/80">{pembagian.keterangan}</p>
+            )}
+        </div>
+    );
+}
+
 export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = [], bolehPilihVanue = false, filters = {} }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState(filters.search ?? '');
@@ -166,6 +223,14 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
         }
 
         router.post(`/admin/antrian-poin/${scan.id}/tolak`, {}, { preserveScroll: true });
+    };
+
+    const tarik = (scan) => {
+        if (! window.confirm(`Tarik kembali ${scan.points} point dari ${scan.pemenang ?? scan.pengguna ?? 'pemain'}? Point yang sudah masuk akan dikurangi dan permintaan kembali ke antrian persetujuan.`)) {
+            return;
+        }
+
+        router.post(`/admin/antrian-poin/${scan.id}/tarik`, {}, { preserveScroll: true });
     };
 
     return (
@@ -280,7 +345,7 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                                         </p>
 
                                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700 ring-1 ring-violet-100">
+                                            <span className="rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
                                                 Aturan: {scan.aturan?.nama || '-'}
                                             </span>
                                             {scan.aturan?.kode && (
@@ -289,7 +354,7 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                                                 </span>
                                             )}
                                             <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-100">
-                                                {scan.aturan?.mode_label ?? scan.scoring_mode ?? '-'}
+                                                Sistem: {scan.aturan?.mode_label ?? scan.scoring_mode ?? '-'}
                                             </span>
                                             {scan.aturan_main && scan.aturan_main !== scan.aturan?.nama && (
                                                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
@@ -315,6 +380,8 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                                                 <span className="font-semibold text-slate-800">Dikirim:</span> {tanggal(scan.dikirim_at)}
                                             </p>
                                         </div>
+
+                                        <RincianPembagianPoint pembagian={scan.pembagian_point} />
 
                                         <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/60 p-2.5">
                                             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Susunan kartu</p>
@@ -411,7 +478,18 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                                             {scan.aturan?.nama || 'Aturan tidak diketahui'} · {scan.kode_booking || 'Tanpa kode booking'} · {tanggal(scan.diproses_at ?? scan.dikirim_at)}
                                         </p>
                                     </div>
-                                    {badge(scan.status)}
+                                    <div className="flex items-center gap-2">
+                                        {scan.bisa_ditarik && (
+                                            <button
+                                                type="button"
+                                                onClick={() => tarik(scan)}
+                                                className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-amber-700 transition hover:bg-amber-50"
+                                            >
+                                                Tarik poin
+                                            </button>
+                                        )}
+                                        {badge(scan.status)}
+                                    </div>
                                 </div>
                             ))}
                         </div>

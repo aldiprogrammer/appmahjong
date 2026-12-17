@@ -11,6 +11,8 @@ class Admin extends Model
 
     public const MENU_DASHBOARD = 'dashboard';
 
+    public const MENU_PENGATURAN_AI = 'pengaturan-ai';
+
     /**
      * Daftar menu panel admin. Kuncinya adalah segmen nama rute setelah "admin.",
      * sehingga hak akses dapat dicocokkan dengan rute yang dibuka.
@@ -34,6 +36,7 @@ class Admin extends Model
         'penggunas' => 'Pengguna',
         'setting-booking-rooms' => 'Setting Room Booking',
         'pengaturan-scan-points' => 'Pengaturan Scan Point',
+        self::MENU_PENGATURAN_AI => 'Pengaturan AI',
         'aturan-mahjongs' => 'Aturan Mahjong',
         'aturan-dasar-faans' => 'Aturan Dasar Faan',
         'aturan-pembayarans' => 'Aturan Pembayaran Poin',
@@ -84,6 +87,10 @@ class Admin extends Model
     {
         if ($menu === self::MENU_DASHBOARD || ! array_key_exists($menu, self::MENU_AKSES)) {
             return true;
+        }
+
+        if ($menu === self::MENU_PENGATURAN_AI && $this->role !== self::ROLE_SUPER_ADMIN) {
+            return false;
         }
 
         if ($this->hak_akses === null) {

@@ -135,12 +135,18 @@ class AdminController extends Controller
      */
     private function menuTersedia(?Admin $admin): array
     {
+        $daftarMenu = Admin::MENU_AKSES;
+
+        if ($admin !== null && $admin->role !== Admin::ROLE_SUPER_ADMIN) {
+            unset($daftarMenu[Admin::MENU_PENGATURAN_AI]);
+        }
+
         if ($admin === null || $admin->role === Admin::ROLE_SUPER_ADMIN || $admin->hak_akses === null) {
-            return Admin::MENU_AKSES;
+            return $daftarMenu;
         }
 
         return array_filter(
-            Admin::MENU_AKSES,
+            $daftarMenu,
             fn (string $menu): bool => in_array($menu, $admin->hak_akses, true),
             ARRAY_FILTER_USE_KEY,
         );

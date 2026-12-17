@@ -53,6 +53,7 @@ class MahjongScan extends Model
         'joker_kind',
         'status',
         'confirmed_at',
+        'distribusi_point',
         'dihitung_at',
     ];
 
@@ -81,6 +82,7 @@ class MahjongScan extends Model
             'is_blessing' => 'boolean',
             'joker_count' => 'integer',
             'confirmed_at' => 'datetime',
+            'distribusi_point' => 'array',
             'dihitung_at' => 'datetime',
         ];
     }

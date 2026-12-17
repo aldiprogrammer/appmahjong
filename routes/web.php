@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\MenuController;
 use App\Http\Controllers\Admin\NotifikasiBookingController;
 use App\Http\Controllers\Admin\PanggilanStaffController as AdminPanggilanStaffController;
 use App\Http\Controllers\Admin\PembayaranController;
+use App\Http\Controllers\Admin\PengaturanAiController;
 use App\Http\Controllers\Admin\PengaturanScanPointController;
 use App\Http\Controllers\Admin\PenggunaController;
 use App\Http\Controllers\Admin\PostController;
@@ -130,6 +131,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/antrian-poin', [AntrianPoinController::class, 'index'])->name('antrian-poin.index');
         Route::post('/antrian-poin/{scan}/setujui', [AntrianPoinController::class, 'setujui'])->name('antrian-poin.setujui');
         Route::post('/antrian-poin/{scan}/tolak', [AntrianPoinController::class, 'tolak'])->name('antrian-poin.tolak');
+        Route::post('/antrian-poin/{scan}/tarik', [AntrianPoinController::class, 'tarik'])->name('antrian-poin.tarik');
         Route::get('mejas/qr-code/semua', [MejaController::class, 'downloadAllQrCodes'])->name('mejas.qr-code.semua');
         Route::get('mejas/{meja}/qr-code/gambar', [MejaController::class, 'qrCodeImage'])->name('mejas.qr-code.gambar');
         Route::get('mejas/{meja}/qr-code', [MejaController::class, 'downloadQrCode'])->name('mejas.qr-code');
@@ -172,6 +174,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('suplayer-foods/kode-baru', [SuplayerFoodController::class, 'kodeBaru'])->name('suplayer-foods.kode');
         Route::get('pengaturan-scan-points', [PengaturanScanPointController::class, 'index'])->name('pengaturan-scan-points.index');
         Route::put('pengaturan-scan-points', [PengaturanScanPointController::class, 'update'])->name('pengaturan-scan-points.update');
+        Route::get('pengaturan-ai', [PengaturanAiController::class, 'index'])->name('pengaturan-ai.index');
+        Route::put('pengaturan-ai', [PengaturanAiController::class, 'update'])->name('pengaturan-ai.update');
+        Route::post('pengaturan-ai/uji-koneksi', [PengaturanAiController::class, 'ujiKoneksi'])->name('pengaturan-ai.uji-koneksi');
         Route::patch('setting-booking-rooms/{settingBookingRoom}/status', [SettingBookingRoomController::class, 'updateStatus'])->name('setting-booking-rooms.status');
         Route::resource('setting-booking-rooms', SettingBookingRoomController::class)->except(['create', 'edit', 'show']);
         Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');

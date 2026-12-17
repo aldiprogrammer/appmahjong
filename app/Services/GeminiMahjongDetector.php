@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PengaturanAi;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -20,6 +21,12 @@ class GeminiMahjongDetector
      */
     public ?string $pesan = null;
 
+    /**
+     * True bila deteksi gagal karena masalah layanan (kuota, jaringan,
+     * balasan tidak valid), sehingga layanan lain boleh dicoba.
+     */
+    public bool $gagal = false;
+
     public function __construct(
         private MahjongCombinationService $kombinasi,
         private MahjongImageEncoder $encoder,
@@ -27,7 +34,7 @@ class GeminiMahjongDetector
 
     public function tersedia(): bool
     {
-        return filled(config('services.gemini.key'));
+        return filled(PengaturanAi::geminiKey());
     }
 
     /**
@@ -37,8 +44,12 @@ class GeminiMahjongDetector
      */
     public function deteksi(string $absolutePath): array
     {
+        $this->pesan = null;
+        $this->gagal = false;
+
         if (! $this->tersedia()) {
-            $this->pesan = 'Layanan AI (Gemini) belum dikonfigurasi. Tambahkan GEMINI_API_KEY lalu tambahkan kartu secara manual.';
+            $this->gagal = true;
+            $this->pesan = 'Layanan AI (Gemini) belum dikonfigurasi. Tambahkan API key Gemini di menu Pengaturan AI lalu tambahkan kartu secara manual.';
 
             return [];
         }
@@ -58,6 +69,7 @@ class GeminiMahjongDetector
         }
 
         $payloadGambar = $gambar;
+        $daftarKey = PengaturanAi::geminiKeys();
         $modelTerpakai = null;
         $response = null;
         $modelTerakhir = null;
@@ -71,39 +83,49 @@ class GeminiMahjongDetector
         $timeoutPerModel = max(5, (int) config('services.gemini.timeout', 30));
 
         try {
-            foreach ($this->daftarModel() as $model) {
-                $sisa = $batasTotal - (microtime(true) - $mulai);
+            /*
+             * Coba setiap API key berurutan. Untuk satu key, coba semua model
+             * yang tersedia sebelum pindah ke key berikutnya. Key yang kuotanya
+             * habis (429) atau ditolak tidak menghentikan percobaan key lain.
+             */
+            foreach ($daftarKey as $indeksKey => $apiKey) {
+                foreach ($this->daftarModel() as $model) {
+                    $sisa = $batasTotal - (microtime(true) - $mulai);
 
-                if ($sisa < 3) {
-                    break;
-                }
+                    if ($sisa < 3) {
+                        break 2;
+                    }
 
-                $modelTerakhir = $model;
-                $timeout = max(5, min($timeoutPerModel, (int) $sisa));
-                $response = $this->kirimPermintaan($payloadGambar, $model, $timeout);
+                    $modelTerakhir = $model;
+                    $timeout = max(5, min($timeoutPerModel, (int) $sisa));
+                    $response = $this->kirimPermintaan($payloadGambar, $model, $timeout, $apiKey);
 
-                if (! $response->failed()) {
-                    $modelTerpakai = $model;
+                    if (! $response->failed()) {
+                        $modelTerpakai = $model;
 
-                    break;
-                }
+                        break 2;
+                    }
 
-                Log::warning('Deteksi mahjong Gemini gagal.', [
-                    'model' => $model,
-                    'status' => $response->status(),
-                    'body' => mb_substr($response->body(), 0, 500),
-                ]);
+                    Log::warning('Deteksi mahjong Gemini gagal.', [
+                        'model' => $model,
+                        'key_ke' => $indeksKey + 1,
+                        'status' => $response->status(),
+                        'body' => mb_substr($response->body(), 0, 500),
+                    ]);
 
-                /*
-                 * Model bisa habis kuota (429), sedang sibuk (503), atau sudah
-                 * tidak tersedia (404). Coba model berikutnya bila ada.
-                 */
-                if (! in_array($response->status(), [404, 429, 500, 503], true)) {
-                    break;
+                    /*
+                     * Model bisa habis kuota (429), sedang sibuk (503), atau sudah
+                     * tidak tersedia (404). Coba model berikutnya bila ada; untuk
+                     * kegagalan khusus key (401/403), langsung pindah key.
+                     */
+                    if (! in_array($response->status(), [404, 429, 500, 503], true)) {
+                        break;
+                    }
                 }
             }
 
             if ($response === null) {
+                $this->gagal = true;
                 $this->pesan = $modelTerakhir === null
                     ? 'Model AI belum dikonfigurasi. Tambahkan kartu secara manual.'
                     : 'Waktu tunggu layanan AI habis. Coba lagi atau tambahkan kartu secara manual.';
@@ -112,6 +134,7 @@ class GeminiMahjongDetector
             }
 
             if ($response->failed()) {
+                $this->gagal = true;
                 $this->pesan = $this->pesanKegagalan($response, $modelTerakhir);
 
                 return [];
@@ -128,6 +151,7 @@ class GeminiMahjongDetector
                     'body' => mb_substr($response->body(), 0, 500),
                 ]);
 
+                $this->gagal = true;
                 $this->pesan = 'Balasan AI tidak dapat dibaca. Tambahkan kartu secara manual.';
 
                 return [];
@@ -141,6 +165,7 @@ class GeminiMahjongDetector
         } catch (\Throwable $exception) {
             Log::warning('Deteksi mahjong Gemini error: '.$exception->getMessage());
 
+            $this->gagal = true;
             $this->pesan = 'Layanan AI tidak dapat dihubungi. Tambahkan kartu secara manual.';
 
             return [];
@@ -216,7 +241,7 @@ class GeminiMahjongDetector
     /**
      * @param  array{mime: string, data: string}  $gambar
      */
-    private function kirimPermintaan(array $gambar, string $model, int $timeout): Response
+    private function kirimPermintaan(array $gambar, string $model, int $timeout, string $apiKey): Response
     {
         $payload = [
             'contents' => [
@@ -255,7 +280,7 @@ class GeminiMahjongDetector
             ], fn (mixed $nilai): bool => $nilai !== null),
         ];
 
-        return $this->client($timeout)->post("/models/{$model}:generateContent", $payload);
+        return $this->client($timeout, $apiKey)->post("/models/{$model}:generateContent", $payload);
     }
 
     /**
@@ -282,10 +307,10 @@ class GeminiMahjongDetector
             : null;
     }
 
-    private function client(int $timeout): PendingRequest
+    private function client(int $timeout, string $apiKey): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/'))
-            ->withHeaders(['x-goog-api-key' => (string) config('services.gemini.key')])
+            ->withHeaders(['x-goog-api-key' => $apiKey])
             ->acceptJson()
             ->timeout($timeout);
     }

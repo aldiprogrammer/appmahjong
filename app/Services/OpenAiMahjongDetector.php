@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PengaturanAi;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +15,12 @@ class OpenAiMahjongDetector
      */
     public ?string $pesan = null;
 
+    /**
+     * True bila deteksi gagal karena masalah layanan (kuota, jaringan,
+     * balasan tidak valid), sehingga layanan lain boleh dicoba.
+     */
+    public bool $gagal = false;
+
     public function __construct(
         private MahjongCombinationService $kombinasi,
         private MahjongImageEncoder $encoder,
@@ -21,7 +28,7 @@ class OpenAiMahjongDetector
 
     public function tersedia(): bool
     {
-        return filled(config('services.openai.key'));
+        return filled(PengaturanAi::openaiKey());
     }
 
     /**
@@ -31,8 +38,12 @@ class OpenAiMahjongDetector
      */
     public function deteksi(string $absolutePath): array
     {
+        $this->pesan = null;
+        $this->gagal = false;
+
         if (! $this->tersedia()) {
-            $this->pesan = 'Layanan AI (OpenAI) belum dikonfigurasi. Tambahkan OPENAI_API_KEY lalu tambahkan kartu secara manual.';
+            $this->gagal = true;
+            $this->pesan = 'Layanan AI (OpenAI) belum dikonfigurasi. Tambahkan API key OpenAI di menu Pengaturan AI lalu tambahkan kartu secara manual.';
 
             return [];
         }
@@ -51,20 +62,48 @@ class OpenAiMahjongDetector
             return [];
         }
 
+        $daftarKey = PengaturanAi::openaiKeys();
+        $response = null;
+
         try {
-            $response = $this->kirimPermintaan($dataUri, true);
+            /*
+             * Coba setiap API key berurutan. Key yang kuotanya habis, ditolak,
+             * atau sedang gangguan dilewati; key berikutnya tetap dicoba.
+             */
+            foreach ($daftarKey as $indeksKey => $apiKey) {
+                try {
+                    $response = $this->kirimPermintaan($dataUri, true, $apiKey);
 
-            // Sebagian model belum mendukung json_schema; ulangi dengan json_object.
-            if ($response->status() === 400 && str_contains($response->body(), 'response_format')) {
-                $response = $this->kirimPermintaan($dataUri, false);
-            }
+                    // Sebagian model belum mendukung json_schema; ulangi dengan json_object.
+                    if ($response->status() === 400 && str_contains($response->body(), 'response_format')) {
+                        $response = $this->kirimPermintaan($dataUri, false, $apiKey);
+                    }
+                } catch (\Throwable $exception) {
+                    Log::warning('Deteksi mahjong OpenAI error: '.$exception->getMessage(), [
+                        'key_ke' => $indeksKey + 1,
+                    ]);
+                    $response = null;
 
-            if ($response->failed()) {
+                    continue;
+                }
+
+                if (! $response->failed()) {
+                    break;
+                }
+
                 Log::warning('Deteksi mahjong OpenAI gagal.', [
+                    'key_ke' => $indeksKey + 1,
                     'status' => $response->status(),
                     'body' => mb_substr($response->body(), 0, 500),
                 ]);
 
+                if (! in_array($response->status(), [401, 403, 408, 409, 429, 500, 502, 503, 504], true)) {
+                    break;
+                }
+            }
+
+            if ($response === null || $response->failed()) {
+                $this->gagal = true;
                 $this->pesan = 'Layanan AI sedang tidak bisa dihubungi. Tambahkan kartu secara manual.';
 
                 return [];
@@ -73,6 +112,7 @@ class OpenAiMahjongDetector
             $tiles = $this->ambilTiles($response->json());
 
             if ($tiles === null) {
+                $this->gagal = true;
                 $this->pesan = 'Balasan AI tidak dapat dibaca. Tambahkan kartu secara manual.';
 
                 return [];
@@ -86,13 +126,14 @@ class OpenAiMahjongDetector
         } catch (\Throwable $exception) {
             Log::warning('Deteksi mahjong OpenAI error: '.$exception->getMessage());
 
+            $this->gagal = true;
             $this->pesan = 'Layanan AI tidak dapat dihubungi. Tambahkan kartu secara manual.';
 
             return [];
         }
     }
 
-    private function kirimPermintaan(string $dataUri, bool $pakaiJsonSchema): Response
+    private function kirimPermintaan(string $dataUri, bool $pakaiJsonSchema, string $apiKey): Response
     {
         $model = config('services.mahjong_ai.model')
             ?: config('services.openai.model', 'gpt-4o-mini');
@@ -151,13 +192,13 @@ class OpenAiMahjongDetector
             $payload['response_format'] = ['type' => 'json_object'];
         }
 
-        return $this->client()->post('/chat/completions', $payload);
+        return $this->client($apiKey)->post('/chat/completions', $payload);
     }
 
-    private function client(): PendingRequest
+    private function client(string $apiKey): PendingRequest
     {
         return Http::baseUrl(rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/'))
-            ->withToken((string) config('services.openai.key'))
+            ->withToken($apiKey)
             ->acceptJson()
             ->timeout((int) config('services.mahjong_ai.timeout', 60));
     }

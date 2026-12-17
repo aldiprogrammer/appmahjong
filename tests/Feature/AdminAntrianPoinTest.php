@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Aturanmahjong;
+use App\Models\Aturanpembayaran;
 use App\Models\MahjongScan;
 use App\Models\Pengguna;
 use App\Models\Rank;
+use App\Models\TemanBermain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -24,6 +27,9 @@ class AdminAntrianPoinTest extends TestCase
             ->assertRedirect(route('admin.login'));
 
         $this->post(route('admin.antrian-poin.setujui', $this->scanMenunggu()))
+            ->assertRedirect(route('admin.login'));
+
+        $this->post(route('admin.antrian-poin.tarik', $this->scanMenunggu(null, ['status' => MahjongScan::STATUS_CONFIRMED])))
             ->assertRedirect(route('admin.login'));
     }
 
@@ -45,6 +51,80 @@ class AdminAntrianPoinTest extends TestCase
                 ->where('scans.data.0.tiles', ['w1', 'w2', 'w3'])
                 ->where('scans.data.0.jumlah_ubin', 3)
                 ->where('ringkasan.menunggu', 1)
+            );
+    }
+
+    public function test_halaman_menampilkan_nama_aturan_dan_rincian_point_dari_lawan(): void
+    {
+        $aturan = Aturanmahjong::create([
+            'kode' => 'HK-TANPA-PANGKAT',
+            'nama_aturan' => 'HK Klasik Tanpa Pangkat',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+
+        Aturanpembayaran::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'nama' => 'Pembayaran standar',
+            'pengali_nilai' => 1,
+            'kali_tarik_sendiri' => 1,
+            'tetap_tarik_sendiri' => 0,
+            'kali_pembuang' => 2,
+            'tetap_pembuang' => 0,
+            'kali_lainnya' => 1,
+            'tetap_lainnya' => 0,
+            'is_active' => true,
+        ]);
+
+        $pemindai = $this->pengguna();
+        $pemenang = $this->penggunaLain('PEMENANG');
+        $lawanSatu = $this->penggunaLain('LAWAN1');
+        $lawanDua = $this->penggunaLain('LAWAN2');
+        $kodeBooking = 'BKG-ANTRIAN-1';
+
+        foreach ([$pemenang, $lawanSatu, $lawanDua] as $teman) {
+            TemanBermain::query()->create([
+                'id_pengguna' => (string) $pemindai->id,
+                'id_teman' => (string) $teman->id,
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => $kodeBooking,
+            ]);
+        }
+
+        $scan = $this->scanMenunggu($pemindai, [
+            'id_pemenang' => (string) $pemenang->id,
+            'id_aturanmahjong' => (string) $aturan->id,
+            'kode_booking' => $kodeBooking,
+            'sumber_kemenangan' => 'tarik_sendiri',
+            'scoring_mode' => 'hk',
+            'aturan_main' => 'HK Klasik Tanpa Pangkat',
+        ]);
+
+        $this->admin()
+            ->get(route('admin.antrian-poin.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('scans.data.0.aturan.nama', 'HK Klasik Tanpa Pangkat')
+                ->where('scans.data.0.aturan.mode_label', 'HK Klasik')
+                ->where('scans.data.0.pembagian_point.jenis', 'Zimo (tarik sendiri)')
+                ->where('scans.data.0.pembagian_point.total_diterima', 18)
+                ->where('scans.data.0.pembagian_point.total_dibayar', 18)
+                ->has('scans.data.0.pembagian_point.rincian', 4)
+            );
+
+        $this->admin()
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertSessionHas('success');
+
+        $this->admin()
+            ->get(route('admin.antrian-poin.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('riwayat.0.aturan.nama', 'HK Klasik Tanpa Pangkat')
+                ->where('riwayat.0.pembagian_point.total_diterima', 18)
+                ->where('riwayat.0.pembagian_point.rincian.0.nama', 'Pemain PEMENANG')
+                ->where('riwayat.0.pembagian_point.rincian.0.jumlah', 18)
+                ->where('riwayat.0.pembagian_point.rincian.0.peran', 'penerima')
             );
     }
 
@@ -83,6 +163,47 @@ class AdminAntrianPoinTest extends TestCase
         $this->assertSame(0, Rank::query()->count());
     }
 
+    public function test_admin_menarik_poin_yang_sudah_disetujui_dan_mengembalikan_ke_antrian(): void
+    {
+        $pengguna = $this->pengguna();
+        $scan = $this->scanMenunggu($pengguna);
+
+        $this->admin()
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertSessionHas('success');
+
+        $this->assertSame(6, $pengguna->refresh()->points);
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->refresh()->status);
+        $this->assertNotEmpty($scan->distribusi_point['poin'] ?? []);
+
+        $this->admin()
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.tarik', $scan))
+            ->assertRedirect(route('admin.antrian-poin.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(0, $pengguna->refresh()->points);
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+        $this->assertNull($scan->confirmed_at);
+        $this->assertNull($scan->distribusi_point);
+        $this->assertSame(0, Rank::query()->get()->sum(fn (Rank $rank): int => (int) $rank->point));
+    }
+
+    public function test_poin_yang_belum_disetujui_tidak_bisa_ditarik(): void
+    {
+        $pengguna = $this->pengguna();
+        $scan = $this->scanMenunggu($pengguna);
+
+        $this->admin()
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.tarik', $scan))
+            ->assertRedirect(route('admin.antrian-poin.index'))
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, $pengguna->refresh()->points);
+        $this->assertSame(MahjongScan::STATUS_MENUNGGU, $scan->refresh()->status);
+    }
+
     public function test_scan_yang_belum_diklaim_tidak_bisa_disetujui(): void
     {
         $pengguna = $this->pengguna();
@@ -105,6 +226,19 @@ class AdminAntrianPoinTest extends TestCase
             'nama_balakang' => 'Uji',
             'email' => 'antrian@example.com',
             'nowa' => '081200000002',
+            'password' => bcrypt('password'),
+            'status' => 'aktif',
+        ]);
+    }
+
+    private function penggunaLain(string $suffix): Pengguna
+    {
+        return Pengguna::create([
+            'kode_user' => 'PG-ANTRIAN-'.$suffix,
+            'nama_depan' => 'Pemain',
+            'nama_balakang' => $suffix,
+            'email' => strtolower($suffix).'@example.com',
+            'nowa' => '0812000000'.random_int(10, 99),
             'password' => bcrypt('password'),
             'status' => 'aktif',
         ]);

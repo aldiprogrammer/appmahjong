@@ -7,6 +7,7 @@ use App\Models\Aturanmahjong;
 use App\Models\Booking;
 use App\Models\MahjongScan;
 use App\Models\Meja;
+use App\Models\PengaturanAi;
 use App\Models\Pengaturanscanpoint;
 use App\Models\Pengguna;
 use App\Models\Rank;
@@ -181,8 +182,8 @@ class PointController extends Controller
         // Deteksi bisa memakan waktu; jangan biarkan PHP memutus request lebih dulu.
         @set_time_limit(0);
 
-        $detector = $this->detektor();
-        $tiles = $detector->deteksi((string) $request->file('image')->getRealPath());
+        $deteksi = $this->deteksiKartu((string) $request->file('image')->getRealPath());
+        $tiles = $deteksi['tiles'];
         $analisa = $this->kombinasi->analisa($tiles, $this->aturanFaan->modePenilaian($aturanScan), $opsi);
 
         MahjongScan::create(array_merge([
@@ -205,7 +206,7 @@ class PointController extends Controller
         ], $this->kolomOpsi($opsi), $metadata));
 
         $pesan = $tiles === []
-            ? ($detector->pesan ?? 'Foto berhasil diambil. Deteksi otomatis belum tersedia, silakan tambahkan kartu secara manual.')
+            ? ($deteksi['pesan'] ?? 'Foto berhasil diambil. Deteksi otomatis belum tersedia, silakan tambahkan kartu secara manual.')
             : 'Foto berhasil dipindai. Periksa hasil deteksi sebelum konfirmasi.';
 
         return redirect()->route('point.hasil')->with('success', $pesan);
@@ -582,6 +583,16 @@ class PointController extends Controller
                 return 'Susunan belum membentuk winning hand, point tidak dapat diklaim.';
             }
 
+            $distribusi = [];
+
+            $catatDistribusi = function (string $kodeUser, int $jumlah) use (&$distribusi): void {
+                if ($jumlah === 0) {
+                    return;
+                }
+
+                $distribusi[$kodeUser] = ($distribusi[$kodeUser] ?? 0) + $jumlah;
+            };
+
             $transfer = $hasilPembayaran['transfers'] ?? [];
             $idTerlibat = collect(array_keys($transfer))
                 ->push((string) $pemenang->id)
@@ -604,45 +615,50 @@ class PointController extends Controller
                 }
             }
 
-            $fresh->update([
-                'status' => 'confirmed',
-                'confirmed_at' => now(),
-            ]);
-
             $aturanMainRank = filled($fresh->aturan_main)
                 ? trim((string) $fresh->aturan_main)
                 : $this->aturanMainUntukRank($pemenang->kode_user, (string) ($fresh->kode_booking ?? ''));
 
             if ($hasilPembayaran === null) {
                 $pemain->get((string) $pemenang->id)->increment('points', (int) $fresh->points);
+                $catatDistribusi((string) $pemenang->kode_user, (int) $fresh->points);
                 Rank::create([
                     'kode_user' => $pemenang->kode_user,
                     'point' => (string) $fresh->points,
                     'aturan_main' => $aturanMainRank,
                 ]);
+            } else {
+                foreach ($transfer as $id => $jumlah) {
+                    $penerimaTransfer = $pemain->get((string) $id);
 
-                return null;
+                    $penerimaTransfer->decrement('points', $jumlah);
+                    $catatDistribusi((string) $penerimaTransfer->kode_user, -$jumlah);
+                    Rank::create([
+                        'kode_user' => $penerimaTransfer->kode_user,
+                        'point' => (string) (-$jumlah),
+                        'aturan_main' => $aturanMainRank,
+                    ]);
+                }
+
+                if ($hasilPembayaran['total'] > 0) {
+                    $pemain->get((string) $pemenang->id)->increment('points', $hasilPembayaran['total']);
+                    $catatDistribusi((string) $pemenang->kode_user, (int) $hasilPembayaran['total']);
+                    Rank::create([
+                        'kode_user' => $pemenang->kode_user,
+                        'point' => (string) $hasilPembayaran['total'],
+                        'aturan_main' => $aturanMainRank,
+                    ]);
+                }
             }
 
-            foreach ($transfer as $id => $jumlah) {
-                $penerimaTransfer = $pemain->get((string) $id);
-
-                $penerimaTransfer->decrement('points', $jumlah);
-                Rank::create([
-                    'kode_user' => $penerimaTransfer->kode_user,
-                    'point' => (string) (-$jumlah),
+            $fresh->update([
+                'status' => 'confirmed',
+                'confirmed_at' => now(),
+                'distribusi_point' => [
                     'aturan_main' => $aturanMainRank,
-                ]);
-            }
-
-            if ($hasilPembayaran['total'] > 0) {
-                $pemain->get((string) $pemenang->id)->increment('points', $hasilPembayaran['total']);
-                Rank::create([
-                    'kode_user' => $pemenang->kode_user,
-                    'point' => (string) $hasilPembayaran['total'],
-                    'aturan_main' => $aturanMainRank,
-                ]);
-            }
+                    'poin' => $distribusi,
+                ],
+            ]);
 
             return null;
         });
@@ -716,17 +732,18 @@ class PointController extends Controller
                 return 'Data pemenang tidak ditemukan. Point belum ditambahkan.';
             }
 
-            $tambahPoin = function (string $id, int $jumlah) use ($pemain): void {
+            $distribusi = [];
+
+            $tambahPoin = function (string $id, int $jumlah) use ($pemain, &$distribusi): void {
                 if ($jumlah <= 0 || ! $pemain->has($id)) {
                     return;
                 }
 
                 $penerima = $pemain->get($id);
                 $penerima->increment('points', $jumlah);
+                $distribusi[(string) $penerima->kode_user] = ($distribusi[(string) $penerima->kode_user] ?? 0) + $jumlah;
                 Rank::create(['kode_user' => $penerima->kode_user, 'point' => (string) $jumlah]);
             };
-
-            $fresh->update(['status' => 'confirmed', 'confirmed_at' => now()]);
 
             if ($makanBuangan) {
                 // HU ORAMA: pemenang +x, pembuang 0, dua pemain lain +x.
@@ -744,6 +761,15 @@ class PointController extends Controller
                 // ZI-MO ORAMA: pemenang +x; lawan tidak dikurangi/ditambah.
                 $tambahPoin($idPemenang, $matchPoints);
             }
+
+            $fresh->update([
+                'status' => 'confirmed',
+                'confirmed_at' => now(),
+                'distribusi_point' => [
+                    'aturan_main' => null,
+                    'poin' => $distribusi,
+                ],
+            ]);
 
             // Referensi `$pemenang` sengaja tetap dipakai untuk konteks nama.
             unset($pemenang);
@@ -1727,12 +1753,53 @@ class PointController extends Controller
     }
 
     /**
-     * Pilih layanan deteksi: Gemini dipakai bila GEMINI_API_KEY tersedia,
-     * jika tidak fallback ke OpenAI Vision.
+     * Pilih layanan deteksi sesuai pengaturan admin. Mode Auto memakai Gemini
+     * bila API key tersedia, lalu fallback ke OpenAI Vision.
      */
     private function detektor(): GeminiMahjongDetector|OpenAiMahjongDetector
     {
+        $aktif = PengaturanAi::detektorAktif();
+
+        if ($aktif === PengaturanAi::DETEKTOR_GEMINI) {
+            return $this->gemini;
+        }
+
+        if ($aktif === PengaturanAi::DETEKTOR_OPENAI) {
+            return $this->openAi;
+        }
+
         return $this->gemini->tersedia() ? $this->gemini : $this->openAi;
+    }
+
+    /**
+     * Deteksi kartu dengan penyedia utama, lalu otomatis pindah ke penyedia
+     * lain bila penyedia utama gagal karena kuota, jaringan, atau balasan
+     * tidak valid. Foto yang sama dipakai ulang agar pengguna tidak perlu
+     * mengunggah ulang.
+     *
+     * @return array{tiles: array<int, string>, pesan: string|null}
+     */
+    private function deteksiKartu(string $absolutePath): array
+    {
+        $utama = $this->detektor();
+        $tiles = $utama->deteksi($absolutePath);
+
+        if ($tiles !== [] || ! $utama->gagal) {
+            return ['tiles' => $tiles, 'pesan' => $utama->pesan];
+        }
+
+        $cadangan = $utama instanceof GeminiMahjongDetector ? $this->openAi : $this->gemini;
+
+        if (! $cadangan->tersedia()) {
+            return ['tiles' => [], 'pesan' => $utama->pesan];
+        }
+
+        $tilesCadangan = $cadangan->deteksi($absolutePath);
+
+        return [
+            'tiles' => $tilesCadangan,
+            'pesan' => $cadangan->pesan ?? $utama->pesan,
+        ];
     }
 
     /**
