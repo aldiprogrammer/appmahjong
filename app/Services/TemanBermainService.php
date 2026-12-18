@@ -120,7 +120,6 @@ class TemanBermainService
 
         $idPengguna = (string) $pengguna->id;
         $relasi = TemanBermain::query()
-            ->whereNotNull('kode_booking')
             ->where(function ($query) use ($idPengguna): void {
                 $query->where('id_pengguna', $idPengguna)
                     ->orWhere('id_teman', $idPengguna);
@@ -143,9 +142,15 @@ class TemanBermainService
             ]];
         }
 
+        $kodeBookingGrup = trim((string) ($relasiGrup->kode_booking ?? ''));
+
         $anggotaRelasi = TemanBermain::query()
             ->where('id_pengguna', (string) $relasiGrup->id_pengguna)
-            ->where('kode_booking', $relasiGrup->kode_booking)
+            ->when(
+                $kodeBookingGrup === '',
+                fn ($query) => $query->where(fn ($sub) => $sub->whereNull('kode_booking')->orWhere('kode_booking', '')),
+                fn ($query) => $query->where('kode_booking', $kodeBookingGrup),
+            )
             ->with(['pengguna', 'teman'])
             ->orderBy('id')
             ->get();
@@ -225,6 +230,7 @@ class TemanBermainService
         }
 
         $kodeBooking = strtoupper(trim($kodeBooking));
+        $kodeBooking = $kodeBooking !== '' ? $kodeBooking : null;
 
         return DB::transaction(function () use ($pengguna, $calonTeman, $kodeBooking): array {
             // Kunci baris pemilik agar dua permintaan bersamaan tidak bisa
@@ -240,7 +246,7 @@ class TemanBermainService
                 // Teman yang sama boleh ditambahkan lagi untuk booking baru;
                 // kode booking grupnya diperbarui agar dia tidak perlu
                 // mengetik kode baru saat scan.
-                if ((string) $sudahAda->kode_booking !== $kodeBooking) {
+                if ((string) $sudahAda->kode_booking !== (string) $kodeBooking) {
                     $sudahAda->update([
                         'kode_booking' => $kodeBooking,
                         'kode_user' => $calonTeman->kode_user,

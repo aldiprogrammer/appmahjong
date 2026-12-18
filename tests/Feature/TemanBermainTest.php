@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
+use App\Models\Pengaturanscanpoint;
 use App\Models\Pengguna;
 use App\Models\TemanBermain;
 use App\Services\TemanBermainService;
@@ -246,6 +247,103 @@ class TemanBermainTest extends TestCase
             ]);
 
         $this->assertSame(0, TemanBermain::query()->count());
+    }
+
+    public function test_tambah_teman_lewat_qr_tanpa_kode_booking_pada_mode_tanpa_kode_booking(): void
+    {
+        Pengaturanscanpoint::query()->create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 30,
+        ]);
+
+        $pemilik = $this->buatPengguna('PG-PEMILIK18', 'pemilik18@example.com');
+        $teman = $this->buatPengguna('PG-TEMAN17', 'teman17@example.com');
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => 'https://mahjong.test/profil?kode_user=pg-teman17',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Teman bermain berhasil ditambahkan.');
+
+        $this->assertDatabaseHas('teman_bermains', [
+            'id_pengguna' => (string) $pemilik->id,
+            'id_teman' => (string) $teman->id,
+            'kode_user' => 'PG-TEMAN17',
+            'kode_booking' => null,
+        ]);
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->where('pengaturanScanPoint.wajib_kode_booking', false)
+                ->has('temanBermain', 1)
+                ->has('daftarMain', 2)
+                ->where('daftarMain.1.kode_user', 'PG-TEMAN17')
+                ->where('kodeBookingGrup', null)
+                ->etc());
+
+        $this->withSession(['pengguna_id' => $teman->id])
+            ->get(route('point'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Point')
+                ->has('daftarMain', 2)
+                ->where('daftarMain.0.kode_user', 'PG-PEMILIK18')
+                ->where('daftarMain.0.kamu', false)
+                ->where('daftarMain.1.kode_user', 'PG-TEMAN17')
+                ->where('daftarMain.1.kamu', true)
+                ->etc());
+    }
+
+    public function test_mode_tanpa_kode_booking_tetap_menolak_kode_booking_yang_tidak_valid(): void
+    {
+        Pengaturanscanpoint::query()->create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 30,
+        ]);
+
+        $pemilik = $this->buatPengguna('PG-PEMILIK19', 'pemilik19@example.com');
+        $teman = $this->buatPengguna('PG-TEMAN18', 'teman18@example.com');
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => $teman->kode_user,
+                'kode_booking' => 'BKG-TIDAK-ADA',
+            ])
+            ->assertSessionHasErrors([
+                'kode_booking' => 'Kode booking tidak ditemukan.',
+            ]);
+
+        $this->assertSame(0, TemanBermain::query()->count());
+    }
+
+    public function test_tambah_teman_lewat_kode_manual_tanpa_kode_booking(): void
+    {
+        Pengaturanscanpoint::query()->create([
+            'wajib_kode_booking' => false,
+            'toleransi_menit' => 30,
+        ]);
+
+        $pemilik = $this->buatPengguna('PG-PEMILIK20', 'pemilik20@example.com');
+        $teman = $this->buatPengguna('PG-TEMAN19', 'teman19@example.com');
+
+        $this->withSession(['pengguna_id' => $pemilik->id])
+            ->post(route('point.teman.store'), [
+                'kode_user' => 'pg-teman19',
+                'kode_booking' => '',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('teman_bermains', [
+            'id_pengguna' => (string) $pemilik->id,
+            'id_teman' => (string) $teman->id,
+            'kode_booking' => null,
+        ]);
     }
 
     public function test_kode_booking_teman_yang_tidak_ditemukan_ditolak(): void

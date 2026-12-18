@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\Pengaturanscanpoint;
 use App\Models\Pengguna;
 use App\Models\TemanBermain;
 use App\Services\BookingJadwalService;
@@ -23,9 +24,11 @@ class TemanBermainController extends Controller
 
         abort_if($pengguna === null, 401);
 
+        $wajibKodeBooking = Pengaturanscanpoint::wajibKodeBooking();
+
         $validated = $request->validate([
             'kode_user' => ['required', 'string', 'max:100'],
-            'kode_booking' => ['required', 'string', 'max:50'],
+            'kode_booking' => [$wajibKodeBooking ? 'required' : 'nullable', 'string', 'max:50'],
         ], [
             'kode_user.required' => 'Kode pengguna wajib diisi.',
             'kode_user.max' => 'Kode pengguna terlalu panjang.',
@@ -33,21 +36,25 @@ class TemanBermainController extends Controller
             'kode_booking.max' => 'Kode booking terlalu panjang.',
         ]);
 
-        $jadwal = $this->jadwalBooking->periksaKodeBooking(
-            $validated['kode_booking'],
-            'penambahan teman',
-        );
+        $kodeBooking = trim((string) ($validated['kode_booking'] ?? ''));
 
-        if (! $jadwal['valid']) {
-            return back()
-                ->withErrors(['kode_booking' => $jadwal['message']])
-                ->withInput();
+        if ($kodeBooking !== '') {
+            $jadwal = $this->jadwalBooking->periksaKodeBooking(
+                $kodeBooking,
+                'penambahan teman',
+            );
+
+            if (! $jadwal['valid']) {
+                return back()
+                    ->withErrors(['kode_booking' => $jadwal['message']])
+                    ->withInput();
+            }
         }
 
         $hasil = $this->temanBermain->tambah(
             $pengguna,
             $validated['kode_user'],
-            $validated['kode_booking'],
+            $kodeBooking,
         );
 
         if (! $hasil['ok']) {

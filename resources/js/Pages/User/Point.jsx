@@ -624,9 +624,9 @@ export default function Point({
 
     const tambahTeman = useCallback(
         (kode) => new Promise((resolve) => {
-            const kodeBookingTeman = kodeBooking.trim();
+            const kodeBookingTeman = wajibKodeBooking ? kodeBooking.trim() : '';
 
-            if (kodeBookingTeman === '') {
+            if (wajibKodeBooking && kodeBookingTeman === '') {
                 const pesan = 'Kode booking wajib diisi sebelum menambah teman.';
 
                 setGalatTeman(pesan);
@@ -640,13 +640,20 @@ export default function Point({
 
             router.post(
                 '/point/teman',
-                { kode_user: kode, kode_booking: kodeBookingTeman },
+                {
+                    kode_user: kode,
+                    ...(kodeBookingTeman !== '' ? { kode_booking: kodeBookingTeman } : {}),
+                },
                 {
                     preserveScroll: true,
                     onSuccess: () => {
                         setModalTemanTerbuka(false);
                         setKodeTeman('');
-                        simpanKodeBooking(kodeBookingTeman);
+
+                        if (kodeBookingTeman !== '') {
+                            simpanKodeBooking(kodeBookingTeman);
+                        }
+
                         resolve({ ok: true });
                     },
                     onError: (galat) => {
@@ -659,7 +666,7 @@ export default function Point({
                 },
             );
         }),
-        [kodeBooking],
+        [kodeBooking, wajibKodeBooking],
     );
 
     const hapusTeman = useCallback((item) => {
@@ -1041,7 +1048,9 @@ export default function Point({
                         <div className="min-w-0 flex-1">
                             <h2 className="text-sm font-bold text-slate-800">Daftar Main</h2>
                             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                                Satu meja berisi {kapasitasMeja} orang termasuk kamu. Daftar menampilkan kamu dan {batasTeman} teman bermain; kode booking wajib diisi dan hanya berlaku pada tanggal serta jam main yang sesuai.
+                                Satu meja berisi {kapasitasMeja} orang termasuk kamu. Daftar menampilkan kamu dan {batasTeman} teman bermain{wajibKodeBooking
+                                    ? '; kode booking wajib diisi dan hanya berlaku pada tanggal serta jam main yang sesuai.'
+                                    : '. Tanpa kode booking, teman tetap bisa ditambahkan lewat kode atau scan QR.'}
                             </p>
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ring-1 ${temanPenuh
@@ -1688,20 +1697,22 @@ export default function Point({
                             <div>
                                 <h2 className="text-sm font-bold text-slate-900">Tambah Teman Bermain</h2>
                                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                                    Masukkan kode booking yang sedang berlaku, lalu kode pengguna dari menu Profil temanmu. QR code mereka berisi kode yang sama.
+                                    {wajibKodeBooking
+                                        ? 'Masukkan kode booking yang sedang berlaku, lalu kode pengguna dari menu Profil temanmu. QR code mereka berisi kode yang sama.'
+                                        : 'Masukkan kode pengguna dari menu Profil temanmu, atau scan QR code mereka. Kode booking tidak wajib di mode ini.'}
                                 </p>
                             </div>
                         </div>
 
                         <label htmlFor="kode_booking_teman" className="mt-4 block text-[11px] font-semibold text-slate-600">
-                            Kode Booking <span className="text-rose-500">*</span>
+                            Kode Booking {wajibKodeBooking ? <span className="text-rose-500">*</span> : <span className="font-normal text-slate-400">(opsional)</span>}
                         </label>
                         <input
                             id="kode_booking_teman"
                             type="text"
                             value={kodeBooking}
                             onChange={(event) => simpanKodeBooking(event.target.value.toUpperCase())}
-                            placeholder="Contoh: BKG-ABC123"
+                            placeholder={wajibKodeBooking ? 'Contoh: BKG-ABC123' : 'Boleh dikosongkan'}
                             autoComplete="off"
                             className={`mt-1 w-full rounded-xl border px-3.5 py-2.5 text-sm font-semibold uppercase text-slate-800 shadow-sm transition placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 ${
                                 errors?.kode_booking ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white focus:border-emerald-500'
@@ -1709,6 +1720,11 @@ export default function Point({
                         />
                         {errors?.kode_booking && (
                             <p className="mt-1.5 text-xs font-medium leading-relaxed text-rose-600">{errors.kode_booking}</p>
+                        )}
+                        {!wajibKodeBooking && (
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                                Sistem sedang memakai mode tanpa kode booking, jadi kode pengguna atau QR bisa langsung ditambahkan.
+                            </p>
                         )}
 
                         <label htmlFor="kode_teman" className="mt-4 block text-[11px] font-semibold text-slate-600">
