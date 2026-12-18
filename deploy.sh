@@ -23,11 +23,8 @@ composer install \
 echo "==> Clear cache Laravel"
 php artisan optimize:clear
 
-echo "==> Cache konfigurasi Laravel"
-php artisan config:cache
-
-echo "==> Cache view Laravel"
-php artisan view:cache
+echo "==> Cache konfigurasi, route, event, dan view Laravel"
+php artisan optimize
 
 if command -v npm >/dev/null 2>&1; then
 
@@ -56,6 +53,7 @@ echo "==> Sync public ke public_html"
 rsync -av --delete \
     --exclude='index.php' \
     --exclude='storage' \
+    --exclude='hot' \
     "$APP_DIR/public/" "$WEB_DIR/"
 
 echo "==> Membuat symbolic link storage"

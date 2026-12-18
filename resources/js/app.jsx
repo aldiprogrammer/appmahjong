@@ -8,9 +8,11 @@ const appName = import.meta.env.VITE_APP_NAME || 'Mahjong Admin';
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     resolve: (name) => {
-        const pages = import.meta.glob('./Pages/**/*.jsx', { eager: true });
+        // Lazy: setiap halaman dimuat sebagai chunk terpisah saat dikunjungi,
+        // sehingga bundle awal jauh lebih kecil dan halaman pertama lebih cepat.
+        const pages = import.meta.glob('./Pages/**/*.jsx');
 
-        return pages[`./Pages/${name}.jsx`];
+        return pages[`./Pages/${name}.jsx`]();
     },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);
