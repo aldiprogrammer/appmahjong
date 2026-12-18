@@ -31,6 +31,7 @@ use App\Http\Controllers\Admin\SettingBookingRoomController;
 use App\Http\Controllers\Admin\StatusVoucherController;
 use App\Http\Controllers\Admin\SuplayerFoodController;
 use App\Http\Controllers\Admin\VanueController;
+use App\Http\Controllers\Admin\VerifikasiRegistrasiController;
 use App\Http\Controllers\Admin\VerifikasiwhatsappController;
 use App\Http\Controllers\Admin\VoucherController;
 use App\Http\Controllers\LeaderboardController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\User\PesananController;
 use App\Http\Controllers\User\PointController;
 use App\Http\Controllers\User\RankingController;
 use App\Http\Controllers\User\TemanBermainController;
+use App\Http\Controllers\Webhook\FonnteWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PageController::class, 'landing'])->name('landing');
@@ -60,9 +62,15 @@ Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.store');
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
-Route::post('/register/otp/kirim', [AuthController::class, 'kirimOtpRegister'])
+Route::post('/register/verifikasi', [AuthController::class, 'mulaiVerifikasiRegister'])
     ->middleware('throttle:otp-register')
-    ->name('register.otp.kirim');
+    ->name('register.verifikasi');
+Route::get('/register/verifikasi/status', [AuthController::class, 'statusVerifikasiRegister'])
+    ->name('register.verifikasi.status');
+Route::post('/register/verifikasi/batal', [AuthController::class, 'batalkanVerifikasiRegister'])
+    ->name('register.verifikasi.batal');
+
+Route::post('/webhook/fonnte', [FonnteWebhookController::class, 'handle'])->name('webhook.fonnte');
 
 Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->name('auth.google');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
@@ -192,5 +200,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('verifikasi-whatsapps', VerifikasiwhatsappController::class)
             ->except(['create', 'edit', 'show'])
             ->parameters(['verifikasi-whatsapps' => 'verifikasiwhatsapp']);
+        Route::get('/verifikasi-registrasis', [VerifikasiRegistrasiController::class, 'index'])
+            ->name('verifikasi-registrasis.index');
+        Route::post('/verifikasi-registrasis/webhook-otomatis', [VerifikasiRegistrasiController::class, 'aktifkanWebhook'])
+            ->name('verifikasi-registrasis.webhook');
+        Route::post('/verifikasi-registrasis/{verifikasiRegistrasi}/setujui', [VerifikasiRegistrasiController::class, 'setujui'])
+            ->name('verifikasi-registrasis.setujui');
+        Route::delete('/verifikasi-registrasis/{verifikasiRegistrasi}', [VerifikasiRegistrasiController::class, 'destroy'])
+            ->name('verifikasi-registrasis.destroy');
     });
 });

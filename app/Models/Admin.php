@@ -52,6 +52,7 @@ class Admin extends Model
         'qrcodevenues' => 'QR Code Venue',
         'pembayarans' => 'Pembayaran',
         'verifikasi-whatsapps' => 'Verifikasi WhatsApp',
+        'verifikasi-registrasis' => 'Verifikasi Registrasi',
     ];
 
     protected $fillable = [

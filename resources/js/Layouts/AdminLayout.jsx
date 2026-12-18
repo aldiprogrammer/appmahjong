@@ -298,6 +298,7 @@ const menuIcons = {
     'suplayer-foods': SuplayerFoodIcon,
     pembayarans: PembayaranIcon,
     'verifikasi-whatsapps': VerifikasiWhatsappIcon,
+    'verifikasi-registrasis': VerifikasiWhatsappIcon,
 };
 
 /**
@@ -362,6 +363,10 @@ const menuGroups = {
         icon: PembayaranIcon,
     },
     'verifikasi-whatsapps': {
+        label: 'Pengaturan',
+        icon: VerifikasiWhatsappIcon,
+    },
+    'verifikasi-registrasis': {
         label: 'Pengaturan',
         icon: VerifikasiWhatsappIcon,
     },

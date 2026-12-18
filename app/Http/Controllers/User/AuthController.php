@@ -4,33 +4,44 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\Pengguna;
+use App\Models\VerifikasiRegistrasi;
 use App\Models\Verifikasiwhatsapp;
 use App\Rules\NomorWhatsappBelumTerdaftar;
-use App\Services\OtpRegisterService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Throwable;
 
 class AuthController extends Controller
 {
+    /**
+     * Alur daftar memakai reverse OTP: masukkan nomor WhatsApp, kirim kode
+     * unik dari WhatsApp tersebut ke WhatsApp admin, lalu lengkapi akun.
+     */
     public function showRegister(Request $request): Response|RedirectResponse
     {
         if ($this->currentPengguna($request)) {
             return redirect()->route('home');
         }
 
+        $verifikasi = $this->verifikasiAktif($request);
+
         return Inertia::render('User/Auth/Register', [
-            'otpAktif' => Verifikasiwhatsapp::otpDiaktifkan(),
+            'verifikasi' => $verifikasi ? $this->payloadVerifikasi($verifikasi) : null,
         ]);
     }
 
-    public function kirimOtpRegister(Request $request, OtpRegisterService $otp): RedirectResponse
+    /**
+     * Langkah 1: simpan nomor WhatsApp dan buat kode unik yang harus
+     * dikirim pengguna ke WhatsApp admin.
+     */
+    public function mulaiVerifikasiRegister(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'nowa' => ['required', 'string', 'max:20', 'regex:/^(\+?62|0|8)[0-9]{8,13}$/', new NomorWhatsappBelumTerdaftar],
@@ -38,63 +49,101 @@ class AuthController extends Controller
             'nowa.regex' => 'Format nomor WhatsApp tidak valid. Contoh: 08xxxxxxxxxx.',
         ]);
 
-        if (! Verifikasiwhatsapp::otpDiaktifkan()) {
+        if (Verifikasiwhatsapp::nomorAdmin() === null) {
             throw ValidationException::withMessages([
-                'nowa' => 'Verifikasi kode OTP sedang tidak diaktifkan.',
+                'nowa' => 'Nomor WhatsApp admin belum diatur. Silakan hubungi admin.',
             ]);
         }
 
-        if (! $otp->bisaKirim($validated['nowa'])) {
-            throw ValidationException::withMessages([
-                'nowa' => 'Tunggu 60 detik sebelum meminta kode OTP lagi.',
-            ]);
-        }
+        $verifikasi = VerifikasiRegistrasi::create([
+            'nowa' => $validated['nowa'],
+            'kode' => VerifikasiRegistrasi::buatKodeUnik(),
+            'status' => VerifikasiRegistrasi::STATUS_PENDING,
+            'expires_at' => now()->addMinutes(VerifikasiRegistrasi::MASA_BERLAKU_MENIT),
+        ]);
 
-        try {
-            $otp->kirimKode($validated['nowa']);
-        } catch (Throwable $exception) {
-            Log::warning('Gagal mengirim OTP registrasi: '.$exception->getMessage());
+        $request->session()->put('verifikasi_registrasi_id', $verifikasi->id);
 
-            throw ValidationException::withMessages([
-                'nowa' => 'Kode OTP gagal dikirim. Periksa nomor WhatsApp lalu coba lagi.',
-            ]);
-        }
-
-        return back()->with('otp_terkirim', true);
+        return redirect()->route('register');
     }
 
-    public function register(Request $request, OtpRegisterService $otp): RedirectResponse
+    /**
+     * Dipakai halaman register untuk mengecek apakah pesan WhatsApp dari
+     * pengguna sudah diterima webhook Fonnte.
+     */
+    public function statusVerifikasiRegister(Request $request): JsonResponse
+    {
+        $verifikasi = $this->verifikasiAktif($request);
+
+        if (! $verifikasi) {
+            return response()->json(['status' => 'tidak_ada']);
+        }
+
+        return response()->json([
+            'status' => $verifikasi->status,
+            'kedaluwarsa' => $verifikasi->sudahKedaluwarsa(),
+        ]);
+    }
+
+    /**
+     * Batalkan kode yang sedang tampil supaya pengguna bisa mengganti nomor.
+     */
+    public function batalkanVerifikasiRegister(Request $request): RedirectResponse
+    {
+        $request->session()->forget('verifikasi_registrasi_id');
+
+        return redirect()->route('register');
+    }
+
+    /**
+     * Langkah 3: buat akun setelah nomor WhatsApp terverifikasi lewat pesan
+     * yang dikirim pengguna ke WhatsApp admin.
+     */
+    public function register(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'nama_depan' => ['required', 'string', 'max:50'],
             'nama_balakang' => ['nullable', 'string', 'max:50'],
             'email' => ['required', 'email', 'max:255', Rule::unique('penggunas', 'email')],
-            'nowa' => ['required', 'string', 'max:20', 'regex:/^(\+?62|0|8)[0-9]{8,13}$/', new NomorWhatsappBelumTerdaftar],
             'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
-            'otp' => [Verifikasiwhatsapp::otpDiaktifkan() ? 'required' : 'nullable', 'string', 'size:6', 'regex:/^[0-9]{6}$/'],
-        ], [
-            'nowa.regex' => 'Format nomor WhatsApp tidak valid. Contoh: 08xxxxxxxxxx.',
-            'otp.required' => 'Kode OTP wajib diisi.',
-            'otp.size' => 'Kode OTP harus terdiri dari 6 angka.',
-            'otp.regex' => 'Kode OTP harus terdiri dari 6 angka.',
         ]);
 
-        if (Verifikasiwhatsapp::otpDiaktifkan() && ! $otp->verifikasiKode($validated['nowa'], (string) ($validated['otp'] ?? ''))) {
+        $verifikasi = $this->verifikasiAktif($request);
+
+        if (
+            ! $verifikasi
+            || $verifikasi->status !== VerifikasiRegistrasi::STATUS_TERVERIFIKASI
+            || $verifikasi->sudahKedaluwarsa()
+        ) {
             throw ValidationException::withMessages([
-                'otp' => 'Kode OTP salah atau sudah kedaluwarsa. Minta kode baru jika perlu.',
+                'nowa' => 'Verifikasi WhatsApp belum selesai atau sudah kedaluwarsa. Ulangi dari langkah nomor WhatsApp.',
             ]);
         }
 
-        $pengguna = Pengguna::create([
-            'kode_user' => Pengguna::buatKodeUserUnik(),
-            'nama_depan' => $validated['nama_depan'],
-            'nama_balakang' => $validated['nama_balakang'] ?? '',
-            'email' => $validated['email'],
-            'nowa' => $validated['nowa'],
-            'password' => Hash::make($validated['password']),
-            'status' => 'aktif',
-        ]);
+        $nowa = (string) ($verifikasi->nowa_pengirim ?: $verifikasi->nowa);
 
+        Validator::make(
+            ['nowa' => $nowa],
+            ['nowa' => [new NomorWhatsappBelumTerdaftar]],
+        )->validate();
+
+        $pengguna = DB::transaction(function () use ($validated, $verifikasi, $nowa): Pengguna {
+            $pengguna = Pengguna::create([
+                'kode_user' => Pengguna::buatKodeUserUnik(),
+                'nama_depan' => $validated['nama_depan'],
+                'nama_balakang' => $validated['nama_balakang'] ?? '',
+                'email' => $validated['email'],
+                'nowa' => Pengguna::normalisasiNomor($nowa),
+                'password' => Hash::make($validated['password']),
+                'status' => 'aktif',
+            ]);
+
+            $verifikasi->update(['status' => VerifikasiRegistrasi::STATUS_TERPAKAI]);
+
+            return $pengguna;
+        });
+
+        $request->session()->forget('verifikasi_registrasi_id');
         $request->session()->regenerate();
         $request->session()->put('pengguna_id', $pengguna->id);
 
@@ -160,5 +209,46 @@ class AuthController extends Controller
         $id = $request->session()->get('pengguna_id');
 
         return $id ? Pengguna::query()->find($id) : null;
+    }
+
+    private function verifikasiAktif(Request $request): ?VerifikasiRegistrasi
+    {
+        $id = $request->session()->get('verifikasi_registrasi_id');
+
+        if (! $id) {
+            return null;
+        }
+
+        $verifikasi = VerifikasiRegistrasi::query()->find($id);
+
+        if (! $verifikasi || $verifikasi->status === VerifikasiRegistrasi::STATUS_TERPAKAI) {
+            $request->session()->forget('verifikasi_registrasi_id');
+
+            return null;
+        }
+
+        return $verifikasi;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadVerifikasi(VerifikasiRegistrasi $verifikasi): array
+    {
+        $nomorAdmin = Verifikasiwhatsapp::nomorAdmin();
+        $pesan = "Halo Admin, saya ingin mendaftar. Kode verifikasi saya: {$verifikasi->kode}";
+
+        return [
+            'nowa' => $verifikasi->nowa,
+            'nowa_pengirim' => $verifikasi->nowa_pengirim,
+            'kode' => $verifikasi->kode,
+            'status' => $verifikasi->status,
+            'kedaluwarsa' => $verifikasi->sudahKedaluwarsa(),
+            'wa_admin' => $nomorAdmin,
+            'pesan' => $pesan,
+            'wa_link' => $nomorAdmin
+                ? 'https://wa.me/'.$nomorAdmin.'?text='.rawurlencode($pesan)
+                : null,
+        ];
     }
 }

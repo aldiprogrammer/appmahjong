@@ -62,6 +62,85 @@ class FonnteService
         return $berhasil;
     }
 
+    /**
+     * Aktifkan verifikasi otomatis: daftarkan URL webhook incoming ke device
+     * Fonnte yang sedang aktif, sehingga pesan dari pengguna yang berisi kode
+     * langsung diteruskan ke aplikasi tanpa admin menekan Setujui.
+     *
+     * @return array{berhasil: bool, pesan: string}
+     */
+    public function aktifkanWebhookOtomatis(string $urlWebhook): array
+    {
+        $token = Verifikasiwhatsapp::tokenAktif() ?: config('services.fonnte.token');
+
+        if (blank($token)) {
+            return [
+                'berhasil' => false,
+                'pesan' => 'Token Fonnte belum diatur. Tambahkan token aktif di menu Verifikasi WhatsApp.',
+            ];
+        }
+
+        try {
+            $klien = fn () => Http::baseUrl(config('services.fonnte.base_url'))
+                ->connectTimeout(3)
+                ->timeout((int) config('services.fonnte.timeout', 10))
+                ->withHeaders([
+                    'Authorization' => $token,
+                    'Accept' => 'application/json',
+                ])
+                ->asForm();
+
+            $profil = $klien()->post('/device')->json();
+
+            if (! filter_var($profil['status'] ?? false, FILTER_VALIDATE_BOOLEAN) || blank($profil['device'] ?? null)) {
+                Log::warning('Fonnte menolak permintaan profil device.', [
+                    'alasan' => $profil['reason'] ?? null,
+                ]);
+
+                return [
+                    'berhasil' => false,
+                    'pesan' => 'Token Fonnte tidak valid atau device tidak ditemukan.',
+                ];
+            }
+
+            $namaDevice = trim((string) ($profil['name'] ?? ''));
+            $namaDevice = $namaDevice !== '' ? mb_substr($namaDevice, 0, 30) : 'Admin '.mb_substr((string) config('app.name'), 0, 20);
+
+            $hasil = $klien()->post('/update-device', [
+                'name' => $namaDevice,
+                'device' => (string) $profil['device'],
+                'webhook' => $urlWebhook,
+                'autoread' => 'true',
+                'personal' => 'true',
+                'group' => 'false',
+                'quick' => 'false',
+            ])->json();
+
+            if (! filter_var($hasil['status'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                Log::warning('Fonnte menolak pemasangan webhook device.', [
+                    'alasan' => $hasil['reason'] ?? $hasil['detail'] ?? null,
+                ]);
+
+                return [
+                    'berhasil' => false,
+                    'pesan' => 'Gagal memasang webhook di Fonnte: '.($hasil['reason'] ?? $hasil['detail'] ?? 'respons tidak dikenal'),
+                ];
+            }
+        } catch (Throwable $exception) {
+            Log::warning('Gagal menghubungi Fonnte untuk webhook: '.$exception->getMessage());
+
+            return [
+                'berhasil' => false,
+                'pesan' => 'Tidak dapat terhubung ke Fonnte. Coba lagi beberapa saat.',
+            ];
+        }
+
+        return [
+            'berhasil' => true,
+            'pesan' => 'Verifikasi otomatis aktif. Pesan dari pengguna ke WhatsApp admin akan langsung memverifikasi nomornya.',
+        ];
+    }
+
     private function sembunyikanNomor(string $nomor): string
     {
         if (Str::length($nomor) <= 7) {

@@ -49,6 +49,16 @@ return [
         'token' => env('FONNTE_TOKEN'),
         'base_url' => env('FONNTE_BASE_URL', 'https://api.fonnte.com'),
         'timeout' => (int) env('FONNTE_TIMEOUT', 10),
+        /*
+         * Nomor WhatsApp admin/gateway cadangan bila belum ada baris aktif di
+         * menu Pengaturan > Verifikasi WhatsApp.
+         */
+        'admin_number' => env('WA_ADMIN_NUMBER'),
+        /*
+         * Rahasia opsional untuk webhook pesan masuk Fonnte. Bila diisi,
+         * Fonnte harus memanggil /webhook/fonnte?secret=... dengan nilai sama.
+         */
+        'webhook_secret' => env('FONNTE_WEBHOOK_SECRET'),
     ],
 
     'ses' => [

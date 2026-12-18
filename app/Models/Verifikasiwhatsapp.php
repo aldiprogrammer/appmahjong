@@ -41,6 +41,20 @@ class Verifikasiwhatsapp extends Model
     }
 
     /**
+     * Nomor WhatsApp admin/gateway aktif dalam format internasional 62...,
+     * dipakai sebagai tujuan pesan verifikasi pendaftaran (reverse OTP).
+     */
+    public static function nomorAdmin(): ?string
+    {
+        $nomor = static::query()
+            ->aktif()
+            ->latest('id')
+            ->value('nowa') ?: config('services.fonnte.admin_number');
+
+        return filled($nomor) ? Pengguna::normalisasiNomor((string) $nomor) : null;
+    }
+
+    /**
      * Tentukan apakah pengguna wajib memasukkan kode OTP. Bila belum ada
      * konfigurasi aktif, OTP tetap diwajibkan agar verifikasi tidak terbuka.
      */
