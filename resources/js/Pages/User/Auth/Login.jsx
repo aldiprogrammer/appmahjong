@@ -1,5 +1,6 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import PinKeypad from '../../../Components/PinKeypad';
 import AuthLayout from '../../../Layouts/AuthLayout';
 
 function EyeIcon({ open }) {
@@ -51,17 +52,71 @@ const labelClass = 'mb-1.5 block text-[11px] font-semibold uppercase tracking-[0
 export default function Login() {
     const { flash } = usePage().props;
     const [showPassword, setShowPassword] = useState(false);
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, clearErrors } = useForm({
         login: '',
         password: '',
     });
+
+    const nomorWhatsapp = /^[0-9+\-\s()]+$/.test(data.login.trim()) && /\d/.test(data.login);
+    const pinLengkap = nomorWhatsapp && data.password.length === 6;
+    const modeSebelumnya = useRef(nomorWhatsapp);
+    const pinTerkirim = useRef('');
+
+    // Saat berpindah antara mode nomor WhatsApp dan email, kosongkan kolom rahasia.
+    useEffect(() => {
+        if (modeSebelumnya.current === nomorWhatsapp) {
+            return;
+        }
+
+        modeSebelumnya.current = nomorWhatsapp;
+        pinTerkirim.current = '';
+        setData('password', '');
+        clearErrors('password');
+    }, [nomorWhatsapp]);
+
+    // Login nomor WhatsApp: begitu 6 angka PIN terisi, langsung kirim.
+    useEffect(() => {
+        if (!pinLengkap || processing || pinTerkirim.current === data.password) {
+            return undefined;
+        }
+
+        const timer = window.setTimeout(() => {
+            pinTerkirim.current = data.password;
+            post('/login');
+        }, 180);
+
+        return () => window.clearTimeout(timer);
+    }, [pinLengkap, data.password, processing]);
 
     const inputClass = (field) =>
         `w-full rounded-xl border px-3.5 py-3 text-base text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10 lg:text-sm ${errors[field] ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50/70'
         }`;
 
+    const ubahLogin = (nilai) => {
+        pinTerkirim.current = '';
+        setData('login', nilai);
+
+        if (errors.login || errors.password) {
+            clearErrors('login', 'password');
+        }
+    };
+
+    const ubahPin = (nilai) => {
+        pinTerkirim.current = '';
+        setData('password', nilai.replace(/\D/g, '').slice(0, 6));
+
+        if (errors.password || errors.login) {
+            clearErrors('password', 'login');
+        }
+    };
+
     const submit = (event) => {
-        event.preventDefault();
+        event?.preventDefault?.();
+
+        if (nomorWhatsapp && data.password.length !== 6) {
+            return;
+        }
+
         post('/login');
     };
 
@@ -72,7 +127,7 @@ export default function Login() {
             <AuthLayout
                 mode="login"
                 title="Halaman Login"
-                subtitle="Masuk cepat dengan akun Google, atau gunakan nomor WhatsApp/email yang sudah terdaftar."
+                subtitle="Masuk cepat dengan akun Google, atau gunakan nomor WhatsApp/email dan PIN yang sudah terdaftar."
                 footer={
                     <div className="text-center text-sm text-slate-500">
                         Belum punya akun?{' '}
@@ -103,7 +158,7 @@ export default function Login() {
 
                 <div className="my-4 flex items-center gap-3">
                     <span className="h-px flex-1 bg-slate-200" />
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">atau masuk dengan password</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">atau masuk dengan nomor WhatsApp + PIN / email + password</span>
                     <span className="h-px flex-1 bg-slate-200" />
                 </div>
 
@@ -134,7 +189,7 @@ export default function Login() {
                             id="login"
                             type="text"
                             value={data.login}
-                            onChange={(event) => setData('login', event.target.value)}
+                            onChange={(event) => ubahLogin(event.target.value)}
                             placeholder="08xxxxxxxxxx atau email@contoh.com"
                             autoComplete="username"
                             autoFocus
@@ -143,38 +198,53 @@ export default function Login() {
                         />
                     </div>
 
-                    <div>
-                        <label htmlFor="password" className={labelClass}>
-                            Password
-                        </label>
-                        <div className="relative">
-                            <input
-                                id="password"
-                                type={showPassword ? 'text' : 'password'}
-                                value={data.password}
-                                onChange={(event) => setData('password', event.target.value)}
-                                placeholder="Masukkan password"
-                                autoComplete="current-password"
-                                required
-                                className={`${inputClass('password')} pr-11`}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowPassword((value) => !value)}
-                                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 transition hover:text-emerald-700"
-                                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                            >
-                                <EyeIcon open={showPassword} />
-                            </button>
+                    {nomorWhatsapp ? (
+                        <PinKeypad
+                            value={data.password}
+                            onChange={ubahPin}
+                            label="Masukkan PIN"
+                            error={errors.password || null}
+                            disabled={processing}
+                            processing={processing}
+                            onSubmit={submit}
+                            submitDisabled={!pinLengkap}
+                            submitLabel="Masuk"
+                            hint="Masukkan 6 angka PIN akunmu. Otomatis masuk setelah 6 angka terisi, atau tekan tombol ✓."
+                        />
+                    ) : (
+                        <div>
+                            <label htmlFor="password" className={labelClass}>
+                                Password
+                            </label>
+                            <div className="relative">
+                                <input
+                                    id="password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    value={data.password}
+                                    onChange={(event) => setData('password', event.target.value)}
+                                    placeholder="Masukkan password akunmu"
+                                    autoComplete="current-password"
+                                    required
+                                    className={`${inputClass('password')} pr-11`}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((value) => !value)}
+                                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 transition hover:text-emerald-700"
+                                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                                >
+                                    <EyeIcon open={showPassword} />
+                                </button>
+                            </div>
+                            {errors.password && (
+                                <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.password}</p>
+                            )}
                         </div>
-                        {errors.password && (
-                            <p className="mt-1.5 text-xs font-medium text-rose-600">{errors.password}</p>
-                        )}
-                    </div>
+                    )}
 
                     <button
                         type="submit"
-                        disabled={processing}
+                        disabled={processing || (nomorWhatsapp && data.password.length !== 6)}
                         className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {processing ? (

@@ -173,18 +173,18 @@ class AdminVerifikasiRegistrasiTest extends TestCase
 
         $this->withSession(['verifikasi_registrasi_id' => $verifikasi->id])
             ->post('/register', [
-                'nama_depan' => 'Budi',
-                'nama_balakang' => 'Santoso',
-                'email' => 'budi@example.com',
-                'password' => 'password-rahasia',
-                'password_confirmation' => 'password-rahasia',
+                'nama_panggilan' => 'Budi',
+                'pin' => '482916',
+                'pin_confirmation' => '482916',
             ])
             ->assertRedirect(route('home'))
             ->assertSessionHasNoErrors();
 
         $this->assertSame(VerifikasiRegistrasi::STATUS_TERPAKAI, $verifikasi->fresh()->status);
         $this->assertDatabaseHas('penggunas', [
-            'email' => 'budi@example.com',
+            'nama_depan' => 'Budi',
+            'nama_balakang' => '',
+            'email' => '628123456789@wa.local',
             'nowa' => '628123456789',
         ]);
         $this->assertNotNull(session('pengguna_id'));

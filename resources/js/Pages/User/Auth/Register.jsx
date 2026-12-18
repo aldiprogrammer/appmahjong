@@ -1,23 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import PinKeypad from '../../../Components/PinKeypad';
 import AuthLayout from '../../../Layouts/AuthLayout';
-
-function EyeIcon({ open }) {
-    if (open) {
-        return (
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-            </svg>
-        );
-    }
-
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
-        </svg>
-    );
-}
 
 function ArrowIcon() {
     return (
@@ -37,7 +21,7 @@ function WhatsAppIcon() {
 
 function CheckIcon() {
     return (
-        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.4} stroke="currentColor">
+        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.6} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
         </svg>
     );
@@ -45,25 +29,48 @@ function CheckIcon() {
 
 const labelClass = 'mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500';
 
+const LANGKAH = [
+    { key: 'nomor', label: 'Nomor' },
+    { key: 'verifikasi', label: 'Verifikasi' },
+    { key: 'nama', label: 'Nama', title: 'Nama panggilan' },
+    { key: 'pin', label: 'PIN', title: 'Buat PIN' },
+];
+
+const URUTAN_LANGKAH = {
+    nomor: 1,
+    verifikasi: 2,
+    nama: 3,
+    pin: 4,
+};
+
 export default function Register({ verifikasi = null }) {
     const { errors: pageErrors } = usePage().props;
-    const [showPassword, setShowPassword] = useState(false);
     const [disalin, setDisalin] = useState(false);
     const [mengecek, setMengecek] = useState(false);
+    const [tahapPin, setTahapPin] = useState('buat');
+    const [errorUlang, setErrorUlang] = useState('');
+    const [pesanErrorPin, setPesanErrorPin] = useState(
+        () => pageErrors?.pin || pageErrors?.pin_confirmation || '',
+    );
+    const [stepAkun, setStepAkun] = useState(() =>
+        pageErrors?.pin || pageErrors?.pin_confirmation ? 'pin' : 'nama',
+    );
 
     const formNomor = useForm({ nowa: verifikasi?.nowa ?? '' });
     const formAkun = useForm({
-        nama_depan: '',
-        nama_balakang: '',
-        email: '',
-        password: '',
-        password_confirmation: '',
+        nama_panggilan: '',
+        pin: '',
+        pin_confirmation: '',
     });
+
+    const terverifikasi = Boolean(
+        verifikasi && verifikasi.status === 'terverifikasi' && !verifikasi.kedaluwarsa,
+    );
 
     const step = !verifikasi
         ? 'nomor'
-        : verifikasi.status === 'terverifikasi' && !verifikasi.kedaluwarsa
-            ? 'akun'
+        : terverifikasi
+            ? stepAkun
             : 'verifikasi';
 
     // Selama menunggu pesan WhatsApp masuk, cek status ke server secara berkala.
@@ -92,8 +99,19 @@ export default function Register({ verifikasi = null }) {
         return () => window.clearInterval(timer);
     }, [step, verifikasi?.kedaluwarsa]);
 
+    // Setelah 6 angka pertama terisi, otomatis lanjut ke tahap ulangi PIN.
+    useEffect(() => {
+        if (stepAkun !== 'pin' || tahapPin !== 'buat' || formAkun.data.pin.length !== 6) {
+            return undefined;
+        }
+
+        const timer = window.setTimeout(() => setTahapPin('ulang'), 220);
+
+        return () => window.clearTimeout(timer);
+    }, [stepAkun, tahapPin, formAkun.data.pin]);
+
     const inputClass = (errorsBag, field) =>
-        `w-full rounded-xl border px-3.5 py-3 text-base text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10 lg:text-sm ${errorsBag[field] ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50/70'
+        `w-full rounded-full border px-5 py-3 text-base text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:ring-4 focus:ring-emerald-600/10 lg:text-sm ${errorsBag[field] ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-slate-50/70'
         }`;
 
     const lanjutNomor = (event) => {
@@ -135,9 +153,90 @@ export default function Register({ verifikasi = null }) {
         });
     };
 
-    const simpanAkun = (event) => {
+    const lanjutNama = (event) => {
         event.preventDefault();
-        formAkun.post('/register');
+
+        if (formAkun.data.nama_panggilan.trim().length < 2) {
+            formAkun.setError('nama_panggilan', 'Nama panggilan minimal 2 karakter.');
+
+            return;
+        }
+
+        formAkun.clearErrors('nama_panggilan');
+        formAkun.setData('nama_panggilan', formAkun.data.nama_panggilan.trim());
+        setStepAkun('pin');
+    };
+
+    const ubahPin = (nilai) => {
+        const angka = nilai.replace(/\D/g, '').slice(0, 6);
+
+        setPesanErrorPin('');
+        formAkun.clearErrors('pin', 'pin_confirmation');
+
+        if (tahapPin === 'buat') {
+            setErrorUlang('');
+            formAkun.setData({ ...formAkun.data, pin: angka, pin_confirmation: '' });
+
+            return;
+        }
+
+        if (angka.length === 6 && angka !== formAkun.data.pin) {
+            setErrorUlang('PIN yang diulang tidak cocok. Coba masukkan lagi.');
+            formAkun.setData({ ...formAkun.data, pin_confirmation: '' });
+
+            return;
+        }
+
+        setErrorUlang('');
+        formAkun.setData({ ...formAkun.data, pin_confirmation: angka });
+    };
+
+    const ulangiBuatPin = () => {
+        setTahapPin('buat');
+        setErrorUlang('');
+        setPesanErrorPin('');
+        formAkun.clearErrors('pin', 'pin_confirmation');
+        formAkun.setData({ ...formAkun.data, pin: '', pin_confirmation: '' });
+    };
+
+    const kembaliKeNama = () => {
+        setErrorUlang('');
+        setPesanErrorPin('');
+        formAkun.clearErrors('pin', 'pin_confirmation');
+        setStepAkun('nama');
+    };
+
+    const siapSimpanPin =
+        tahapPin === 'ulang' &&
+        formAkun.data.pin.length === 6 &&
+        formAkun.data.pin_confirmation.length === 6 &&
+        formAkun.data.pin === formAkun.data.pin_confirmation;
+
+    const simpanAkun = (event) => {
+        event?.preventDefault?.();
+
+        if (!siapSimpanPin || formAkun.processing) {
+            return;
+        }
+
+        formAkun.post('/register', {
+            onError: (errors) => {
+                if (errors.nama_panggilan) {
+                    setStepAkun('nama');
+                }
+
+                if (errors.pin || errors.pin_confirmation) {
+                    setPesanErrorPin(errors.pin || errors.pin_confirmation || '');
+                    setTahapPin('buat');
+                    setErrorUlang('');
+                    formAkun.setData({
+                        nama_panggilan: formAkun.data.nama_panggilan,
+                        pin: '',
+                        pin_confirmation: '',
+                    });
+                }
+            },
+        });
     };
 
     const normalisasi = (nomor) => {
@@ -154,6 +253,35 @@ export default function Register({ verifikasi = null }) {
     const nomorPengirimBerbeda =
         Boolean(verifikasi?.nowa_pengirim) &&
         normalisasi(verifikasi.nowa_pengirim) !== normalisasi(verifikasi.nowa);
+    const posisiLangkah = URUTAN_LANGKAH[step] ?? 1;
+    const errorNama = formAkun.errors.nama_panggilan || pageErrors?.nama_panggilan;
+    const errorPin = errorUlang || pesanErrorPin || formAkun.errors.pin;
+    const errorNowa = formAkun.errors.nowa || pageErrors?.nowa;
+
+    const ringkasanTerverifikasi = (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <CheckIcon />
+            </span>
+            <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-emerald-900">
+                <p className="truncate font-bold">WhatsApp terverifikasi: {nomorTerverifikasi}</p>
+                {nomorPengirimBerbeda && step === 'nama' && (
+                    <p className="mt-0.5 text-emerald-800/80">
+                        Kode dikirim dari nomor {verifikasi.nowa_pengirim}, jadi nomor itu yang dipakai untuk akun kamu.
+                    </p>
+                )}
+            </div>
+            {step === 'nama' && (
+                <button
+                    type="button"
+                    onClick={gantiNomor}
+                    className="shrink-0 text-[11px] font-bold text-emerald-700 underline decoration-emerald-300 decoration-2 underline-offset-4 transition hover:text-emerald-900"
+                >
+                    Ganti nomor
+                </button>
+            )}
+        </div>
+    );
 
     return (
         <>
@@ -175,6 +303,45 @@ export default function Register({ verifikasi = null }) {
                     </div>
                 }
             >
+                <div className="mb-5">
+                    <p className="mb-2 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                        Langkah {posisiLangkah} dari {LANGKAH.length}
+                    </p>
+                    <ol className="grid grid-cols-4 gap-1.5" aria-label="Tahap pendaftaran">
+                        {LANGKAH.map((item, index) => {
+                            const nomorLangkah = index + 1;
+                            const aktif = item.key === step;
+                            const selesai = nomorLangkah < posisiLangkah;
+
+                            return (
+                                <li key={item.key} title={item.title ?? item.label}>
+                                    <span
+                                        aria-current={aktif ? 'step' : undefined}
+                                        className={`flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[10px] font-bold transition ${aktif
+                                            ? 'bg-emerald-600 text-white shadow-[0_10px_20px_-12px_rgba(6,78,59,0.9)]'
+                                            : selesai
+                                                ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200'
+                                                : 'bg-slate-100 text-slate-400 ring-1 ring-slate-200/70'
+                                            }`}
+                                    >
+                                        <span
+                                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-black ${aktif
+                                                ? 'bg-white/20 text-white'
+                                                : selesai
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : 'bg-white text-slate-400'
+                                                }`}
+                                        >
+                                            {selesai ? <CheckIcon /> : nomorLangkah}
+                                        </span>
+                                        <span className="truncate">{item.label}</span>
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ol>
+                </div>
+
                 {step === 'nomor' && (
                     <form onSubmit={lanjutNomor} className="space-y-4">
                         <div>
@@ -193,9 +360,9 @@ export default function Register({ verifikasi = null }) {
                                 className={inputClass(formNomor.errors, 'nowa')}
                             />
                             {formNomor.errors.nowa && (
-                                <p className="mt-1.5 text-xs font-medium text-rose-600">{formNomor.errors.nowa}</p>
+                                <p className="mt-1.5 px-2 text-xs font-medium text-rose-600">{formNomor.errors.nowa}</p>
                             )}
-                            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                            <p className="mt-1.5 px-2 text-[11px] leading-relaxed text-slate-500">
                                 Masukkan nomor WhatsApp aktif. Setelah lanjut, kamu akan mengirim kode unik dari nomor ini ke WhatsApp admin untuk verifikasi.
                             </p>
                         </div>
@@ -203,7 +370,7 @@ export default function Register({ verifikasi = null }) {
                         <button
                             type="submit"
                             disabled={formNomor.processing}
-                            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="group flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             {formNomor.processing ? 'Memproses...' : 'Lanjut'}
                             {!formNomor.processing && <ArrowIcon />}
@@ -213,50 +380,50 @@ export default function Register({ verifikasi = null }) {
 
                 {step === 'verifikasi' && (
                     <div className="space-y-4">
-                        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-                            <div>
+                        <div className="flex items-center justify-between gap-3 rounded-full border border-slate-200 bg-slate-50/70 py-2.5 pl-4 pr-3">
+                            <div className="min-w-0">
                                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Nomor WhatsApp</p>
-                                <p className="text-sm font-bold text-slate-800">{verifikasi.nowa}</p>
+                                <p className="truncate text-sm font-bold text-slate-800">{verifikasi.nowa}</p>
                             </div>
                             <button
                                 type="button"
                                 onClick={gantiNomor}
-                                className="text-xs font-bold text-emerald-700 underline decoration-emerald-300 decoration-2 underline-offset-4 transition hover:text-emerald-900"
+                                className="shrink-0 text-xs font-bold text-emerald-700 underline decoration-emerald-300 decoration-2 underline-offset-4 transition hover:text-emerald-900"
                             >
                                 Ganti nomor
                             </button>
                         </div>
 
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
                             <p className="text-xs font-semibold text-emerald-900">
                                 Kirim kode di bawah ini dari WhatsApp nomor <span className="font-bold">{verifikasi.nowa}</span> ke WhatsApp Admin.
                             </p>
-                            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-dashed border-emerald-400 bg-white px-4 py-3">
+                            <div className="mt-3 flex items-center justify-between gap-2 rounded-full border border-dashed border-emerald-400 bg-white py-2.5 pl-5 pr-2">
                                 <span className="font-mono text-2xl font-black tracking-[0.35em] text-emerald-800">
                                     {verifikasi.kode}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={salinKode}
-                                    className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
+                                    className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
                                 >
                                     {disalin ? 'Tersalin' : 'Salin'}
                                 </button>
                             </div>
-                            <p className="mt-2 text-[11px] leading-relaxed text-emerald-800/80">
+                            <p className="mt-2 px-1 text-[11px] leading-relaxed text-emerald-800/80">
                                 Nomor pengirim pesan itulah yang jadi nomor akun kamu. WhatsApp Admin: <span className="font-bold">+{verifikasi.wa_admin}</span>
                             </p>
                         </div>
 
                         {verifikasi.kedaluwarsa ? (
                             <div className="space-y-3">
-                                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+                                <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
                                     Kode sudah kedaluwarsa. Minta kode baru untuk melanjutkan verifikasi.
                                 </p>
                                 <button
                                     type="button"
                                     onClick={kirimKodeLagi}
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:from-emerald-800 hover:to-emerald-700"
+                                    className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:from-emerald-800 hover:to-emerald-700"
                                 >
                                     Kirim kode baru
                                 </button>
@@ -268,7 +435,7 @@ export default function Register({ verifikasi = null }) {
                                         href={verifikasi.wa_link}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700"
+                                        className="group flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700"
                                     >
                                         <WhatsAppIcon />
                                         Kirim ke WhatsApp Admin
@@ -287,7 +454,7 @@ export default function Register({ verifikasi = null }) {
                                     type="button"
                                     onClick={cekSekarang}
                                     disabled={mengecek}
-                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-60"
+                                    className="w-full rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-emerald-300 hover:text-emerald-700 disabled:opacity-60"
                                 >
                                     {mengecek ? 'Mengecek...' : 'Sudah kirim? Cek status sekarang'}
                                 </button>
@@ -296,142 +463,98 @@ export default function Register({ verifikasi = null }) {
                     </div>
                 )}
 
-                {step === 'akun' && (
-                    <form onSubmit={simpanAkun} className="space-y-4">
-                        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                                <CheckIcon />
-                            </span>
-                            <div className="text-[11px] leading-relaxed text-emerald-900">
-                                <p className="font-bold">WhatsApp terverifikasi: {nomorTerverifikasi}</p>
-                                {nomorPengirimBerbeda && (
-                                    <p className="mt-0.5 text-emerald-800/80">
-                                        Kode dikirim dari nomor {verifikasi.nowa_pengirim}, jadi nomor itu yang dipakai untuk akun kamu.
-                                    </p>
-                                )}
-                            </div>
-                        </div>
+                {step === 'nama' && (
+                    <form onSubmit={lanjutNama} className="space-y-4">
+                        {ringkasanTerverifikasi}
 
-                        {(formAkun.errors.nowa || pageErrors?.nowa) && (
-                            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-                                {formAkun.errors.nowa || pageErrors?.nowa}
+                        <div>
+                            <label htmlFor="nama_panggilan" className={labelClass}>
+                                Nama panggilan
+                            </label>
+                            <input
+                                id="nama_panggilan"
+                                type="text"
+                                value={formAkun.data.nama_panggilan}
+                                onChange={(event) => {
+                                    formAkun.setData('nama_panggilan', event.target.value);
+                                    if (formAkun.errors.nama_panggilan) {
+                                        formAkun.clearErrors('nama_panggilan');
+                                    }
+                                }}
+                                placeholder="Nama panggilanmu"
+                                autoComplete="nickname"
+                                maxLength={50}
+                                autoFocus
+                                required
+                                className={inputClass({ nama_panggilan: errorNama }, 'nama_panggilan')}
+                            />
+                            {errorNama && (
+                                <p className="mt-1.5 px-2 text-xs font-medium text-rose-600">{errorNama}</p>
+                            )}
+                            <p className="mt-1.5 px-2 text-[11px] leading-relaxed text-slate-500">
+                                Nama ini terlihat di papan peringkat, riwayat permainan, dan profil akunmu.
                             </p>
-                        )}
-
-                        <div className="grid grid-cols-2 gap-3">
-                            <div>
-                                <label htmlFor="nama_depan" className={labelClass}>
-                                    Nama Depan
-                                </label>
-                                <input
-                                    id="nama_depan"
-                                    type="text"
-                                    value={formAkun.data.nama_depan}
-                                    onChange={(event) => formAkun.setData('nama_depan', event.target.value)}
-                                    placeholder="Nama depan"
-                                    autoComplete="given-name"
-                                    required
-                                    className={inputClass(formAkun.errors, 'nama_depan')}
-                                />
-                                {formAkun.errors.nama_depan && (
-                                    <p className="mt-1.5 text-xs font-medium text-rose-600">{formAkun.errors.nama_depan}</p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label htmlFor="nama_balakang" className={labelClass}>
-                                    Nama Belakang
-                                </label>
-                                <input
-                                    id="nama_balakang"
-                                    type="text"
-                                    value={formAkun.data.nama_balakang}
-                                    onChange={(event) => formAkun.setData('nama_balakang', event.target.value)}
-                                    placeholder="Opsional"
-                                    autoComplete="family-name"
-                                    className={inputClass(formAkun.errors, 'nama_balakang')}
-                                />
-                                {formAkun.errors.nama_balakang && (
-                                    <p className="mt-1.5 text-xs font-medium text-rose-600">{formAkun.errors.nama_balakang}</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <div>
-                            <label htmlFor="email" className={labelClass}>
-                                Email
-                            </label>
-                            <input
-                                id="email"
-                                type="email"
-                                value={formAkun.data.email}
-                                onChange={(event) => formAkun.setData('email', event.target.value)}
-                                placeholder="email@contoh.com"
-                                autoComplete="email"
-                                required
-                                className={inputClass(formAkun.errors, 'email')}
-                            />
-                            {formAkun.errors.email && (
-                                <p className="mt-1.5 text-xs font-medium text-rose-600">{formAkun.errors.email}</p>
-                            )}
-                        </div>
-
-                        <div>
-                            <label htmlFor="password" className={labelClass}>
-                                Password
-                            </label>
-                            <div className="relative">
-                                <input
-                                    id="password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    value={formAkun.data.password}
-                                    onChange={(event) => formAkun.setData('password', event.target.value)}
-                                    placeholder="Minimal 8 karakter"
-                                    autoComplete="new-password"
-                                    required
-                                    className={`${inputClass(formAkun.errors, 'password')} pr-11`}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword((value) => !value)}
-                                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 transition hover:text-emerald-700"
-                                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                                >
-                                    <EyeIcon open={showPassword} />
-                                </button>
-                            </div>
-                            {formAkun.errors.password && (
-                                <p className="mt-1.5 text-xs font-medium text-rose-600">{formAkun.errors.password}</p>
-                            )}
-                        </div>
-
-                        <div>
-                            <label htmlFor="password_confirmation" className={labelClass}>
-                                Konfirmasi Password
-                            </label>
-                            <input
-                                id="password_confirmation"
-                                type={showPassword ? 'text' : 'password'}
-                                value={formAkun.data.password_confirmation}
-                                onChange={(event) => formAkun.setData('password_confirmation', event.target.value)}
-                                placeholder="Ulangi password"
-                                autoComplete="new-password"
-                                required
-                                className={inputClass(formAkun.errors, 'password_confirmation')}
-                            />
-                            {formAkun.errors.password_confirmation && (
-                                <p className="mt-1.5 text-xs font-medium text-rose-600">{formAkun.errors.password_confirmation}</p>
-                            )}
                         </div>
 
                         <button
                             type="submit"
-                            disabled={formAkun.processing}
-                            className="group flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="group flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-700 to-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-[0_18px_35px_-18px_rgba(6,78,59,0.9)] ring-1 ring-emerald-700/20 transition hover:from-emerald-800 hover:to-emerald-700"
                         >
-                            {formAkun.processing ? 'Mendaftar...' : 'Buat akun'}
-                            {!formAkun.processing && <ArrowIcon />}
+                            Lanjut buat PIN
+                            <ArrowIcon />
                         </button>
+                    </form>
+                )}
+
+                {step === 'pin' && (
+                    <form onSubmit={simpanAkun} className="space-y-4">
+                        <div className="flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5">
+                            <div className="min-w-0 text-[11px] leading-relaxed text-emerald-900">
+                                <p className="font-bold">WhatsApp terverifikasi: {nomorTerverifikasi}</p>
+                                <p className="truncate text-emerald-800/80">Nama panggilan: {formAkun.data.nama_panggilan || '-'}</p>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                                <button
+                                    type="button"
+                                    onClick={kembaliKeNama}
+                                    className="text-[11px] font-bold text-emerald-700 underline decoration-emerald-300 decoration-2 underline-offset-4 transition hover:text-emerald-900"
+                                >
+                                    Ubah nama
+                                </button>
+                                {tahapPin === 'ulang' && (
+                                    <button
+                                        type="button"
+                                        onClick={ulangiBuatPin}
+                                        className="text-[11px] font-bold text-emerald-700 underline decoration-emerald-300 decoration-2 underline-offset-4 transition hover:text-emerald-900"
+                                    >
+                                        Ubah PIN
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {errorNowa && (
+                            <p className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+                                {errorNowa}
+                            </p>
+                        )}
+
+                        <PinKeypad
+                            value={tahapPin === 'buat' ? formAkun.data.pin : formAkun.data.pin_confirmation}
+                            onChange={ubahPin}
+                            label={tahapPin === 'buat' ? 'Buat PIN' : 'Ulangi PIN'}
+                            error={errorPin || null}
+                            disabled={formAkun.processing}
+                            processing={formAkun.processing}
+                            onSubmit={simpanAkun}
+                            submitDisabled={!siapSimpanPin}
+                            submitLabel="Buat akun"
+                            hint={
+                                tahapPin === 'buat'
+                                    ? 'Masukkan 6 angka PIN baru. Hindari angka kembar, berurutan, atau berpola.'
+                                    : 'Masukkan lagi 6 angka yang sama, lalu tekan tombol ✓ untuk membuat akun.'
+                            }
+                        />
                     </form>
                 )}
             </AuthLayout>

@@ -6,6 +6,7 @@ use App\Models\Pengguna;
 use App\Models\VerifikasiRegistrasi;
 use App\Models\Verifikasiwhatsapp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class RegisterVerifikasiTest extends TestCase
@@ -179,13 +180,38 @@ class RegisterVerifikasiTest extends TestCase
         $response->assertRedirect(route('home'));
         $response->assertSessionHas('success');
         $this->assertDatabaseHas('penggunas', [
-            'email' => 'budi@example.com',
+            'nama_depan' => 'Budi',
+            'nama_balakang' => '',
+            'email' => '628123456789@wa.local',
             'nowa' => '628123456789',
         ]);
-        $pengguna = Pengguna::query()->where('email', 'budi@example.com')->firstOrFail();
+        $pengguna = Pengguna::query()->where('email', '628123456789@wa.local')->firstOrFail();
+        $this->assertTrue(Hash::check('482916', $pengguna->password));
         $this->assertSame($pengguna->id, session('pengguna_id'));
         $this->assertSame(VerifikasiRegistrasi::STATUS_TERPAKAI, $verifikasi->fresh()->status);
         $this->assertNull(session('verifikasi_registrasi_id'));
+    }
+
+    public function test_login_dengan_nomor_whatsapp_dan_pin(): void
+    {
+        $this->aktifkanNomorAdmin();
+        $this->post('/register/verifikasi', ['nowa' => '08123456789']);
+        $verifikasi = VerifikasiRegistrasi::query()->firstOrFail();
+        $this->postJson('/webhook/fonnte', [
+            'sender' => '628123456789',
+            'message' => $verifikasi->kode,
+        ])->assertOk();
+        $this->post('/register', $this->payloadAkun())->assertRedirect(route('home'));
+        $pengguna = Pengguna::query()->firstOrFail();
+
+        $this->post('/profil/keluar')->assertRedirect(route('login'));
+
+        $this->post('/login', [
+            'login' => '08123456789',
+            'password' => '482916',
+        ])->assertRedirect(route('home'))->assertSessionHasNoErrors();
+
+        $this->assertSame($pengguna->id, session('pengguna_id'));
     }
 
     public function test_register_menolak_sebelum_verifikasi_selesai(): void
@@ -225,10 +251,9 @@ class RegisterVerifikasiTest extends TestCase
         $this->assertDatabaseMissing('penggunas', ['email' => 'budi@example.com']);
     }
 
-    public function test_register_menolak_email_ganda(): void
+    public function test_register_menolak_pin_yang_mudah_ditebak(): void
     {
         $this->aktifkanNomorAdmin();
-        $this->buatPengguna(['email' => 'budi@example.com', 'nowa' => '08111111111']);
         $this->post('/register/verifikasi', ['nowa' => '08123456789']);
         $verifikasi = VerifikasiRegistrasi::query()->firstOrFail();
         $this->postJson('/webhook/fonnte', [
@@ -236,8 +261,30 @@ class RegisterVerifikasiTest extends TestCase
             'message' => $verifikasi->kode,
         ])->assertOk();
 
-        $this->post('/register', $this->payloadAkun())
-            ->assertSessionHasErrors('email');
+        foreach (['111111', '123456', '121212'] as $pin) {
+            $this->post('/register', $this->payloadAkun([
+                'pin' => $pin,
+                'pin_confirmation' => $pin,
+            ]))->assertSessionHasErrors('pin');
+        }
+
+        $this->assertDatabaseMissing('penggunas', ['nowa' => '628123456789']);
+        $this->assertSame(VerifikasiRegistrasi::STATUS_TERVERIFIKASI, $verifikasi->fresh()->status);
+    }
+
+    public function test_register_menolak_ulangi_pin_tidak_cocok(): void
+    {
+        $this->aktifkanNomorAdmin();
+        $this->post('/register/verifikasi', ['nowa' => '08123456789']);
+        $verifikasi = VerifikasiRegistrasi::query()->firstOrFail();
+        $this->postJson('/webhook/fonnte', [
+            'sender' => '628123456789',
+            'message' => $verifikasi->kode,
+        ])->assertOk();
+
+        $this->post('/register', $this->payloadAkun([
+            'pin_confirmation' => '111112',
+        ]))->assertSessionHasErrors('pin');
 
         $this->assertDatabaseMissing('penggunas', ['nowa' => '628123456789']);
     }
@@ -284,14 +331,16 @@ class RegisterVerifikasiTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function payloadAkun(): array
+    /**
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    private function payloadAkun(array $override = []): array
     {
-        return [
-            'nama_depan' => 'Budi',
-            'nama_balakang' => 'Santoso',
-            'email' => 'budi@example.com',
-            'password' => 'password-rahasia',
-            'password_confirmation' => 'password-rahasia',
-        ];
+        return array_merge([
+            'nama_panggilan' => 'Budi',
+            'pin' => '482916',
+            'pin_confirmation' => '482916',
+        ], $override);
     }
 }

@@ -7,13 +7,13 @@ use App\Models\Pengguna;
 use App\Models\VerifikasiRegistrasi;
 use App\Models\Verifikasiwhatsapp;
 use App\Rules\NomorWhatsappBelumTerdaftar;
+use App\Rules\PinTidakMudahDitebak;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -96,16 +96,21 @@ class AuthController extends Controller
     }
 
     /**
-     * Langkah 3: buat akun setelah nomor WhatsApp terverifikasi lewat pesan
-     * yang dikirim pengguna ke WhatsApp admin.
+     * Langkah 3 & 4: isi nama panggilan dan buat PIN setelah nomor WhatsApp
+     * terverifikasi lewat pesan yang dikirim pengguna ke WhatsApp admin.
      */
     public function register(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'nama_depan' => ['required', 'string', 'max:50'],
-            'nama_balakang' => ['nullable', 'string', 'max:50'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('penggunas', 'email')],
-            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
+            'nama_panggilan' => ['required', 'string', 'min:2', 'max:50'],
+            'pin' => ['required', 'string', 'digits:6', 'confirmed', new PinTidakMudahDitebak],
+        ], [
+            'nama_panggilan.required' => 'Nama panggilan wajib diisi.',
+            'nama_panggilan.min' => 'Nama panggilan minimal 2 karakter.',
+            'nama_panggilan.max' => 'Nama panggilan maksimal 50 karakter.',
+            'pin.required' => 'PIN wajib diisi.',
+            'pin.digits' => 'PIN harus 6 angka.',
+            'pin.confirmed' => 'Ulangi PIN tidak cocok.',
         ]);
 
         $verifikasi = $this->verifikasiAktif($request);
@@ -127,14 +132,16 @@ class AuthController extends Controller
             ['nowa' => [new NomorWhatsappBelumTerdaftar]],
         )->validate();
 
-        $pengguna = DB::transaction(function () use ($validated, $verifikasi, $nowa): Pengguna {
+        $nomorTersimpan = Pengguna::normalisasiNomor($nowa);
+
+        $pengguna = DB::transaction(function () use ($validated, $verifikasi, $nomorTersimpan): Pengguna {
             $pengguna = Pengguna::create([
                 'kode_user' => Pengguna::buatKodeUserUnik(),
-                'nama_depan' => $validated['nama_depan'],
-                'nama_balakang' => $validated['nama_balakang'] ?? '',
-                'email' => $validated['email'],
-                'nowa' => Pengguna::normalisasiNomor($nowa),
-                'password' => Hash::make($validated['password']),
+                'nama_depan' => trim($validated['nama_panggilan']),
+                'nama_balakang' => '',
+                'email' => $nomorTersimpan.'@wa.local',
+                'nowa' => $nomorTersimpan,
+                'password' => Hash::make($validated['pin']),
                 'status' => 'aktif',
             ]);
 
@@ -168,15 +175,24 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $login = trim($validated['login']);
+        $kandidatNowa = [$login];
+
+        if (preg_match('/^[0-9+\-\s()]+$/', $login) === 1) {
+            $kandidatNowa[] = Pengguna::normalisasiNomor($login);
+        }
+
         $pengguna = Pengguna::query()
-            ->where('nowa', $validated['login'])
-            ->orWhere('email', $validated['login'])
+            ->where(function ($query) use ($login, $kandidatNowa) {
+                $query->whereIn('nowa', array_values(array_unique($kandidatNowa)))
+                    ->orWhere('email', $login);
+            })
             ->latest()
             ->first();
 
         if (! $pengguna || ! $pengguna->password || ! Hash::check($validated['password'], $pengguna->password)) {
             throw ValidationException::withMessages([
-                'login' => 'Nomor WhatsApp/email atau password salah.',
+                'login' => 'Nomor WhatsApp/email atau PIN/password salah.',
             ]);
         }
 

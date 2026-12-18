@@ -409,7 +409,11 @@ export default function Profil({ pengguna, otpAktif = true, kodeQr = null, point
                         <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
                             <div className="divide-y divide-emerald-50">
                                 <InfoRow icon={<IdIcon />} label="Kode Pengguna" value={pengguna.kode_user} />
-                                <InfoRow icon={<MailIcon />} label="Email" value={pengguna.email} />
+                                <InfoRow
+                                    icon={<MailIcon />}
+                                    label="Email"
+                                    value={pengguna.email && !pengguna.email.endsWith('@wa.local') ? pengguna.email : '-'}
+                                />
                                 <InfoRow icon={<PhoneIcon />} label="No. WhatsApp" value={pengguna.nowa} />
                                 <InfoRow icon={<ShieldIcon />} label="Status Akun" value={meta.label} />
                             </div>
@@ -481,7 +485,7 @@ export default function Profil({ pengguna, otpAktif = true, kodeQr = null, point
                             <div>
                                 <h2 className="text-sm font-bold text-slate-900">Keluar dari akun kamu?</h2>
                                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                                    Kamu bisa masuk kembali menggunakan nomor WhatsApp/email dan password akunmu.
+                                    Kamu bisa masuk kembali menggunakan nomor WhatsApp dan PIN akunmu.
                                 </p>
                             </div>
                         </div>
