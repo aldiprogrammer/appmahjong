@@ -49,6 +49,9 @@ fi
 echo "==> Pastikan folder storage tersedia"
 mkdir -p "$APP_DIR/storage/app/public"
 
+echo "==> Hapus file hot Vite agar tidak memakai dev server"
+rm -f "$APP_DIR/public/hot" "$WEB_DIR/hot"
+
 echo "==> Set permission storage"
 chmod -R 775 "$APP_DIR/storage"
 chmod -R 775 "$APP_DIR/bootstrap/cache"
