@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Models\Aturanmahjong;
 use App\Models\Booking;
 use App\Models\hargajammain;
 use App\Models\jam_main;
 use App\Models\Kategorimenu;
 use App\Models\Meja;
+use App\Models\MejaPemain;
 use App\Models\Menu;
 use App\Models\NotifikasiBooking;
 use App\Models\paket_hargajammain;
@@ -25,7 +27,9 @@ use App\Services\BuktiPembayaranService;
 use App\Services\NotifikasiBookingService;
 use App\Services\OtpRegisterService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -59,42 +63,7 @@ class PageController extends Controller
     {
         $pengguna = $this->currentPengguna($request);
 
-        $panggilanStaffTerakhir = null;
-        $panggilan = null;
-
-        if ($pengguna?->kode_user) {
-            $panggilan = PanggilanStaff::query()
-                ->with('vanue:id,nama')
-                ->where('kode_user', $pengguna->kode_user)
-                ->where('status', PanggilanStaff::STATUS_BARU)
-                ->latest('jam_panggilan')
-                ->first();
-        }
-
-        if (! $panggilan) {
-            $sessionId = $request->session()->get('panggilan_staff_terakhir_id');
-
-            if ($sessionId) {
-                $panggilan = PanggilanStaff::query()
-                    ->with('vanue:id,nama')
-                    ->whereKey($sessionId)
-                    ->where('status', PanggilanStaff::STATUS_BARU)
-                    ->first();
-            }
-        }
-
-        if ($panggilan) {
-            $panggilanStaffTerakhir = [
-                'id' => $panggilan->id,
-                'vanue_id' => $panggilan->vanue_id,
-                'vanue_nama' => $panggilan->vanue?->nama,
-                'jenis_panggilan' => $panggilan->jenis_panggilan,
-                'label' => $panggilan->labelJenis(),
-                'nomor_meja' => $panggilan->nomor_meja,
-                'jam_panggilan' => $panggilan->jam_panggilan?->timezone('Asia/Jakarta')->format('H:i'),
-                'status' => $panggilan->status,
-            ];
-        }
+        $panggilanStaffTerakhir = $this->panggilanStaffTerakhir($request);
 
         $vanues = Vanue::query()
             ->where('status', Vanue::STATUS_AKTIF)
@@ -178,6 +147,389 @@ class PageController extends Controller
             'vanueAwalId' => $vanues->count() === 1 ? (string) $vanues->first()->id : null,
             'mejas' => Meja::query()->orderBy('nama_meja')->get(['id', 'kode_meja', 'nama_meja', 'vanue_id']),
         ]);
+    }
+
+    public function meja(Request $request): Response
+    {
+        $pengguna = $this->currentPengguna($request);
+
+        $mejas = Meja::query()
+            ->with('vanue:id,nama,logo')
+            ->orderBy('nama_meja')
+            ->get(['id', 'kode_meja', 'nama_meja', 'vanue_id'])
+            ->map(fn (Meja $meja): array => [
+                'id' => $meja->id,
+                'kode_meja' => $meja->kode_meja,
+                'nama_meja' => $meja->nama_meja,
+                'vanue_id' => $meja->vanue_id,
+                'vanue_nama' => $meja->vanue?->nama,
+            ])
+            ->values();
+
+        $kodeMeja = trim((string) $request->query('meja', ''));
+        $mejaTerpilih = null;
+
+        if ($kodeMeja !== '') {
+            $mejaTerpilih = Meja::query()
+                ->with('vanue:id,nama,logo')
+                ->where(function ($query) use ($kodeMeja) {
+                    $query->where('kode_meja', $kodeMeja);
+
+                    if (ctype_digit($kodeMeja)) {
+                        $query->orWhere('id', (int) $kodeMeja);
+                    }
+                })
+                ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih']);
+        }
+
+        $mejaTerpilih ??= Meja::query()
+            ->with('vanue:id,nama,logo')
+            ->orderBy('nama_meja')
+            ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih']);
+
+        $aturanMainAktif = Aturanmahjong::query()
+            ->where('is_active', true)
+            ->orderBy('nama_aturan')
+            ->get(['id', 'kode', 'nama_aturan', 'sistem_penilaian', 'keterangan'])
+            ->map(fn (Aturanmahjong $aturan): array => [
+                'value' => $aturan->id,
+                'label' => (string) $aturan->nama_aturan,
+                'kode' => (string) $aturan->kode,
+                'sistem' => $aturan->sistem_penilaian,
+                'keterangan' => $aturan->keterangan,
+            ])
+            ->values();
+
+        $sekarang = Carbon::now();
+        $jamSekarang = $sekarang->format('H:i');
+
+        $kursi = $mejaTerpilih ? $this->susunKursiMeja($mejaTerpilih, $pengguna, $sekarang) : [];
+
+        $sudahDuduk = collect($kursi)->contains(fn (?array $item): bool => $item !== null && $item['saya'] === true);
+        $jumlahKosong = collect($kursi)->filter(fn (?array $item): bool => $item === null)->count();
+
+        return Inertia::render('User/Meja', [
+            'pengguna' => $pengguna,
+            'mejas' => $mejas,
+            'mejaTerpilih' => $mejaTerpilih ? [
+                'id' => $mejaTerpilih->id,
+                'kode_meja' => $mejaTerpilih->kode_meja,
+                'nama_meja' => $mejaTerpilih->nama_meja,
+                'vanue_id' => $mejaTerpilih->vanue_id,
+                'vanue_nama' => $mejaTerpilih->vanue?->nama,
+                'vanue_logo_url' => $mejaTerpilih->vanue?->logo_url,
+                'qr_url' => route('meja.qr', $mejaTerpilih),
+                'aturan_main_terpilih' => $mejaTerpilih->aturan_main_terpilih,
+            ] : null,
+            'aturan_main_aktif' => $aturanMainAktif,
+            'kursi' => $kursi,
+            'sudahDuduk' => $sudahDuduk,
+            'jumlahKosong' => $jumlahKosong,
+            'jamSekarang' => $jamSekarang,
+            'panggilanStaffTerakhir' => $this->panggilanStaffTerakhir($request),
+            'pesan_url' => $mejaTerpilih ? route('pesan', ['meja' => $mejaTerpilih->kode_meja]) : route('pesan'),
+            'aturan_url' => route('aturan'),
+        ]);
+    }
+
+    public function qrMeja(Meja $meja): \Illuminate\Http\Response
+    {
+        $options = new QROptions([
+            'outputInterface' => QRGdImagePNG::class,
+            'outputBase64' => false,
+            'scale' => 5,
+            'quietzoneSize' => 1,
+        ]);
+
+        return response((new QRCode($options))->render($meja->kode_meja), 200, [
+            'Content-Type' => 'image/png',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+
+    public function cariPengguna(Request $request): JsonResponse
+    {
+        $kueri = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($kueri) < 2) {
+            return response()->json(['pengguna' => []]);
+        }
+
+        $kata = array_values(array_filter(preg_split('/\s+/', $kueri) ?: [], fn (string $item): bool => $item !== ''));
+
+        $pengguna = Pengguna::query()
+            ->where('status', 'aktif')
+            ->where(function ($query) use ($kata) {
+                foreach ($kata as $item) {
+                    $query->where(function ($sub) use ($item) {
+                        $sub->where('kode_user', 'like', "%{$item}%")
+                            ->orWhere('nama_depan', 'like', "%{$item}%")
+                            ->orWhere('nama_balakang', 'like', "%{$item}%");
+                    });
+                }
+            })
+            ->orderBy('nama_depan')
+            ->limit(10)
+            ->get(['id', 'kode_user', 'nama_depan', 'nama_balakang', 'avatar'])
+            ->map(function (Pengguna $pengguna): array {
+                $nama = trim(($pengguna->nama_depan ?? '').' '.($pengguna->nama_balakang ?? ''));
+
+                return [
+                    'id' => $pengguna->id,
+                    'kode_user' => $pengguna->kode_user,
+                    'nama' => $nama !== '' ? $nama : 'Member',
+                    'avatar' => $pengguna->avatar,
+                ];
+            })
+            ->values();
+
+        return response()->json(['pengguna' => $pengguna]);
+    }
+
+    public function storePemain(Request $request, Meja $meja): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kursi' => ['required', 'integer', 'between:0,3'],
+            'tipe' => ['required', 'string', Rule::in([MejaPemain::TIPE_MEMBER, MejaPemain::TIPE_TAMU])],
+            'pengguna_id' => ['nullable', 'integer', Rule::exists('penggunas', 'id')],
+            'nama' => ['nullable', 'string', 'max:100'],
+        ], [
+            'kursi.required' => 'Kursi wajib dipilih.',
+            'kursi.between' => 'Kursi tidak valid.',
+            'tipe.in' => 'Tipe pemain tidak valid.',
+            'pengguna_id.exists' => 'Member tidak ditemukan.',
+            'nama.max' => 'Nama pemain maksimal 100 karakter.',
+        ]);
+
+        $pengguna = $this->currentPengguna($request);
+        $sekarang = Carbon::now();
+        $kursi = $this->susunKursiMeja($meja, $pengguna, $sekarang);
+        $indeks = (int) $validated['kursi'];
+
+        if (($kursi[$indeks] ?? null) !== null) {
+            throw ValidationException::withMessages([
+                'kursi' => 'Kursi ini sudah terisi. Pilih kursi lain.',
+            ]);
+        }
+
+        if ($validated['tipe'] === MejaPemain::TIPE_MEMBER) {
+            if (empty($validated['pengguna_id'])) {
+                throw ValidationException::withMessages([
+                    'pengguna_id' => 'Pilih member terdaftar terlebih dahulu.',
+                ]);
+            }
+
+            $member = Pengguna::query()
+                ->where('status', 'aktif')
+                ->find($validated['pengguna_id']);
+
+            if (! $member) {
+                throw ValidationException::withMessages([
+                    'pengguna_id' => 'Member tidak ditemukan.',
+                ]);
+            }
+
+            $sudahDiMeja = collect($kursi)->contains(
+                fn (?array $item): bool => $item !== null
+                    && $item['pengguna_id'] !== null
+                    && (string) $item['pengguna_id'] === (string) $member->id
+            );
+
+            if ($sudahDiMeja) {
+                throw ValidationException::withMessages([
+                    'pengguna_id' => 'Member ini sudah ada di meja.',
+                ]);
+            }
+
+            $nama = trim(($member->nama_depan ?? '').' '.($member->nama_balakang ?? ''));
+
+            MejaPemain::create([
+                'meja_id' => $meja->id,
+                'kursi' => $indeks,
+                'pengguna_id' => $member->id,
+                'nama' => $nama !== '' ? $nama : 'Member',
+                'tipe' => MejaPemain::TIPE_MEMBER,
+            ]);
+        } else {
+            $nama = trim((string) ($validated['nama'] ?? ''));
+
+            if ($nama === '') {
+                throw ValidationException::withMessages([
+                    'nama' => 'Nama tamu wajib diisi.',
+                ]);
+            }
+
+            MejaPemain::create([
+                'meja_id' => $meja->id,
+                'kursi' => $indeks,
+                'pengguna_id' => null,
+                'nama' => $nama,
+                'tipe' => MejaPemain::TIPE_TAMU,
+            ]);
+        }
+
+        return back()->with('success', 'Pemain berhasil ditambahkan ke meja.');
+    }
+
+    public function destroyPemain(Meja $meja, MejaPemain $pemain): RedirectResponse
+    {
+        abort_if((int) $pemain->meja_id !== (int) $meja->id, 404);
+        abort_if($pemain->tipe === MejaPemain::TIPE_BOOKING, 404);
+
+        $pemain->delete();
+
+        return back()->with('success', 'Pemain berhasil dihapus dari meja.');
+    }
+
+    public function tukarKursi(Request $request, Meja $meja): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kursi_a' => ['required', 'integer', 'between:0,3'],
+            'kursi_b' => ['required', 'integer', 'between:0,3', 'different:kursi_a'],
+        ], [
+            'kursi_a.required' => 'Kursi pertama wajib dipilih.',
+            'kursi_b.required' => 'Kursi kedua wajib dipilih.',
+            'kursi_a.between' => 'Kursi tidak valid.',
+            'kursi_b.between' => 'Kursi tidak valid.',
+            'kursi_a.different' => 'Pilih dua kursi yang berbeda.',
+            'kursi_b.different' => 'Pilih dua kursi yang berbeda.',
+        ]);
+
+        $this->susunKursiMeja($meja, $this->currentPengguna($request), Carbon::now());
+
+        $baris = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->get()
+            ->keyBy(fn (MejaPemain $item): int => (int) $item->kursi);
+
+        $pemainA = $baris->get((int) $validated['kursi_a']);
+        $pemainB = $baris->get((int) $validated['kursi_b']);
+
+        if (! $pemainA || ! $pemainB) {
+            throw ValidationException::withMessages([
+                'kursi' => 'Kedua kursi harus terisi untuk ditukar posisinya.',
+            ]);
+        }
+
+        $kursiA = (int) $pemainA->kursi;
+        $kursiB = (int) $pemainB->kursi;
+
+        DB::transaction(function () use ($pemainA, $pemainB, $meja, $kursiA, $kursiB): void {
+            $pemainA->kursi = 4;
+            $pemainA->save();
+
+            $pemainB->kursi = $kursiA;
+            $pemainB->save();
+
+            $pemainA->kursi = $kursiB;
+            $pemainA->save();
+
+            $dealer = $meja->dealer_kursi;
+
+            if ($dealer !== null) {
+                if ((int) $dealer === $kursiA) {
+                    $meja->dealer_kursi = $kursiB;
+                    $meja->save();
+                } elseif ((int) $dealer === $kursiB) {
+                    $meja->dealer_kursi = $kursiA;
+                    $meja->save();
+                }
+            }
+        });
+
+        return back()->with('success', 'Posisi pemain berhasil ditukar.');
+    }
+
+    public function aturDealer(Request $request, Meja $meja): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kursi' => ['required', 'integer', 'between:0,3'],
+        ], [
+            'kursi.required' => 'Pilih pemain yang akan menjadi dealer.',
+            'kursi.between' => 'Kursi tidak valid.',
+        ]);
+
+        $this->susunKursiMeja($meja, $this->currentPengguna($request), Carbon::now());
+
+        $kursiTerisi = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->where('kursi', (int) $validated['kursi'])
+            ->exists();
+
+        if (! $kursiTerisi) {
+            throw ValidationException::withMessages([
+                'kursi' => 'Kursi tersebut kosong. Pilih pemain yang sedang duduk.',
+            ]);
+        }
+
+        if ($meja->dealer_kursi !== null && (int) $meja->dealer_kursi === (int) $validated['kursi']) {
+            $meja->dealer_kursi = null;
+            $meja->save();
+
+            return back()->with('success', 'Penanda dealer dihapus.');
+        }
+
+        $meja->dealer_kursi = (int) $validated['kursi'];
+        $meja->save();
+
+        return back()->with('success', 'Dealer berhasil ditentukan.');
+    }
+
+    public function kocokDealer(Request $request, Meja $meja): RedirectResponse
+    {
+        $this->susunKursiMeja($meja, $this->currentPengguna($request), Carbon::now());
+
+        $kursiTerisi = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->orderBy('kursi')
+            ->pluck('kursi')
+            ->map(fn ($nilai): int => (int) $nilai)
+            ->values()
+            ->all();
+
+        if ($kursiTerisi === []) {
+            throw ValidationException::withMessages([
+                'kursi' => 'Belum ada pemain di meja untuk dikocok.',
+            ]);
+        }
+
+        $pilihan = $kursiTerisi[array_rand($kursiTerisi)];
+        $meja->dealer_kursi = $pilihan;
+        $meja->save();
+
+        $nama = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->where('kursi', $pilihan)
+            ->value('nama');
+
+        return back()->with('success', 'Dealer terpilih: '.($nama ?: 'Pemain').'.');
+    }
+
+    public function pilihAturanMain(Request $request, Meja $meja): RedirectResponse
+    {
+        $validated = $request->validate([
+            'aturan_id' => ['required', 'integer', 'exists:aturanmahjongs,id'],
+        ], [
+            'aturan_id.required' => 'Pilih aturan main terlebih dahulu.',
+            'aturan_id.integer' => 'Aturan main tidak valid.',
+            'aturan_id.exists' => 'Aturan main tidak ditemukan.',
+        ]);
+
+        $aturan = Aturanmahjong::query()
+            ->where('is_active', true)
+            ->find($validated['aturan_id']);
+
+        if (! $aturan) {
+            throw ValidationException::withMessages([
+                'aturan_id' => 'Aturan main yang dipilih tidak aktif.',
+            ]);
+        }
+
+        $nama = trim((string) $aturan->nama_aturan);
+        $meja->aturan_main_terpilih = $nama !== '' ? $nama : (string) $aturan->kode;
+        $meja->save();
+
+        return back()->with('success', 'Aturan main dipilih: '.$meja->aturan_main_terpilih.'.');
     }
 
     public function cariMeja(Request $request): JsonResponse
@@ -2050,6 +2402,196 @@ class PageController extends Controller
 
         // Data lama belum punya mode_pembayaran; harga penuh berarti dibayar sekali (one).
         return (int) $booking->total_harga >= (int) $booking->harga ? 'one' : 'all';
+    }
+
+    /**
+     * Sinkronkan kursi meja: pemain manual (member/tamu) tetap di kursinya,
+     * pemain dari booking aktif hari ini dibuatkan baris kursi bila belum ada,
+     * dan baris booking yang sudah tidak aktif dibersihkan.
+     *
+     * @return array<int, array<string, mixed>|null>
+     */
+    private function susunKursiMeja(Meja $meja, ?Pengguna $pengguna, Carbon $sekarang): array
+    {
+        $hariIni = $sekarang->toDateString();
+        $jamSekarang = $sekarang->format('H:i');
+        $kodeMejaAktif = array_values(array_unique([
+            (string) $meja->kode_meja,
+            (string) $meja->id,
+        ]));
+
+        $bookings = Booking::query()
+            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar')
+            ->whereIn('id_meja', $kodeMejaAktif)
+            ->where('status_hapus', '!=', '1')
+            ->where('status_booking', '!=', '400')
+            ->where('tgl_main', $hariIni)
+            ->orderBy('jam_mulai')
+            ->get()
+            ->filter(function (Booking $booking) use ($jamSekarang): bool {
+                $jamMulai = substr((string) $booking->jam_mulai, 0, 5);
+                $jamSelesai = substr((string) $booking->jam_selesai, 0, 5);
+
+                return $jamMulai <= $jamSekarang && $jamSekarang < $jamSelesai;
+            })
+            ->unique(fn (Booking $booking): string => (string) ($booking->id_pengguna ?: $booking->id))
+            ->values();
+
+        $bookingsById = $bookings->keyBy(fn (Booking $booking): string => (string) $booking->id);
+        $bookingIdsAktif = $bookingsById->keys()
+            ->map(fn ($nilai): string => (string) $nilai)
+            ->all();
+
+        $rows = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->orderBy('kursi')
+            ->get();
+
+        $barisKedaluwarsa = $rows->filter(
+            fn (MejaPemain $row): bool => $row->booking_id !== null
+                && ! in_array((string) $row->booking_id, $bookingIdsAktif, true)
+        );
+
+        if ($barisKedaluwarsa->isNotEmpty()) {
+            MejaPemain::query()->whereIn('id', $barisKedaluwarsa->pluck('id'))->delete();
+            $rows = $rows->reject(fn (MejaPemain $row): bool => $barisKedaluwarsa->contains('id', $row->id))->values();
+        }
+
+        $kursiTerpakai = $rows->pluck('kursi')->map(fn ($nilai): int => (int) $nilai)->all();
+        $penggunaTerpakai = $rows->pluck('pengguna_id')->filter()->map(fn ($nilai): string => (string) $nilai)->all();
+        $bookingSudahAda = $rows->whereNotNull('booking_id')->pluck('booking_id')->map(fn ($nilai): string => (string) $nilai)->all();
+
+        foreach ($bookings as $booking) {
+            if (in_array((string) $booking->id, $bookingSudahAda, true)) {
+                continue;
+            }
+
+            if ($booking->pengguna && in_array((string) $booking->pengguna->id, $penggunaTerpakai, true)) {
+                continue;
+            }
+
+            $kursiKosong = null;
+
+            for ($i = 0; $i < 4; $i++) {
+                if (! in_array($i, $kursiTerpakai, true)) {
+                    $kursiKosong = $i;
+                    break;
+                }
+            }
+
+            if ($kursiKosong === null) {
+                break;
+            }
+
+            $nama = $booking->pengguna
+                ? trim(($booking->pengguna->nama_depan ?? '').' '.($booking->pengguna->nama_balakang ?? ''))
+                : trim((string) $booking->nama_pengguna);
+
+            MejaPemain::create([
+                'meja_id' => $meja->id,
+                'kursi' => $kursiKosong,
+                'pengguna_id' => $booking->pengguna?->id,
+                'booking_id' => $booking->id,
+                'nama' => $nama !== '' ? $nama : 'Pemain',
+                'tipe' => MejaPemain::TIPE_BOOKING,
+            ]);
+
+            $kursiTerpakai[] = $kursiKosong;
+
+            if ($booking->pengguna) {
+                $penggunaTerpakai[] = (string) $booking->pengguna->id;
+            }
+        }
+
+        $semuaBaris = MejaPemain::query()
+            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar')
+            ->where('meja_id', $meja->id)
+            ->orderBy('kursi')
+            ->get();
+
+        $dealerKursi = $meja->dealer_kursi !== null ? (int) $meja->dealer_kursi : null;
+        $kursi = array_fill(0, 4, null);
+
+        foreach ($semuaBaris as $baris) {
+            $indeks = (int) $baris->kursi;
+
+            if ($indeks < 0 || $indeks > 3 || $kursi[$indeks] !== null) {
+                continue;
+            }
+
+            $nama = $baris->pengguna
+                ? trim(($baris->pengguna->nama_depan ?? '').' '.($baris->pengguna->nama_balakang ?? ''))
+                : trim((string) $baris->nama);
+
+            $sumber = $baris->tipe === MejaPemain::TIPE_BOOKING ? 'booking' : 'manual';
+            $bookingAsal = $sumber === 'booking' && $baris->booking_id !== null
+                ? $bookingsById->get((string) $baris->booking_id)
+                : null;
+
+            $kursi[$indeks] = [
+                'kosong' => false,
+                'nama' => $nama !== '' ? $nama : ($baris->tipe === MejaPemain::TIPE_TAMU ? 'Tamu' : 'Member'),
+                'avatar' => $baris->pengguna?->avatar,
+                'saya' => $pengguna !== null
+                    && $baris->pengguna_id !== null
+                    && (string) $baris->pengguna_id === (string) $pengguna->id,
+                'tipe' => $baris->tipe === MejaPemain::TIPE_TAMU ? MejaPemain::TIPE_TAMU : MejaPemain::TIPE_MEMBER,
+                'sumber' => $sumber,
+                'id_pemain' => $sumber === 'manual' ? $baris->id : null,
+                'pengguna_id' => $baris->pengguna_id,
+                'kode_user' => $baris->pengguna?->kode_user,
+                'jam_mulai' => $bookingAsal ? substr((string) $bookingAsal->jam_mulai, 0, 5) : null,
+                'jam_selesai' => $bookingAsal ? substr((string) $bookingAsal->jam_selesai, 0, 5) : null,
+                'dealer' => $dealerKursi === $indeks,
+            ];
+        }
+
+        return $kursi;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function panggilanStaffTerakhir(Request $request): ?array
+    {
+        $pengguna = $this->currentPengguna($request);
+        $panggilan = null;
+
+        if ($pengguna?->kode_user) {
+            $panggilan = PanggilanStaff::query()
+                ->with('vanue:id,nama')
+                ->where('kode_user', $pengguna->kode_user)
+                ->where('status', PanggilanStaff::STATUS_BARU)
+                ->latest('jam_panggilan')
+                ->first();
+        }
+
+        if (! $panggilan) {
+            $sessionId = $request->session()->get('panggilan_staff_terakhir_id');
+
+            if ($sessionId) {
+                $panggilan = PanggilanStaff::query()
+                    ->with('vanue:id,nama')
+                    ->whereKey($sessionId)
+                    ->where('status', PanggilanStaff::STATUS_BARU)
+                    ->first();
+            }
+        }
+
+        if (! $panggilan) {
+            return null;
+        }
+
+        return [
+            'id' => $panggilan->id,
+            'vanue_id' => $panggilan->vanue_id,
+            'vanue_nama' => $panggilan->vanue?->nama,
+            'jenis_panggilan' => $panggilan->jenis_panggilan,
+            'label' => $panggilan->labelJenis(),
+            'nomor_meja' => $panggilan->nomor_meja,
+            'jam_panggilan' => $panggilan->jam_panggilan?->timezone('Asia/Jakarta')->format('H:i'),
+            'status' => $panggilan->status,
+        ];
     }
 
     private function currentPengguna(Request $request): ?Pengguna

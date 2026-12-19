@@ -50,6 +50,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
                 'booking_success' => fn () => $request->session()->get('booking_success'),
                 'pesanan_sukses' => fn () => $request->session()->get('pesanan_sukses'),
+                'success_panggilan' => fn () => $request->session()->get('success_panggilan'),
             ],
         ];
     }

@@ -34,6 +34,14 @@ function ProfilIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function MejaIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 8.25h16.5M5.25 8.25v10.5M18.75 8.25v10.5M7.5 18.75h9M6 8.25V6a2.25 2.25 0 0 1 2.25-2.25h7.5A2.25 2.25 0 0 1 18 6v2.25" />
+        </svg>
+    );
+}
+
 function RoomIcon({ className = 'h-5 w-5' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
@@ -53,6 +61,7 @@ function RankIcon({ className = 'h-5 w-5' }) {
 const menus = [
     { name: 'Home', href: '/home', icon: HomeIcon },
     { name: 'Booking', href: '/booking', icon: BookingIcon },
+    { name: 'Meja', href: '/meja', icon: MejaIcon },
     { name: 'Room', href: '/room-booking', icon: RoomIcon },
     { name: 'Ranking', href: '/ranking', icon: RankIcon },
     { name: 'Riwayat', href: '/riwayat', icon: RiwayatIcon },
@@ -76,8 +85,8 @@ export default function UserLayout({ children }) {
                 <main className="flex-1">{children}</main>
 
                 <nav className="sticky bottom-0 z-40 border-t border-emerald-100/70 bg-white/95 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_30px_-18px_rgba(6,78,59,0.28)] backdrop-blur-md sm:rounded-b-[2rem]">
-                    <div className="grid grid-cols-7 items-end gap-1">
-                        {[...menus.slice(0, 3), null, ...menus.slice(3)].map((menu) => {
+                    <div className="grid grid-cols-8 items-end gap-0.5">
+                        {[...menus.slice(0, 4), null, ...menus.slice(4)].map((menu) => {
                             if (menu === null) {
                                 return <ScanMejaButton key="scan" />;
                             }
@@ -89,11 +98,11 @@ export default function UserLayout({ children }) {
                                 <Link
                                     key={menu.name}
                                     href={menu.href}
-                                    className={`group relative flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-[10px] font-semibold transition-all duration-200 active:scale-95 ${active ? 'text-emerald-700' : 'text-slate-400 hover:text-emerald-600'
+                                    className={`group relative flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-[9px] font-semibold transition-all duration-200 active:scale-95 ${active ? 'text-emerald-700' : 'text-slate-400 hover:text-emerald-600'
                                         }`}
                                 >
                                     <span
-                                        className={`relative flex h-10 w-10 items-center justify-center rounded-2xl transition-all duration-200 ${active
+                                        className={`relative flex h-9 w-9 items-center justify-center rounded-2xl transition-all duration-200 ${active
                                                 ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/35'
                                                 : 'text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600'
                                             }`}

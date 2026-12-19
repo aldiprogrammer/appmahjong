@@ -1,0 +1,1055 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import DaftarHand from './DaftarHand';
+
+const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2';
+
+const ARAH_KURSI = ['Utara', 'Barat', 'Timur', 'Selatan'];
+
+export const LABEL_KARTU = {
+    w1: '1 Wan', w2: '2 Wan', w3: '3 Wan', w4: '4 Wan', w5: '5 Wan', w6: '6 Wan', w7: '7 Wan', w8: '8 Wan', w9: '9 Wan',
+    t1: '1 Tong', t2: '2 Tong', t3: '3 Tong', t4: '4 Tong', t5: '5 Tong', t6: '6 Tong', t7: '7 Tong', t8: '8 Tong', t9: '9 Tong',
+    b1: '1 Bambu', b2: '2 Bambu', b3: '3 Bambu', b4: '4 Bambu', b5: '5 Bambu', b6: '6 Bambu', b7: '7 Bambu', b8: '8 Bambu', b9: '9 Bambu',
+    z1: 'Angin Timur', z2: 'Angin Selatan', z3: 'Angin Barat', z4: 'Angin Utara',
+    z5: 'Naga Merah', z6: 'Naga Hijau', z7: 'Naga Putih',
+    f1: 'Musim Semi', f2: 'Musim Panas', f3: 'Musim Gugur', f4: 'Musim Dingin',
+    f5: 'Bunga Plum', f6: 'Bunga Anggrek', f7: 'Bunga Krisan', f8: 'Bunga Bambu',
+    j: 'Joker',
+};
+
+const DAFTAR_KARTU = [
+    ...['w', 't', 'b'].flatMap((suit) => Array.from({ length: 9 }, (_, index) => `${suit}${index + 1}`)),
+    ...Array.from({ length: 7 }, (_, index) => `z${index + 1}`),
+    ...Array.from({ length: 8 }, (_, index) => `f${index + 1}`),
+    'j',
+].map((code) => ({ code, label: LABEL_KARTU[code] ?? code }));
+
+const GRUP_KARTU = [
+    { key: 'w', nama: 'Wan', aksen: 'bg-rose-500', glif: 'text-rose-700' },
+    { key: 't', nama: 'Tong', aksen: 'bg-sky-500', glif: 'text-sky-700' },
+    { key: 'b', nama: 'Bambu', aksen: 'bg-emerald-600', glif: 'text-emerald-700' },
+    { key: 'z', nama: 'Honor', aksen: 'bg-violet-600', glif: 'text-violet-700' },
+    { key: 'f', nama: 'Bunga', aksen: 'bg-fuchsia-600', glif: 'text-fuchsia-700' },
+    { key: 'j', nama: 'Joker', aksen: 'bg-amber-500', glif: 'text-amber-700' },
+];
+
+const KATEGORI_KARTU = [
+    { key: 'angka', nama: 'Angka', keterangan: 'Wan, Tong, dan Bambu', aksen: 'from-rose-500 via-sky-500 to-emerald-500', cocok: (code) => ['w', 't', 'b'].includes(code?.[0]) },
+    { key: 'honor', nama: 'Angin & Naga', keterangan: 'Ubin honor', aksen: 'from-violet-500 to-indigo-500', cocok: (code) => code?.[0] === 'z' },
+    { key: 'bunga', nama: 'Bunga', keterangan: 'Bunga dan musim', aksen: 'from-fuchsia-500 to-pink-500', cocok: (code) => code?.[0] === 'f' },
+    { key: 'joker', nama: 'Joker', keterangan: 'Ubin pengganti kartu', aksen: 'from-amber-400 to-yellow-500', cocok: (code) => code === 'j' },
+];
+
+const SUB_KATEGORI_KARTU = {
+    angka: [
+        { key: 'w', nama: 'Wan', cocok: (code) => code?.[0] === 'w' },
+        { key: 't', nama: 'Tong', cocok: (code) => code?.[0] === 't' },
+        { key: 'b', nama: 'Bambu', cocok: (code) => code?.[0] === 'b' },
+    ],
+    honor: [
+        { key: 'angin', nama: 'Angin', cocok: (code) => ['z1', 'z2', 'z3', 'z4'].includes(code) },
+        { key: 'naga', nama: 'Naga', cocok: (code) => ['z5', 'z6', 'z7'].includes(code) },
+    ],
+    bunga: [
+        { key: 'musim', nama: 'Musim', cocok: (code) => ['f1', 'f2', 'f3', 'f4'].includes(code) },
+        { key: 'bunga', nama: 'Bunga', cocok: (code) => ['f5', 'f6', 'f7', 'f8'].includes(code) },
+    ],
+};
+
+const deretGlif = (awal, jumlah, awalan) => Object.fromEntries(
+    Array.from({ length: jumlah }, (_, index) => [`${awalan}${index + 1}`, String.fromCodePoint(awal + index)]),
+);
+
+// Blok Mahjong Tiles (U+1F000): angin, naga, character, bamboo, circle, bunga, musim.
+const GLIF_KARTU = {
+    ...deretGlif(0x1F000, 4, 'z'),
+    z5: String.fromCodePoint(0x1F004),
+    z6: String.fromCodePoint(0x1F005),
+    z7: String.fromCodePoint(0x1F006),
+    ...deretGlif(0x1F007, 9, 'w'),
+    ...deretGlif(0x1F010, 9, 'b'),
+    ...deretGlif(0x1F019, 9, 't'),
+    ...deretGlif(0x1F026, 4, 'f'),
+    f5: String.fromCodePoint(0x1F022),
+    f6: String.fromCodePoint(0x1F023),
+    f7: String.fromCodePoint(0x1F024),
+    f8: String.fromCodePoint(0x1F025),
+    j: String.fromCodePoint(0x1F02A),
+};
+
+export const WARNA_TIPE = {
+    chow: 'bg-sky-50 text-sky-700 ring-sky-200',
+    pung: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+    kong: 'bg-amber-50 text-amber-700 ring-amber-200',
+    pair: 'bg-violet-50 text-violet-700 ring-violet-200',
+    special: 'bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200',
+};
+
+function infoKartu(code) {
+    return GRUP_KARTU.find((grup) => grup.key === code?.[0])
+        ?? { aksen: 'bg-slate-400', glif: 'text-slate-700' };
+}
+
+function glifKartu(code) {
+    if (code === 'j') {
+        return 'J';
+    }
+
+    if (['w', 't', 'b'].includes(code?.[0])) {
+        return code.slice(1);
+    }
+
+    const glif = GLIF_KARTU[code] ?? String.fromCodePoint(0x1F02B);
+
+    return code === 'z5' ? `${glif}\uFE0E` : glif;
+}
+
+function ambilXsrfToken() {
+    const cookie = document.cookie
+        .split('; ')
+        .find((baris) => baris.startsWith('XSRF-TOKEN='));
+
+    return cookie ? decodeURIComponent(cookie.split('=').slice(1).join('=')) : '';
+}
+
+async function bacaJson(response) {
+    try {
+        return await response.json();
+    } catch {
+        return {};
+    }
+}
+
+function pesanKesalahan(data, cadangan) {
+    if (data?.message) {
+        return data.message;
+    }
+
+    const galat = data?.errors ? Object.values(data.errors).flat() : [];
+
+    return galat[0] || cadangan;
+}
+
+function CloseIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+    );
+}
+
+function TrophyIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 14.25a7.454 7.454 0 0 0 .981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 0 0 7.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 0 0 2.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 0 1 2.916.52 6.003 6.003 0 0 1-5.395 4.972m0 0a6.726 6.726 0 0 1-2.749 1.35m0 0a6.772 6.772 0 0 1-3.044 0" />
+        </svg>
+    );
+}
+
+function PhotoIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M18 3.75h.008M21 3.75a2.25 2.25 0 0 1 2.25 2.25v12A2.25 2.25 0 0 1 21 20.25H3A2.25 2.25 0 0 1 .75 18V6A2.25 2.25 0 0 1 3 3.75h18Z" />
+        </svg>
+    );
+}
+
+function TrashIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+        </svg>
+    );
+}
+
+function SearchIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35m1.35-5.4a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0Z" />
+        </svg>
+    );
+}
+
+function CheckIcon({ className = 'h-4 w-4' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="m5 12.75 4.5 4.5L19 7.5" />
+        </svg>
+    );
+}
+
+export function KartuMahjong({ code, label, onClick, ringkas = false, terpilih = false, jumlahTerpilih = 0 }) {
+    const gaya = infoKartu(code);
+    const Elemen = onClick ? 'button' : 'span';
+
+    return (
+        <Elemen
+            type={onClick ? 'button' : undefined}
+            onClick={onClick}
+            title={label}
+            aria-label={onClick ? `Tambah ${label}` : undefined}
+            className={`group relative flex select-none flex-col items-center justify-center overflow-hidden rounded-[7px] border border-[#d8cfb6] bg-gradient-to-b from-[#fffef8] via-[#f7f1de] to-[#e4d9bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_3px_0_#bfb395,0_6px_12px_-6px_rgba(15,23,42,0.55)] transition duration-150 ${ringkas ? 'h-12 w-9 px-0.5 py-1' : 'aspect-[2/3] w-full px-1 py-1.5'} ${onClick
+                ? `cursor-pointer hover:-translate-y-0.5 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_0_#bfb395,0_10px_16px_-6px_rgba(15,23,42,0.6)] active:translate-y-0 ${fokus}`
+                : ''
+                } ${terpilih ? 'ring-2 ring-emerald-500 ring-offset-1' : ''}`}
+        >
+            <span className={`pointer-events-none absolute inset-x-1 top-1 h-1 rounded-full ${gaya.aksen} opacity-80`} />
+            <span className="pointer-events-none absolute inset-[3px] rounded-[4px] border border-white/70 ring-1 ring-[#d8cfb6]/70" />
+            <span className={`pointer-events-none relative mt-1.5 font-sans leading-none ${gaya.glif} ${ringkas ? 'text-xl' : 'text-[26px]'} ${['w', 't', 'b'].includes(code?.[0]) ? 'font-black tracking-tight' : ''}`}>
+                {glifKartu(code)}
+            </span>
+            {!ringkas && (
+                <span className="relative mt-auto w-full truncate text-center text-[8px] font-bold leading-tight text-slate-500">
+                    {label}
+                </span>
+            )}
+            {jumlahTerpilih > 0 && (
+                <span className="pointer-events-none absolute right-0.5 top-0.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[8px] font-black text-white shadow-sm ring-1 ring-white">
+                    {jumlahTerpilih}
+                </span>
+            )}
+        </Elemen>
+    );
+}
+
+export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSelesai, riwayatHand = [] }) {
+    const [langkah, setLangkah] = useState('pemenang');
+    const [kursiDipilih, setKursiDipilih] = useState(null);
+    const [tiles, setTiles] = useState([]);
+    const [modeInput, setModeInput] = useState('manual');
+    const [kategoriAktif, setKategoriAktif] = useState('angka');
+    const [cariKartu, setCariKartu] = useState('');
+    const [previewFoto, setPreviewFoto] = useState(null);
+    const [memprosesFoto, setMemprosesFoto] = useState(false);
+    const [pesanFoto, setPesanFoto] = useState('');
+    const [galat, setGalat] = useState('');
+    const [memprosesHitung, setMemprosesHitung] = useState(false);
+    const [bantuanBukaan, setBantuanBukaan] = useState('');
+    const [jenisBukaan, setJenisBukaan] = useState(null);
+    const [hasil, setHasil] = useState(null);
+    const fileInputRef = useRef(null);
+    const previewRef = useRef(null);
+    const onCloseRef = useRef(onClose);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    });
+
+    const pemainDuduk = useMemo(() => (Array.isArray(kursi) ? kursi : [])
+        .map((item, indeks) => (item ? { ...item, kursi: indeks } : null))
+        .filter(Boolean), [kursi]);
+
+    const kategoriTersaring = useMemo(() => {
+        const kunci = cariKartu.trim().toLowerCase();
+
+        return KATEGORI_KARTU
+            .map((kategori) => ({
+                ...kategori,
+                items: DAFTAR_KARTU.filter((item) => kategori.cocok(item.code) && (
+                    !kunci
+                    || item.label.toLowerCase().includes(kunci)
+                    || item.code.toLowerCase().includes(kunci)
+                )),
+            }))
+            .filter((kategori) => kategori.items.length > 0);
+    }, [cariKartu]);
+
+    const kategoriAktifAman = kategoriTersaring.some((kategori) => kategori.key === kategoriAktif)
+        ? kategoriAktif
+        : kategoriTersaring[0]?.key ?? 'angka';
+
+    const jumlahKartu = useMemo(() => tiles.reduce((hasilJumlah, code) => {
+        hasilJumlah[code] = (hasilJumlah[code] ?? 0) + 1;
+
+        return hasilJumlah;
+    }, {}), [tiles]);
+
+    useEffect(() => {
+        if (!open) {
+            return undefined;
+        }
+
+        setLangkah('pemenang');
+        setKursiDipilih(null);
+        setTiles([]);
+        setModeInput('manual');
+        setKategoriAktif('angka');
+        setCariKartu('');
+        setPesanFoto('');
+        setGalat('');
+        setMemprosesFoto(false);
+        setMemprosesHitung(false);
+        setBantuanBukaan('');
+        setJenisBukaan(null);
+        setHasil(null);
+        if (previewRef.current) {
+            URL.revokeObjectURL(previewRef.current);
+            previewRef.current = null;
+        }
+        setPreviewFoto(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+
+        const saatTombol = (event) => {
+            if (event.key === 'Escape') {
+                onCloseRef.current?.();
+            }
+        };
+
+        document.addEventListener('keydown', saatTombol);
+        const overflowSebelumnya = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        return () => {
+            document.removeEventListener('keydown', saatTombol);
+            document.body.style.overflow = overflowSebelumnya;
+        };
+    }, [open]);
+
+    useEffect(() => () => {
+        if (previewRef.current) {
+            URL.revokeObjectURL(previewRef.current);
+        }
+    }, []);
+
+    if (!open || typeof document === 'undefined') {
+        return null;
+    }
+
+    const pemainTerpilih = pemainDuduk.find((item) => item.kursi === kursiDipilih) ?? null;
+
+    const pilihPemenang = (item) => {
+        setKursiDipilih(item.kursi);
+        setLangkah('ubin');
+        setGalat('');
+    };
+
+    const tambahKartu = (code) => {
+        setTiles((sebelumnya) => [...sebelumnya, code]);
+        setGalat('');
+    };
+
+    const hapusKartu = (indeks) => {
+        setTiles((sebelumnya) => sebelumnya.filter((_, posisi) => posisi !== indeks));
+    };
+
+    const hapusSemuaUbin = () => {
+        setTiles([]);
+        setGalat('');
+    };
+
+    const deteksiFoto = async (berkas) => {
+        if (!berkas) {
+            return;
+        }
+
+        if (previewRef.current) {
+            URL.revokeObjectURL(previewRef.current);
+        }
+        const url = URL.createObjectURL(berkas);
+        previewRef.current = url;
+        setPreviewFoto(url);
+        setMemprosesFoto(true);
+        setPesanFoto('');
+        setGalat('');
+
+        const formData = new FormData();
+        formData.append('foto', berkas);
+
+        try {
+            const response = await fetch(`/meja/${meja.id}/siapa-menang/foto`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': ambilXsrfToken(),
+                },
+                body: formData,
+            });
+            const data = await bacaJson(response);
+
+            if (!response.ok) {
+                setPesanFoto(pesanKesalahan(data, 'Gagal mendeteksi ubin dari foto.'));
+                return;
+            }
+
+            const terdeteksi = Array.isArray(data.tiles) ? data.tiles : [];
+
+            if (terdeteksi.length > 0) {
+                setTiles(terdeteksi);
+                setPesanFoto(data.pesan || `${terdeteksi.length} ubin terbaca. Periksa dan sesuaikan bila perlu.`);
+            } else {
+                setPesanFoto(data.pesan || 'Tidak ada ubin yang terbaca. Anda dapat menyusun ubin secara manual.');
+            }
+        } catch {
+            setPesanFoto('Gagal menghubungi server. Periksa koneksi lalu coba lagi.');
+        } finally {
+            setMemprosesFoto(false);
+        }
+    };
+
+    const hitungFinal = async (concealed) => {
+        const response = await fetch(`/meja/${meja.id}/siapa-menang/hitung`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': ambilXsrfToken(),
+            },
+            body: JSON.stringify({
+                kursi: kursiDipilih,
+                tiles,
+                concealed,
+            }),
+        });
+        const data = await bacaJson(response);
+
+        if (!response.ok) {
+            throw new Error(pesanKesalahan(data, 'Gagal menghitung faan.'));
+        }
+
+        if (!data.is_winning_hand) {
+            setGalat(data.message || 'Susunan belum membentuk winning hand.');
+            setLangkah('ubin');
+
+            return;
+        }
+
+        setHasil(data);
+        setLangkah('hasil');
+    };
+
+    const lanjutKePerhitungan = async () => {
+        if (kursiDipilih === null || tiles.length === 0) {
+            return;
+        }
+
+        setMemprosesHitung(true);
+        setGalat('');
+        setPesanFoto('');
+
+        try {
+            const response = await fetch(`/meja/${meja.id}/siapa-menang/hitung`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': ambilXsrfToken(),
+                },
+                body: JSON.stringify({
+                    kursi: kursiDipilih,
+                    tiles,
+                }),
+            });
+            const data = await bacaJson(response);
+
+            if (!response.ok) {
+                throw new Error(pesanKesalahan(data, 'Gagal memeriksa susunan ubin.'));
+            }
+
+            if (data.alasan === 'belum_valid') {
+                setGalat(data.bantuan || 'Susunan belum membentuk winning hand.');
+                return;
+            }
+
+            if (data.perlu_ditanya) {
+                setBantuanBukaan(data.bantuan || 'Jawabannya mengubah skor hand ini.');
+                setJenisBukaan(null);
+                setLangkah('bukaan');
+                return;
+            }
+
+            await hitungFinal(true);
+        } catch (error) {
+            setGalat(error?.message || 'Gagal menghitung faan. Coba lagi.');
+        } finally {
+            setMemprosesHitung(false);
+        }
+    };
+
+    const selesaikanBukaan = async () => {
+        if (!jenisBukaan) {
+            return;
+        }
+
+        setMemprosesHitung(true);
+        setGalat('');
+
+        try {
+            await hitungFinal(jenisBukaan === 'concealed');
+        } catch (error) {
+            setGalat(error?.message || 'Gagal menghitung faan. Coba lagi.');
+        } finally {
+            setMemprosesHitung(false);
+        }
+    };
+
+    const mulaiLagi = () => {
+        setLangkah('ubin');
+        setHasil(null);
+        setGalat('');
+        setJenisBukaan(null);
+        setBantuanBukaan('');
+    };
+
+    const satuan = hasil?.mode === 'pb_orama' ? 'poin ORAMA' : hasil?.mode === 'mcr' ? 'fan' : 'faan';
+    const daftarFaan = Array.isArray(hasil?.faan_details) ? hasil.faan_details : [];
+    const daftarKombinasi = Array.isArray(hasil?.combinations) ? hasil.combinations : [];
+
+    const judulLangkah = {
+        pemenang: 'Siapa yang Menang?',
+        ubin: 'Susun Ubin Pemenang',
+        bukaan: 'Ada Pong/Chi/Kong yang sudah dibuka di meja?',
+        hasil: 'Total Faan',
+    }[langkah];
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:items-center"
+            onClick={() => onClose?.()}
+            role="presentation"
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Siapa yang Menang"
+                onClick={(event) => event.stopPropagation()}
+                className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_64px_-24px_rgba(15,23,42,0.45)]"
+            >
+                <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
+
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 pb-4 pt-4">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                            <TrophyIcon />
+                        </span>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-600">
+                                Meja {meja?.nama_meja ?? ''}
+                            </p>
+                            <h2 className="mt-0.5 text-sm font-bold leading-snug text-slate-900">
+                                {judulLangkah}
+                            </h2>
+                            {meja?.aturan_main_terpilih && (
+                                <p className="mt-1 text-[10px] font-medium text-slate-500">
+                                    Aturan: {meja.aturan_main_terpilih}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => onClose?.()}
+                        aria-label="Tutup"
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 ${fokus}`}
+                    >
+                        <CloseIcon />
+                    </button>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                    {langkah === 'pemenang' && (
+                        <div>
+                            <p className="text-[11px] leading-relaxed text-slate-500">
+                                Pilih nama pemain yang sedang duduk di kursi meja ini.
+                            </p>
+
+                            {pemainDuduk.length === 0 ? (
+                                <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-xs text-slate-500">
+                                    Belum ada pemain yang duduk di meja ini.
+                                </div>
+                            ) : (
+                                <div className="mt-3 grid gap-2">
+                                    {pemainDuduk.map((item) => (
+                                        <button
+                                            key={item.kursi}
+                                            type="button"
+                                            onClick={() => pilihPemenang(item)}
+                                            className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-left transition hover:border-emerald-300 hover:bg-emerald-50/60 active:scale-[0.99] ${fokus} ${kursiDipilih === item.kursi
+                                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                                : 'border-slate-200 bg-white'
+                                                }`}
+                                        >
+                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-black text-white">
+                                                {String(item.nama ?? '?').trim().charAt(0).toUpperCase() || '?'}
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate text-xs font-bold text-slate-800">{item.nama}</span>
+                                                <span className="mt-0.5 block text-[10px] font-medium text-slate-500">
+                                                    Kursi {ARAH_KURSI[item.kursi] ?? item.kursi + 1}
+                                                    {item.dealer ? ' · Dealer' : ''}
+                                                    {item.saya ? ' · Kamu' : ''}
+                                                </span>
+                                            </span>
+                                            <CheckIcon className="h-4 w-4 shrink-0 text-transparent" />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {langkah === 'ubin' && (
+                        <div>
+                            <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
+                                <div className="min-w-0">
+                                    <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600">Pemenang</p>
+                                    <p className="truncate text-xs font-bold text-slate-800">{pemainTerpilih?.nama ?? 'Pemain'}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('pemenang')}
+                                    disabled={memprosesHitung}
+                                    className={`shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50 ${fokus}`}
+                                >
+                                    Ganti
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setModeInput('manual')}
+                                    aria-pressed={modeInput === 'manual'}
+                                    className={`rounded-xl px-3 py-2 text-[11px] font-bold transition ${fokus} ${modeInput === 'manual'
+                                        ? 'bg-white text-emerald-700 shadow-sm'
+                                        : 'text-slate-500 hover:text-slate-700'
+                                        }`}
+                                >
+                                    Susun Manual
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setModeInput('foto')}
+                                    aria-pressed={modeInput === 'foto'}
+                                    className={`rounded-xl px-3 py-2 text-[11px] font-bold transition ${fokus} ${modeInput === 'foto'
+                                        ? 'bg-white text-emerald-700 shadow-sm'
+                                        : 'text-slate-500 hover:text-slate-700'
+                                        }`}
+                                >
+                                    Foto Ubin
+                                </button>
+                            </div>
+
+                            {modeInput === 'foto' && (
+                                <div className="mt-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3">
+                                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-emerald-100 bg-white px-3 py-3 shadow-sm transition hover:border-emerald-300">
+                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                                            {memprosesFoto ? (
+                                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" />
+                                            ) : (
+                                                <PhotoIcon className="h-5 w-5" />
+                                            )}
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-xs font-bold text-slate-800">
+                                                {memprosesFoto ? 'Mendeteksi ubin...' : 'Ambil atau pilih foto ubin'}
+                                            </span>
+                                            <span className="mt-0.5 block text-[10px] text-slate-500">
+                                                JPG, PNG, atau WEBP. Hasil deteksi bisa dikoreksi di Susun Manual.
+                                            </span>
+                                        </span>
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept="image/*"
+                                            className="sr-only"
+                                            disabled={memprosesFoto || memprosesHitung}
+                                            onChange={(event) => deteksiFoto(event.target.files?.[0])}
+                                        />
+                                    </label>
+
+                                    {previewFoto && (
+                                        <img
+                                            src={previewFoto}
+                                            alt="Pratinjau foto ubin"
+                                            className="mt-3 max-h-44 w-full rounded-xl border border-emerald-100 object-contain"
+                                        />
+                                    )}
+
+                                    {pesanFoto && (
+                                        <p className={`mt-2 rounded-xl border px-3 py-2 text-[10px] font-medium leading-relaxed ${tiles.length > 0
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                            : 'border-amber-200 bg-amber-50 text-amber-700'
+                                            }`}
+                                        >
+                                            {pesanFoto}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="mt-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-[10px] font-semibold text-slate-500">
+                                        {tiles.length > 0 ? 'Ketuk ubin untuk menghapus satu per satu.' : 'Belum ada ubin.'}
+                                    </p>
+                                    {tiles.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={hapusSemuaUbin}
+                                            disabled={memprosesHitung}
+                                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 ${fokus}`}
+                                        >
+                                            <TrashIcon className="h-3.5 w-3.5" />
+                                            Hapus semua
+                                        </button>
+                                    )}
+                                </div>
+
+                                {tiles.length > 0 && (
+                                    <div className="mt-3 flex flex-wrap gap-2.5">
+                                        {tiles.map((code, index) => (
+                                            <span key={`${code}-${index}`} className="relative">
+                                                <KartuMahjong code={code} label={LABEL_KARTU[code] ?? code} ringkas terpilih />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => hapusKartu(index)}
+                                                    disabled={memprosesHitung}
+                                                    className={`absolute -right-1.5 -top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition hover:bg-rose-500 hover:text-white disabled:opacity-50 ${fokus}`}
+                                                    aria-label={`Hapus ${LABEL_KARTU[code] ?? code}`}
+                                                >
+                                                    <CloseIcon className="h-3 w-3" />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            {modeInput === 'manual' && (
+                                <div className="mt-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3">
+                                    <label className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2 shadow-sm">
+                                        <SearchIcon className="shrink-0 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            value={cariKartu}
+                                            onChange={(event) => setCariKartu(event.target.value)}
+                                            placeholder="Cari ubin, misal 1 Wan atau Angin Timur"
+                                            className="w-full bg-transparent text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                                        />
+                                        {cariKartu && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setCariKartu('')}
+                                                className={`rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 ${fokus}`}
+                                                aria-label="Hapus pencarian"
+                                            >
+                                                <CloseIcon className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
+                                    </label>
+
+                                    <div className="mt-3">
+                                        {kategoriTersaring.length > 0 ? (
+                                            <>
+                                                <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 sm:grid-cols-4">
+                                                    {kategoriTersaring.map((kategori) => {
+                                                        const aktif = kategoriAktifAman === kategori.key;
+
+                                                        return (
+                                                            <button
+                                                                key={kategori.key}
+                                                                type="button"
+                                                                onClick={() => setKategoriAktif(kategori.key)}
+                                                                aria-pressed={aktif}
+                                                                className={`rounded-xl px-2 py-2 text-[10px] font-bold transition ${fokus} ${aktif
+                                                                    ? 'bg-white text-emerald-700 shadow-sm ring-1 ring-emerald-100'
+                                                                    : 'text-slate-500 hover:text-slate-700'
+                                                                    }`}
+                                                            >
+                                                                <span className="block truncate">{kategori.nama}</span>
+                                                                <span className={`mt-0.5 block text-[9px] font-semibold ${aktif ? 'text-emerald-600/70' : 'text-slate-400'}`}>
+                                                                    {kategori.items.length} ubin
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                {(() => {
+                                                    const kategori = kategoriTersaring.find((item) => item.key === kategoriAktifAman) ?? kategoriTersaring[0];
+                                                    const subKategori = (SUB_KATEGORI_KARTU[kategori.key] ?? [{ key: kategori.key, nama: kategori.nama, cocok: () => true }])
+                                                        .map((sub) => ({
+                                                            ...sub,
+                                                            items: kategori.items.filter((item) => sub.cocok(item.code)),
+                                                        }))
+                                                        .filter((sub) => sub.items.length > 0);
+
+                                                    return (
+                                                        <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                                            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2.5">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-r ${kategori.aksen}`} />
+                                                                    <div>
+                                                                        <p className="text-[10px] font-black uppercase tracking-wide text-slate-700">{kategori.nama}</p>
+                                                                        <p className="text-[9px] font-medium text-slate-400">{kategori.keterangan}</p>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold text-slate-500">
+                                                                    {kategori.items.length} ubin
+                                                                </span>
+                                                            </div>
+
+                                                            <div className="max-h-60 space-y-3 overflow-y-auto p-3 pr-2">
+                                                                {subKategori.map((sub) => (
+                                                                    <div key={`${kategori.key}-${sub.key}`}>
+                                                                        <div className="mb-2 flex items-center gap-2">
+                                                                            <p className="text-[9px] font-black uppercase tracking-wide text-slate-500">{sub.nama}</p>
+                                                                            <span className="h-px flex-1 bg-slate-100" />
+                                                                            <span className="text-[9px] font-bold text-slate-400">{sub.items.length}</span>
+                                                                        </div>
+                                                                        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+                                                                            {sub.items.map((item) => (
+                                                                                <KartuMahjong
+                                                                                    key={item.code}
+                                                                                    code={item.code}
+                                                                                    label={item.label}
+                                                                                    onClick={() => tambahKartu(item.code)}
+                                                                                    terpilih={(jumlahKartu[item.code] ?? 0) > 0}
+                                                                                    jumlahTerpilih={jumlahKartu[item.code] ?? 0}
+                                                                                />
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </>
+                                        ) : (
+                                            <p className="rounded-xl bg-white px-3 py-4 text-center text-xs text-slate-500">
+                                                Tidak ada ubin yang cocok dengan “{cariKartu}”.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {galat && (
+                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-rose-700">
+                                    {galat}
+                                </p>
+                            )}
+
+                            <div className="mt-4 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('pemenang')}
+                                    disabled={memprosesHitung || memprosesFoto}
+                                    className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${fokus}`}
+                                >
+                                    Kembali
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={lanjutKePerhitungan}
+                                    disabled={tiles.length === 0 || memprosesHitung || memprosesFoto}
+                                    className={`flex-[1.3] items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 inline-flex ${fokus}`}
+                                >
+                                    {memprosesHitung && (
+                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-white" />
+                                    )}
+                                    {memprosesHitung ? 'Menghitung...' : 'Hitung Faan'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {langkah === 'bukaan' && (
+                        <div>
+                            <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                                <p className="text-[10px] leading-relaxed text-slate-600">{bantuanBukaan}</p>
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setJenisBukaan('concealed')}
+                                    aria-pressed={jenisBukaan === 'concealed'}
+                                    className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${jenisBukaan === 'concealed'
+                                        ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                        : 'border-slate-200 bg-white hover:border-emerald-200'
+                                        }`}
+                                >
+                                    <span className="block text-xs font-bold text-slate-700">Concealed</span>
+                                    <span className="mt-1 block text-[10px] font-medium text-slate-500">Semua masih di tangan</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setJenisBukaan('exposed')}
+                                    aria-pressed={jenisBukaan === 'exposed'}
+                                    className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${jenisBukaan === 'exposed'
+                                        ? 'border-fuchsia-500 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                                        : 'border-slate-200 bg-white hover:border-fuchsia-200'
+                                        }`}
+                                >
+                                    <span className="block text-xs font-bold text-slate-700">Exposed</span>
+                                    <span className="mt-1 block text-[10px] font-medium text-slate-500">Ada yang sudah dibuka</span>
+                                </button>
+                            </div>
+
+                            {galat && (
+                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-rose-700">
+                                    {galat}
+                                </p>
+                            )}
+
+                            <div className="mt-5 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('ubin')}
+                                    disabled={memprosesHitung}
+                                    className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${fokus}`}
+                                >
+                                    Kembali
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={selesaikanBukaan}
+                                    disabled={!jenisBukaan || memprosesHitung}
+                                    className={`inline-flex flex-[1.2] items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                                >
+                                    {memprosesHitung && (
+                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-white" />
+                                    )}
+                                    {memprosesHitung ? 'Menghitung...' : 'Lanjut'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {langkah === 'hasil' && hasil && (
+                        <div>
+                            <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
+                                <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
+                                <div className="relative">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">
+                                            {hasil.nama_pemenang}
+                                        </p>
+                                        <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
+                                            {hasil.concealed ? 'Concealed' : 'Exposed'}
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 flex items-end gap-2">
+                                        <span className="text-4xl font-black leading-none tracking-tight text-white">{hasil.faan ?? 0}</span>
+                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">{satuan}</span>
+                                    </div>
+                                    <p className="mt-2 text-[10px] leading-relaxed text-emerald-50/85">
+                                        {hasil.nama_aturan}{hasil.mode === 'chicken' && hasil.points ? ` · ${hasil.points} point` : ''}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+                                    <div>
+                                        <h3 className="text-xs font-bold text-slate-800">
+                                            {hasil.mode === 'pb_orama' ? 'Item poin terhitung' : 'Item faan terhitung'}
+                                        </h3>
+                                        <p className="mt-0.5 text-[10px] text-slate-500">Rincian mengikuti susunan dan aturan main meja.</p>
+                                    </div>
+                                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
+                                        Total {hasil.faan ?? 0}
+                                    </span>
+                                </div>
+
+                                {daftarFaan.length > 0 ? (
+                                    <div className="max-h-56 overflow-y-auto">
+                                        <div className="divide-y divide-slate-100">
+                                            {daftarFaan.map((detail, index) => (
+                                                <div key={`${detail.label}-${index}`} className="flex items-start justify-between gap-4 px-4 py-2.5">
+                                                    <div className="flex min-w-0 items-start gap-2.5">
+                                                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-500">
+                                                            {index + 1}
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <p className="text-[12px] font-semibold leading-5 text-slate-800">
+                                                                {detail.nama_faan ?? detail.label}
+                                                            </p>
+                                                            {detail.nama_faan && detail.nama_faan !== detail.label && (
+                                                                <p className="text-[10px] leading-4 text-slate-500">{detail.label}</p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <p className="shrink-0 text-[12px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-2.5">
+                                            <span className="text-[11px] font-semibold text-slate-700">Total {satuan}</span>
+                                            <span className="text-sm font-black tabular-nums text-slate-900">{hasil.faan ?? 0}</span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <p className="px-4 py-6 text-center text-[11px] text-slate-500">
+                                        Belum ada {satuan} yang terhitung pada aturan ini.
+                                    </p>
+                                )}
+                            </section>
+
+                            {daftarKombinasi.length > 0 && (
+                                <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-3">
+                                    <h3 className="text-xs font-bold text-slate-800">Kombinasi terbentuk</h3>
+                                    <div className="mt-2 space-y-1.5">
+                                        {daftarKombinasi.map((kombinasi, index) => (
+                                            <div key={`${kombinasi.type}-${index}`} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50/70 px-3 py-2">
+                                                <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wide ring-1 ${WARNA_TIPE[kombinasi.type] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
+                                                    {kombinasi.type}
+                                                </span>
+                                                <span className="text-right text-[10px] font-semibold text-slate-700">{kombinasi.label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {hasil.message && (
+                                <p className="mt-3 text-[10px] leading-relaxed text-slate-500">{hasil.message}</p>
+                            )}
+
+                            <DaftarHand
+                                className="mt-3"
+                                riwayatHand={riwayatHand}
+                                kursi={kursi}
+                                pratinjau={hasil}
+                                catatan="Tekan Selesai untuk menyimpan hand ini ke daftar hand meja."
+                            />
+
+                            <div className="mt-5 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={mulaiLagi}
+                                    className={`flex-1 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 ${fokus}`}
+                                >
+                                    Hitung Lagi
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (hasil) {
+                                            onSelesai?.(hasil);
+                                        }
+                                        onClose?.();
+                                    }}
+                                    className={`flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 ${fokus}`}
+                                >
+                                    Selesai
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>,
+        document.body,
+    );
+}

@@ -14,12 +14,15 @@ class Meja extends Model
         'aturan_main_mode',
         'aturan_main',
         'aturan_main_options',
+        'aturan_main_terpilih',
+        'dealer_kursi',
     ];
 
     protected function casts(): array
     {
         return [
             'aturan_main_options' => 'array',
+            'dealer_kursi' => 'integer',
         ];
     }
 
