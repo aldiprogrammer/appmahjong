@@ -104,7 +104,7 @@ function glifKartu(code) {
     return code === 'z5' ? `${glif}\uFE0E` : glif;
 }
 
-function ambilXsrfToken() {
+export function ambilXsrfToken() {
     const cookie = document.cookie
         .split('; ')
         .find((baris) => baris.startsWith('XSRF-TOKEN='));
@@ -158,14 +158,6 @@ function TrashIcon({ className = 'h-4 w-4' }) {
     return (
         <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
-        </svg>
-    );
-}
-
-function SearchIcon({ className = 'h-4 w-4' }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35m1.35-5.4a6.75 6.75 0 1 1-13.5 0 6.75 6.75 0 0 1 13.5 0Z" />
         </svg>
     );
 }
@@ -224,6 +216,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
     const [pesanFoto, setPesanFoto] = useState('');
     const [galat, setGalat] = useState('');
     const [memprosesHitung, setMemprosesHitung] = useState(false);
+    const [memprosesSimpan, setMemprosesSimpan] = useState(false);
     const [bantuanBukaan, setBantuanBukaan] = useState('');
     const [jenisBukaan, setJenisBukaan] = useState(null);
     const [hasil, setHasil] = useState(null);
@@ -279,6 +272,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         setGalat('');
         setMemprosesFoto(false);
         setMemprosesHitung(false);
+        setMemprosesSimpan(false);
         setBantuanBukaan('');
         setJenisBukaan(null);
         setHasil(null);
@@ -496,6 +490,45 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         setGalat('');
         setJenisBukaan(null);
         setBantuanBukaan('');
+    };
+
+    const selesaikanHand = async () => {
+        if (!hasil || memprosesSimpan) {
+            return;
+        }
+
+        setMemprosesSimpan(true);
+        setGalat('');
+
+        try {
+            const response = await fetch(`/meja/${meja.id}/siapa-menang/simpan`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': ambilXsrfToken(),
+                },
+                body: JSON.stringify({
+                    kursi: hasil.kursi,
+                    tiles: hasil.tiles,
+                    concealed: Boolean(hasil.concealed),
+                }),
+            });
+            const data = await bacaJson(response);
+
+            if (!response.ok) {
+                throw new Error(pesanKesalahan(data, 'Gagal menyimpan hand. Coba lagi.'));
+            }
+
+            onSelesai?.(data);
+            onClose?.();
+        } catch (error) {
+            setGalat(error?.message || 'Gagal menyimpan hand. Coba lagi.');
+        } finally {
+            setMemprosesSimpan(false);
+        }
     };
 
     const satuan = hasil?.mode === 'pb_orama' ? 'poin ORAMA' : hasil?.mode === 'mcr' ? 'fan' : 'faan';
@@ -726,7 +759,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                             {modeInput === 'manual' && (
                                 <div className="mt-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3">
                                     <label className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2 shadow-sm">
-                                        <SearchIcon className="shrink-0 text-slate-400" />
                                         <input
                                             type="text"
                                             value={cariKartu}
@@ -1016,6 +1048,12 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                 <p className="mt-3 text-[10px] leading-relaxed text-slate-500">{hasil.message}</p>
                             )}
 
+                            {galat && (
+                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium leading-relaxed text-rose-700">
+                                    {galat}
+                                </p>
+                            )}
+
                             <DaftarHand
                                 className="mt-3"
                                 riwayatHand={riwayatHand}
@@ -1028,21 +1066,21 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                 <button
                                     type="button"
                                     onClick={mulaiLagi}
-                                    className={`flex-1 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 ${fokus}`}
+                                    disabled={memprosesSimpan}
+                                    className={`flex-1 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50 ${fokus}`}
                                 >
                                     Hitung Lagi
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        if (hasil) {
-                                            onSelesai?.(hasil);
-                                        }
-                                        onClose?.();
-                                    }}
-                                    className={`flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 ${fokus}`}
+                                    onClick={selesaikanHand}
+                                    disabled={memprosesSimpan}
+                                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
                                 >
-                                    Selesai
+                                    {memprosesSimpan && (
+                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-white" />
+                                    )}
+                                    {memprosesSimpan ? 'Menyimpan...' : 'Selesai'}
                                 </button>
                             </div>
                         </div>

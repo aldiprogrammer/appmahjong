@@ -4,15 +4,21 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Models\Aturanmahjong;
+use App\Models\Booking;
+use App\Models\MahjongScan;
 use App\Models\Meja;
 use App\Models\MejaPemain;
+use App\Models\MejaSesi;
 use App\Models\PengaturanAi;
+use App\Models\Pengguna;
 use App\Services\AturanFaanService;
 use App\Services\GeminiMahjongDetector;
 use App\Services\MahjongCombinationService;
+use App\Services\MejaSesiService;
 use App\Services\OpenAiMahjongDetector;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -35,6 +41,7 @@ class MejaSiapaMenangController extends Controller
         private readonly AturanFaanService $aturanFaan,
         private readonly GeminiMahjongDetector $gemini,
         private readonly OpenAiMahjongDetector $openAi,
+        private readonly MejaSesiService $sesiMeja,
     ) {}
 
     /**
@@ -68,17 +75,104 @@ class MejaSiapaMenangController extends Controller
      */
     public function hitung(Request $request, Meja $meja): JsonResponse
     {
+        $validated = $this->validasiTangan($request);
+
+        $pemain = $this->pemainUntukKursi($meja, (int) $validated['kursi']);
+        $aturan = $this->aturanTerkonfigurasi($meja);
+
+        $this->kombinasi->gunakanAturan($aturan);
+
+        $mode = $this->aturanFaan->modePenilaian($aturan);
+        $tiles = $this->kombinasi->normalisasi($validated['tiles']);
+        $adaBunga = collect($tiles)->contains(fn (string $tile): bool => $tile[0] === 'f');
+
+        $concealedDikirim = $request->exists('concealed') && ($validated['concealed'] ?? null) !== null;
+
+        if (! $concealedDikirim) {
+            return $this->bandingkanBukaan($tiles, $mode, $this->opsiHitung($validated, $adaBunga));
+        }
+
+        return response()->json(
+            $this->analisaTangan($pemain, $aturan, $validated, (bool) $validated['concealed']),
+        );
+    }
+
+    /**
+     * Simpan hand selesai dari halaman meja ke sesi meja berjalan.
+     */
+    public function simpan(Request $request, Meja $meja): JsonResponse
+    {
+        $validated = $this->validasiTangan($request, true);
+
+        $pemain = $this->pemainUntukKursi($meja, (int) $validated['kursi']);
+        $aturan = $this->aturanTerkonfigurasi($meja);
+
+        $hasil = $this->analisaTangan($pemain, $aturan, $validated, (bool) $validated['concealed']);
+
+        if (! $hasil['is_winning_hand']) {
+            throw ValidationException::withMessages([
+                'tiles' => (string) ($hasil['message'] ?: 'Susunan belum membentuk winning hand.'),
+            ]);
+        }
+
+        $dataScan = $this->dataScanPersetujuan($request, $meja, $pemain, $aturan, $validated, $hasil);
+        $hand = $this->sesiMeja->simpanHand(
+            $meja,
+            $pemain,
+            $aturan,
+            $hasil,
+            (bool) $validated['concealed'],
+            $dataScan ?? [],
+        );
+        $hand->load('mahjongScan');
+        $sesi = MejaSesi::query()->with('hands')->findOrFail($hand->meja_sesi_id);
+        $scan = $hand->mahjongScan;
+
+        return response()->json([
+            'hand' => $this->sesiMeja->payloadHand($hand),
+            'sesi' => $this->sesiMeja->payload($sesi),
+            'persetujuan' => [
+                'dibuat' => $scan !== null,
+                'id_scan' => $scan?->id,
+                'status' => $scan?->status,
+                'pesan' => $scan !== null
+                    ? 'Point masuk antrian persetujuan admin. Point belum ditambahkan sebelum disetujui.'
+                    : 'Pemenang belum memiliki akun pengguna. Hand tersimpan, tetapi point tidak dapat diajukan ke antrian persetujuan admin.',
+            ],
+            'message' => 'Hand berhasil disimpan ke riwayat meja.',
+        ]);
+    }
+
+    /**
+     * Kosongkan riwayat tampilan meja dengan mengakhiri sesi aktif.
+     */
+    public function kosongkanSesi(Meja $meja): JsonResponse
+    {
+        $this->sesiMeja->kosongkan($meja);
+
+        return response()->json([
+            'message' => 'Riwayat hand meja dikosongkan.',
+            'sesi' => null,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validasiTangan(Request $request, bool $wajibConcealed = false): array
+    {
         $kodeKartu = array_merge(
             array_column($this->kombinasi->daftarKartu(), 'code'),
             ['j'],
         );
 
-        $validated = $request->validate([
+        return $request->validate([
             'kursi' => ['required', 'integer', 'between:0,3'],
             'tiles' => ['required', 'array', 'min:1'],
             'tiles.*' => ['string', Rule::in($kodeKartu)],
-            'concealed' => ['nullable', 'boolean'],
+            'concealed' => $wajibConcealed ? ['required', 'boolean'] : ['nullable', 'boolean'],
             'self_draw' => ['nullable', 'boolean'],
+            'id_pembuang' => ['nullable', 'integer', Rule::exists('penggunas', 'id')],
             'winning_tile' => ['nullable', 'string', Rule::in($kodeKartu)],
         ], [
             'kursi.required' => 'Pilih pemain yang menang terlebih dahulu.',
@@ -86,11 +180,16 @@ class MejaSiapaMenangController extends Controller
             'tiles.required' => 'Susun ubin tangan pemenang terlebih dahulu.',
             'tiles.min' => 'Susun ubin tangan pemenang terlebih dahulu.',
             'tiles.*.in' => 'Ada ubin yang tidak dikenali.',
+            'concealed.required' => 'Tentukan status bukaan tangan terlebih dahulu.',
+            'concealed.boolean' => 'Status bukaan tangan tidak valid.',
         ]);
+    }
 
+    private function pemainUntukKursi(Meja $meja, int $kursi): MejaPemain
+    {
         $pemain = MejaPemain::query()
             ->where('meja_id', $meja->id)
-            ->where('kursi', (int) $validated['kursi'])
+            ->where('kursi', $kursi)
             ->first();
 
         if (! $pemain) {
@@ -99,45 +198,163 @@ class MejaSiapaMenangController extends Controller
             ]);
         }
 
+        return $pemain;
+    }
+
+    private function aturanTerkonfigurasi(Meja $meja): Aturanmahjong
+    {
         $aturan = $this->aturanUntukMeja($meja);
 
         if (! $aturan || ! $this->aturanFaan->terkonfigurasi($aturan)) {
-            return response()->json([
-                'message' => 'Aturan main belum dikonfigurasi. Aktifkan satu aturan mahjong dan lengkapi aturan dasar faan serta faan hand di admin.',
-            ], 422);
+            throw ValidationException::withMessages([
+                'aturan' => 'Aturan main belum dikonfigurasi. Aktifkan satu aturan mahjong dan lengkapi aturan dasar faan serta faan hand di admin.',
+            ]);
         }
 
+        return $aturan;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function opsiHitung(array $validated, bool $adaBunga): array
+    {
+        return [
+            'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
+            'round_wind' => 'z1',
+            'self_draw' => (bool) ($validated['self_draw'] ?? true),
+            'no_flowers' => ! $adaBunga,
+            'winning_tile' => $validated['winning_tile'] ?? null,
+        ];
+    }
+
+    /**
+     * Susun data scan persetujuan poin dari hand meja yang baru disimpan.
+     * Null bila pemenang tidak punya akun pengguna sehingga tidak bisa menerima point.
+     *
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $hasil
+     * @return array<string, mixed>|null
+     */
+    private function dataScanPersetujuan(
+        Request $request,
+        Meja $meja,
+        MejaPemain $pemain,
+        Aturanmahjong $aturan,
+        array $validated,
+        array $hasil,
+    ): ?array {
+        if ($pemain->pengguna_id === null) {
+            return null;
+        }
+
+        $pemenang = Pengguna::query()->find((string) $pemain->pengguna_id);
+
+        if (! $pemenang) {
+            return null;
+        }
+
+        $idSesi = $request->session()->get('pengguna_id');
+        $pemilik = ($idSesi !== null ? Pengguna::query()->find((string) $idSesi) : null) ?? $pemenang;
+        $selfDraw = (bool) ($validated['self_draw'] ?? true);
+        $idPembuang = $selfDraw || ! isset($validated['id_pembuang'])
+            ? null
+            : (string) $validated['id_pembuang'];
+        $tiles = array_values(array_map(strval(...), (array) ($hasil['tiles'] ?? $validated['tiles'])));
+        $adaBunga = collect($tiles)->contains(fn (string $tile): bool => str_starts_with($tile, 'f'));
+
+        return [
+            'id_pengguna' => (string) $pemilik->id,
+            'id_pemenang' => (string) $pemenang->id,
+            'sumber_kemenangan' => $selfDraw ? 'tarik_sendiri' : 'makan_buangan',
+            'id_pembuang' => $idPembuang,
+            'kode_booking' => $this->kodeBookingAktif($meja),
+            'id_aturanmahjong' => $aturan->id,
+            'aturan_main' => (string) ($aturan->nama_aturan ?: $aturan->kode),
+            'tiles' => $tiles,
+            'combinations' => $hasil['combinations'] ?? [],
+            'unmatched' => $hasil['unmatched'] ?? [],
+            'message' => (string) ($hasil['message'] ?? ''),
+            'is_winning_hand' => true,
+            'points' => (int) ($hasil['points'] ?? 0),
+            'scoring_mode' => (string) ($hasil['scoring_mode'] ?? $hasil['mode'] ?? $this->aturanFaan->modePenilaian($aturan)),
+            'faan' => (int) ($hasil['faan'] ?? 0),
+            'faan_details' => $hasil['faan_details'] ?? [],
+            'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
+            'round_wind' => 'z1',
+            'is_self_draw' => $selfDraw,
+            'is_concealed' => (bool) $validated['concealed'],
+            'is_three_concealed_pungs' => false,
+            'is_using_joker' => false,
+            'winning_tile' => $validated['winning_tile'] ?? null,
+            'is_no_flowers' => ! $adaBunga,
+            'is_last_tile' => false,
+            'is_robbing_kong' => false,
+            'is_kong_replacement' => false,
+            'is_double_kong' => false,
+            'is_bonus_replacement' => false,
+            'is_heavenly' => false,
+            'is_earthly' => false,
+            'is_blessing' => false,
+            'joker_count' => 0,
+            'joker_kind' => 'none',
+            'status' => MahjongScan::STATUS_MENUNGGU,
+            'dihitung_at' => now(),
+        ];
+    }
+
+    /**
+     * Kode booking yang sedang berjalan di meja ini pada jam sekarang, bila ada.
+     */
+    private function kodeBookingAktif(Meja $meja): ?string
+    {
+        $sekarang = Carbon::now();
+        $hariIni = $sekarang->toDateString();
+        $jamSekarang = $sekarang->format('H:i');
+
+        $booking = Booking::query()
+            ->whereIn('id_meja', array_values(array_unique([(string) $meja->kode_meja, (string) $meja->id])))
+            ->where('status_hapus', '!=', '1')
+            ->where('status_booking', '!=', '400')
+            ->where('tgl_main', $hariIni)
+            ->orderBy('jam_mulai')
+            ->get(['kode_booking', 'jam_mulai', 'jam_selesai'])
+            ->first(function (Booking $item) use ($jamSekarang): bool {
+                $jamMulai = substr((string) $item->jam_mulai, 0, 5);
+                $jamSelesai = substr((string) $item->jam_selesai, 0, 5);
+
+                return trim((string) $item->kode_booking) !== ''
+                    && $jamMulai <= $jamSekarang
+                    && $jamSekarang < $jamSelesai;
+            });
+
+        return $booking ? trim((string) $booking->kode_booking) : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function analisaTangan(MejaPemain $pemain, Aturanmahjong $aturan, array $validated, bool $concealed): array
+    {
         $this->kombinasi->gunakanAturan($aturan);
 
         $mode = $this->aturanFaan->modePenilaian($aturan);
         $tiles = $this->kombinasi->normalisasi($validated['tiles']);
         $adaBunga = collect($tiles)->contains(fn (string $tile): bool => $tile[0] === 'f');
 
-        $opsi = [
-            'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
-            'round_wind' => 'z1',
-            'self_draw' => $request->boolean('self_draw'),
-            'no_flowers' => ! $adaBunga,
-            'winning_tile' => $validated['winning_tile'] ?? null,
-        ];
-
-        $concealedDikirim = $request->exists('concealed') && $validated['concealed'] !== null;
-
-        if (! $concealedDikirim) {
-            return $this->bandingkanBukaan($tiles, $mode, $opsi);
-        }
-
         $hasil = $this->kombinasi->analisa($tiles, $mode, [
-            ...$opsi,
-            'concealed' => (bool) $validated['concealed'],
+            ...$this->opsiHitung($validated, $adaBunga),
+            'concealed' => $concealed,
         ]);
 
-        return response()->json([
+        return [
             'nama_pemenang' => $pemain->nama,
             'kursi' => (int) $pemain->kursi,
             'nama_aturan' => (string) ($aturan->nama_aturan ?: $aturan->kode),
             'mode' => $mode,
-            'concealed' => (bool) $validated['concealed'],
+            'concealed' => $concealed,
             'tiles' => $hasil['tiles'] ?? $tiles,
             'is_winning_hand' => (bool) ($hasil['is_winning_hand'] ?? false),
             'faan' => (int) ($hasil['faan'] ?? 0),
@@ -147,7 +364,7 @@ class MejaSiapaMenangController extends Controller
             'combinations' => $hasil['combinations'] ?? [],
             'unmatched' => $hasil['unmatched'] ?? [],
             'message' => (string) ($hasil['message'] ?? ''),
-        ]);
+        ];
     }
 
     /**

@@ -63,6 +63,8 @@ Route::post('/meja/{meja}/dealer/kocok', [PageController::class, 'kocokDealer'])
 Route::post('/meja/{meja}/aturan-main', [PageController::class, 'pilihAturanMain'])->name('meja.aturan-main');
 Route::post('/meja/{meja}/siapa-menang/foto', [MejaSiapaMenangController::class, 'foto'])->name('meja.siapa-menang.foto');
 Route::post('/meja/{meja}/siapa-menang/hitung', [MejaSiapaMenangController::class, 'hitung'])->name('meja.siapa-menang.hitung');
+Route::post('/meja/{meja}/siapa-menang/simpan', [MejaSiapaMenangController::class, 'simpan'])->name('meja.siapa-menang.simpan');
+Route::delete('/meja/{meja}/sesi', [MejaSiapaMenangController::class, 'kosongkanSesi'])->name('meja.sesi.kosongkan');
 Route::get('/meja/cari', [PageController::class, 'cariMeja'])->name('meja.cari');
 Route::post('/pesan', [PesananController::class, 'store'])->name('pesan.store');
 Route::post('/panggil-staff', [PanggilanStaffController::class, 'store'])->name('panggil-staff.store');

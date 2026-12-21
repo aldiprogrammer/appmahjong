@@ -46,7 +46,10 @@ class AntrianPoinController extends Controller
 
         $dasar = MahjongScan::query()
             ->when($vanueId !== null, function ($query) use ($vanueId): void {
-                $query->whereIn('kode_booking', $this->kodeBookingVanue($vanueId));
+                $query->where(function ($query) use ($vanueId): void {
+                    $query->whereIn('kode_booking', $this->kodeBookingVanue($vanueId))
+                        ->orWhereIn('meja_id', $this->idMejaVanue($vanueId));
+                });
             })
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
@@ -202,6 +205,22 @@ class AntrianPoinController extends Controller
     }
 
     /**
+     * ID meja milik venue tertentu, agar scan dari halaman meja tetap terlihat
+     * oleh admin venue walaupun tidak memakai kode booking.
+     *
+     * @return array<int, int>
+     */
+    private function idMejaVanue(int $vanueId): array
+    {
+        return Meja::query()
+            ->where('vanue_id', $vanueId)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Kode booking dari venue tertentu, agar admin venue hanya melihat poin
      * dari meja miliknya sendiri.
      *
@@ -300,9 +319,11 @@ class AntrianPoinController extends Controller
 
         $pengguna = $scan->pengguna;
         $idPemenang = (string) ($scan->id_pemenang ?? $pengguna?->id ?? $scan->id_pengguna ?? '');
-        $anggotaMeja = $pengguna !== null
-            ? array_values(array_unique(array_map(strval(...), $this->temanBermain->idAnggotaMeja($pengguna))))
-            : [];
+        $anggotaMeja = $scan->meja_id !== null
+            ? $scan->idAnggotaMeja()
+            : ($pengguna !== null
+                ? array_values(array_unique(array_map(strval(...), $this->temanBermain->idAnggotaMeja($pengguna))))
+                : []);
 
         if ($anggotaMeja === [] && $idPemenang !== '') {
             $anggotaMeja = [$idPemenang];

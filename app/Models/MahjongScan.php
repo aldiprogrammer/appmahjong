@@ -20,6 +20,8 @@ class MahjongScan extends Model
         'id_pemenang',
         'sumber_kemenangan',
         'id_pembuang',
+        'meja_id',
+        'meja_sesi_hand_id',
         'kode_booking',
         'id_aturanmahjong',
         'aturan_main',
@@ -112,11 +114,48 @@ class MahjongScan extends Model
     }
 
     /**
+     * Meja tempat scan ini dicatat, bila berasal dari halaman meja.
+     */
+    public function meja(): BelongsTo
+    {
+        return $this->belongsTo(Meja::class);
+    }
+
+    /**
+     * Hand sesi meja yang melahirkan scan ini.
+     */
+    public function mejaSesiHand(): BelongsTo
+    {
+        return $this->belongsTo(MejaSesiHand::class, 'meja_sesi_hand_id');
+    }
+
+    /**
      * Aturan mahjong yang dipakai pada scan ini.
      */
     public function aturanMahjong(): BelongsTo
     {
         return $this->belongsTo(Aturanmahjong::class, 'id_aturanmahjong');
+    }
+
+    /**
+     * ID pengguna terdaftar yang duduk di meja asal scan ini.
+     *
+     * @return array<int, string>
+     */
+    public function idAnggotaMeja(): array
+    {
+        if ($this->meja_id === null) {
+            return [];
+        }
+
+        return MejaPemain::query()
+            ->where('meja_id', $this->meja_id)
+            ->whereNotNull('pengguna_id')
+            ->pluck('pengguna_id')
+            ->map(fn ($id): string => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Meja extends Model
 {
@@ -29,6 +30,13 @@ class Meja extends Model
     public function vanue(): BelongsTo
     {
         return $this->belongsTo(Vanue::class);
+    }
+
+    public function sesi(): HasMany
+    {
+        return $this->hasMany(MejaSesi::class)
+            ->orderByDesc('tanggal')
+            ->orderByDesc('urutan');
     }
 
     /**

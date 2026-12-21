@@ -24,6 +24,7 @@ use App\Models\Verifikasiwhatsapp;
 use App\Models\Voucher;
 use App\Rules\NomorWhatsappBelumTerdaftar;
 use App\Services\BuktiPembayaranService;
+use App\Services\MejaSesiService;
 use App\Services\NotifikasiBookingService;
 use App\Services\OtpRegisterService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -46,6 +47,10 @@ use Throwable;
 
 class PageController extends Controller
 {
+    public function __construct(
+        private readonly MejaSesiService $sesiMeja,
+    ) {}
+
     public function landing(Request $request): Response
     {
         return Inertia::render('User/Landing', [
@@ -207,6 +212,7 @@ class PageController extends Controller
 
         $sudahDuduk = collect($kursi)->contains(fn (?array $item): bool => $item !== null && $item['saya'] === true);
         $jumlahKosong = collect($kursi)->filter(fn (?array $item): bool => $item === null)->count();
+        $sesiMeja = $mejaTerpilih ? $this->sesiMeja->payloadAktif($mejaTerpilih) : null;
 
         return Inertia::render('User/Meja', [
             'pengguna' => $pengguna,
@@ -223,6 +229,7 @@ class PageController extends Controller
             ] : null,
             'aturan_main_aktif' => $aturanMainAktif,
             'kursi' => $kursi,
+            'sesiMeja' => $sesiMeja,
             'sudahDuduk' => $sudahDuduk,
             'jumlahKosong' => $jumlahKosong,
             'jamSekarang' => $jamSekarang,
@@ -2421,7 +2428,7 @@ class PageController extends Controller
         ]));
 
         $bookings = Booking::query()
-            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar')
+            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar,points')
             ->whereIn('id_meja', $kodeMejaAktif)
             ->where('status_hapus', '!=', '1')
             ->where('status_booking', '!=', '400')
@@ -2504,7 +2511,7 @@ class PageController extends Controller
         }
 
         $semuaBaris = MejaPemain::query()
-            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar')
+            ->with('pengguna:id,kode_user,nama_depan,nama_balakang,avatar,points')
             ->where('meja_id', $meja->id)
             ->orderBy('kursi')
             ->get();
@@ -2540,6 +2547,7 @@ class PageController extends Controller
                 'id_pemain' => $sumber === 'manual' ? $baris->id : null,
                 'pengguna_id' => $baris->pengguna_id,
                 'kode_user' => $baris->pengguna?->kode_user,
+                'points' => $baris->pengguna !== null ? (int) $baris->pengguna->points : null,
                 'jam_mulai' => $bookingAsal ? substr((string) $bookingAsal->jam_mulai, 0, 5) : null,
                 'jam_selesai' => $bookingAsal ? substr((string) $bookingAsal->jam_selesai, 0, 5) : null,
                 'dealer' => $dealerKursi === $indeks,

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import UserLayout from '../../Layouts/UserLayout';
 import ModalTambahPemain from '../../Components/ModalTambahPemain';
 import ModalPanggilStaff from '../../Components/ModalPanggilStaff';
-import ModalSiapaMenang from '../../Components/ModalSiapaMenang';
+import ModalSiapaMenang, { ambilXsrfToken } from '../../Components/ModalSiapaMenang';
 import ModalDetailHand from '../../Components/ModalDetailHand';
 import DaftarHand from '../../Components/DaftarHand';
 import PilihAturanModal from '../../Components/PilihAturanModal';
@@ -59,39 +59,81 @@ function AturanIcon({ className = 'h-5 w-5' }) {
 const arahKursi = ['Utara', 'Barat', 'Timur', 'Selatan'];
 const singkatanArahKursi = ['N', 'W', 'E', 'S'];
 
-function kunciRiwayatHand(mejaId) {
-    return `mahjong_meja_hand:${mejaId}`;
-}
+function RingkasanSesi({ ringkasan }) {
+    const totalHand = Number(ringkasan?.total_hand ?? 0);
+    const pemain = Array.isArray(ringkasan?.pemain) ? ringkasan.pemain : [];
 
-function muatRiwayatHand(mejaId) {
-    if (typeof window === 'undefined' || !mejaId) {
-        return [];
+    if (totalHand <= 0) {
+        return null;
     }
 
-    try {
-        const data = JSON.parse(window.localStorage.getItem(kunciRiwayatHand(mejaId)) || '[]');
+    const faanTertinggi = ringkasan?.tertinggi_faan ?? null;
+    const poinTertinggi = ringkasan?.tertinggi_points ?? null;
+    const gayaPeringkat = [
+        'bg-amber-400 text-white',
+        'bg-slate-300 text-slate-800',
+        'bg-orange-300 text-orange-950',
+    ];
 
-        return Array.isArray(data) ? data : [];
-    } catch {
-        return [];
-    }
-}
+    return (
+        <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3">
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <h3 className="text-xs font-black text-slate-800">Ringkasan Sesi</h3>
+                    <p className="mt-0.5 text-[10px] font-medium text-slate-500">
+                        {totalHand} hand &middot; {pemain.length} pemain
+                    </p>
+                </div>
+                <div className="shrink-0 space-y-0.5 text-right text-[9px] font-semibold leading-relaxed text-slate-500">
+                    {faanTertinggi && (
+                        <p>
+                            Faan tertinggi <span className="font-black text-emerald-700">{faanTertinggi.nilai}</span>
+                            <span className="block max-w-[130px] truncate">{faanTertinggi.nama_pemenang}</span>
+                        </p>
+                    )}
+                    {poinTertinggi && poinTertinggi.nilai > 0 && (
+                        <p>
+                            Poin tertinggi <span className="font-black text-emerald-700">{poinTertinggi.nilai}</span>
+                            <span className="block max-w-[130px] truncate">{poinTertinggi.nama_pemenang}</span>
+                        </p>
+                    )}
+                </div>
+            </div>
 
-function simpanRiwayatHand(mejaId, daftar) {
-    if (typeof window === 'undefined' || !mejaId) {
-        return;
-    }
-
-    try {
-        if (daftar.length === 0) {
-            window.localStorage.removeItem(kunciRiwayatHand(mejaId));
-            return;
-        }
-
-        window.localStorage.setItem(kunciRiwayatHand(mejaId), JSON.stringify(daftar));
-    } catch {
-        // Riwayat tetap tampil di memori bila localStorage tidak tersedia.
-    }
+            {pemain.length > 0 && (
+                <div className="mt-2.5 space-y-1.5">
+                    {pemain.slice(0, 3).map((item, index) => (
+                        <div
+                            key={`${item.pengguna_id ?? 'nama'}-${item.nama}-${index}`}
+                            className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2 ring-1 ring-emerald-100/80"
+                        >
+                            <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                                    gayaPeringkat[index] ?? 'bg-emerald-50 text-emerald-700'
+                                }`}
+                            >
+                                {index + 1}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[11px] font-bold text-slate-800">{item.nama}</span>
+                                <span className="block text-[9px] font-medium text-slate-400">
+                                    {Number(item.menang ?? 0)}x menang
+                                </span>
+                            </span>
+                            <span className="shrink-0 text-right leading-tight">
+                                <span className="block text-[11px] font-black tabular-nums text-emerald-700">
+                                    {Number(item.total_faan ?? 0)} faan
+                                </span>
+                                <span className="block text-[9px] font-semibold tabular-nums text-slate-500">
+                                    {Number(item.total_points ?? 0)} poin
+                                </span>
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 }
 
 const gayaKursi = [
@@ -174,6 +216,7 @@ function Kursi({ kursi, indeks, meja, onKlikKosong, onHapus, modeAksi, terpilih,
 
     const gaya = gayaKursi[indeks % gayaKursi.length];
     const dealerAktif = Boolean(kursi.dealer) || Boolean(sedangDisorot);
+    const poinKursi = Number(kursi.points ?? 0);
 
     return (
         <div
@@ -229,6 +272,12 @@ function Kursi({ kursi, indeks, meja, onKlikKosong, onHapus, modeAksi, terpilih,
             <AvatarKursi kursi={kursi} indeks={indeks} />
             <span className="w-full truncate text-[10px] font-bold leading-tight text-slate-800" title={kursi.nama}>
                 {kursi.nama}
+            </span>
+            <span
+                className="inline-flex max-w-full items-center justify-center rounded-full bg-emerald-50 px-1.5 py-0.5 text-[8px] font-extrabold leading-none tabular-nums text-emerald-700 ring-1 ring-emerald-200/80"
+                title={`Point ${kursi.nama}`}
+            >
+                <span className="truncate">{poinKursi.toLocaleString('id-ID')} poin</span>
             </span>
             {dealerAktif ? (
                 <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm">
@@ -321,6 +370,7 @@ export default function Meja({
     mejas = [],
     mejaTerpilih = null,
     kursi = [],
+    sesiMeja = null,
     sudahDuduk = false,
     jumlahKosong = 0,
     panggilanStaffTerakhir = null,
@@ -337,7 +387,8 @@ export default function Meja({
     const [panggilanAktif, setPanggilanAktif] = useState(panggilanStaffTerakhir);
     const [modalAturanTerbuka, setModalAturanTerbuka] = useState(false);
     const [modalSiapaMenangTerbuka, setModalSiapaMenangTerbuka] = useState(false);
-    const [riwayatHand, setRiwayatHand] = useState([]);
+    const [riwayatHand, setRiwayatHand] = useState(() => (Array.isArray(sesiMeja?.hands) ? sesiMeja.hands : []));
+    const [ringkasanSesi, setRingkasanSesi] = useState(sesiMeja?.ringkasan ?? null);
     const [detailHand, setDetailHand] = useState(null);
     const [memprosesAturan, setMemprosesAturan] = useState(false);
     const [galatAturan, setGalatAturan] = useState('');
@@ -347,6 +398,9 @@ export default function Meja({
     const [dealerSorot, setDealerSorot] = useState(null);
     const [galatAksi, setGalatAksi] = useState('');
     const [memproses, setMemproses] = useState(false);
+    const [memprosesSesi, setMemprosesSesi] = useState(false);
+    const [galatSesi, setGalatSesi] = useState('');
+    const [infoPersetujuan, setInfoPersetujuan] = useState(null);
     const timerKocokRef = useRef(null);
 
     const indeksTerisi = daftarKursi
@@ -377,56 +431,65 @@ export default function Meja({
         setDetailHand(null);
         setMemprosesAturan(false);
         setGalatAturan('');
-        setRiwayatHand(muatRiwayatHand(mejaTerpilih?.id));
-    }, [mejaTerpilih?.id]);
+        setRiwayatHand(Array.isArray(sesiMeja?.hands) ? sesiMeja.hands : []);
+        setRingkasanSesi(sesiMeja?.ringkasan ?? null);
+        setMemprosesSesi(false);
+        setGalatSesi('');
+        setInfoPersetujuan(null);
+    }, [mejaTerpilih?.id, sesiMeja]);
 
     useEffect(() => {
         setPanggilanAktif(panggilanStaffTerakhir);
     }, [panggilanStaffTerakhir]);
 
-    const catatRiwayatHand = (hasil) => {
-        if (!mejaTerpilih || !hasil) {
+    const catatRiwayatHand = (data) => {
+        if (!mejaTerpilih || !data?.sesi) {
             return;
         }
 
-        setRiwayatHand((sebelumnya) => {
-            const baru = [
-                ...sebelumnya,
-                {
-                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                    nomor: sebelumnya.length + 1,
-                    nama_pemenang: hasil.nama_pemenang ?? 'Pemain',
-                    kursi: hasil.kursi ?? null,
-                    faan: Number(hasil.faan ?? 0),
-                    points: Number(hasil.points ?? 0),
-                    mode: hasil.mode ?? 'hk',
-                    satuan: hasil.mode === 'pb_orama' ? 'poin ORAMA' : hasil.mode === 'mcr' ? 'fan' : 'faan',
-                    concealed: Boolean(hasil.concealed),
-                    nama_aturan: hasil.nama_aturan ?? null,
-                    tiles: Array.isArray(hasil.tiles) ? hasil.tiles : [],
-                    faan_details: Array.isArray(hasil.faan_details) ? hasil.faan_details : [],
-                    combinations: Array.isArray(hasil.combinations) ? hasil.combinations : [],
-                    unmatched: Array.isArray(hasil.unmatched) ? hasil.unmatched : [],
-                    is_winning_hand: Boolean(hasil.is_winning_hand ?? true),
-                    scoring_mode: hasil.scoring_mode ?? null,
-                    message: hasil.message ?? '',
-                    dibuat: new Date().toISOString(),
-                },
-            ];
-
-            simpanRiwayatHand(mejaTerpilih.id, baru);
-
-            return baru;
-        });
+        setRiwayatHand(Array.isArray(data.sesi.hands) ? data.sesi.hands : []);
+        setRingkasanSesi(data.sesi.ringkasan ?? null);
+        setGalatSesi('');
+        setInfoPersetujuan(
+            data?.persetujuan?.pesan
+                ? { berhasil: Boolean(data.persetujuan.dibuat), pesan: data.persetujuan.pesan }
+                : null,
+        );
     };
 
-    const kosongkanRiwayatHand = () => {
-        if (!mejaTerpilih) {
+    const kosongkanRiwayatHand = async () => {
+        if (!mejaTerpilih || memprosesSesi) {
             return;
         }
 
-        setRiwayatHand([]);
-        simpanRiwayatHand(mejaTerpilih.id, []);
+        setMemprosesSesi(true);
+        setGalatSesi('');
+        setInfoPersetujuan(null);
+
+        try {
+            const response = await fetch(`/meja/${mejaTerpilih.id}/sesi`, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': ambilXsrfToken(),
+                },
+            });
+            const data = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(data?.message || 'Gagal mengosongkan riwayat hand.');
+            }
+
+            setRiwayatHand([]);
+            setRingkasanSesi(null);
+        } catch (error) {
+            setGalatSesi(error?.message || 'Gagal mengosongkan riwayat hand.');
+        } finally {
+            setMemprosesSesi(false);
+        }
     };
 
     const hapusPemain = (item) => {
@@ -634,7 +697,7 @@ export default function Meja({
                 </div>
             </header>
 
-            <main className="relative -mt-8 space-y-4 px-5 pb-8">
+            <main className="relative -mt-8 space-y-4 px-5 pb-32 sm:pb-28">
                 {(flash?.success || flash?.success_panggilan || flash?.error) && (
                     <div
                         className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-sm ${
@@ -940,38 +1003,30 @@ export default function Meja({
 
                 {mejaTerpilih && (
                     <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-lg shadow-emerald-900/5">
-                        <button
-                            type="button"
-                            onClick={() => setModalSiapaMenangTerbuka(true)}
-                            disabled={!daftarKursi.some(Boolean)}
-                            className="group flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 px-4 py-3.5 text-left text-white shadow-md shadow-emerald-600/20 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-400 disabled:shadow-none"
-                        >
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
-                                <TrophyIcon className="h-5 w-5" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block text-sm font-black leading-snug">Siapa yang Menang</span>
-                                <span className={`mt-0.5 block text-[10px] leading-snug ${daftarKursi.some(Boolean) ? 'text-emerald-50/85' : 'text-white/80'}`}>
-                                    {daftarKursi.some(Boolean)
-                                        ? 'Pilih pemenang, susun ubin atau foto, lalu hitung total faan.'
-                                        : 'Tambahkan pemain ke kursi terlebih dahulu.'}
-                                </span>
-                            </span>
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/20 transition group-hover:bg-white/25">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
-                                </svg>
-                            </span>
-                        </button>
-
-                        <div className="mt-4 border-t border-emerald-100 pt-4">
-                            <DaftarHand
-                                riwayatHand={riwayatHand}
-                                kursi={daftarKursi}
-                                onKosongkan={kosongkanRiwayatHand}
-                                onDetail={setDetailHand}
-                            />
-                        </div>
+                        {ringkasanSesi?.total_hand > 0 && <RingkasanSesi ringkasan={ringkasanSesi} />}
+                        <DaftarHand
+                            className={ringkasanSesi?.total_hand > 0 ? 'mt-3' : ''}
+                            riwayatHand={riwayatHand}
+                            kursi={daftarKursi}
+                            onKosongkan={memprosesSesi ? null : kosongkanRiwayatHand}
+                            onDetail={setDetailHand}
+                        />
+                        {galatSesi && (
+                            <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-medium leading-relaxed text-rose-700">
+                                {galatSesi}
+                            </p>
+                        )}
+                        {infoPersetujuan && (
+                            <p
+                                className={`mt-2 rounded-xl border px-3 py-2 text-[10px] font-medium leading-relaxed ${
+                                    infoPersetujuan.berhasil
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                        : 'border-amber-200 bg-amber-50 text-amber-700'
+                                }`}
+                            >
+                                {infoPersetujuan.pesan}
+                            </p>
+                        )}
                     </section>
                 )}
 
@@ -1005,6 +1060,34 @@ export default function Meja({
                     Mahjong Medan &middot; Booking mudah, main nyaman
                 </p>
             </main>
+
+            {mejaTerpilih && (
+                <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-30 mx-auto w-full max-w-md px-5">
+                    <button
+                        type="button"
+                        onClick={() => setModalSiapaMenangTerbuka(true)}
+                        disabled={!daftarKursi.some(Boolean)}
+                        className="group pointer-events-auto flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 px-4 py-3.5 text-left text-white shadow-xl shadow-emerald-900/30 ring-1 ring-white/30 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-400 disabled:shadow-lg"
+                    >
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
+                            <TrophyIcon className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-black leading-snug">Siapa yang Menang</span>
+                            <span className={`mt-0.5 block text-[10px] leading-snug ${daftarKursi.some(Boolean) ? 'text-emerald-50/85' : 'text-white/80'}`}>
+                                {daftarKursi.some(Boolean)
+                                    ? 'Pilih pemenang, susun ubin atau foto, lalu hitung total faan.'
+                                    : 'Tambahkan pemain ke kursi terlebih dahulu.'}
+                            </span>
+                        </span>
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/20 transition group-hover:bg-white/25">
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                            </svg>
+                        </span>
+                    </button>
+                </div>
+            )}
 
             {mejaTerpilih && kursiModal !== null && (
                 <ModalTambahPemain

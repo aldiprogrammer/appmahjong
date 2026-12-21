@@ -496,7 +496,7 @@ class PointController extends Controller
 
         $this->pastikanMilik($pengguna, $scan);
 
-        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $anggotaMeja = $this->idAnggotaMejaScan($scan, $pengguna);
         $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
 
         if (! in_array($idPemenang, $anggotaMeja, true)) {
@@ -546,7 +546,7 @@ class PointController extends Controller
             return back()->with('error', 'Data pemilik scan tidak ditemukan. Point belum ditambahkan.');
         }
 
-        $anggotaMeja = $this->temanBermain->idAnggotaMeja($pengguna);
+        $anggotaMeja = $this->idAnggotaMejaScan($scan, $pengguna);
         $idPemenang = (string) ($scan->id_pemenang ?? $pengguna->id);
 
         if (! in_array($idPemenang, $anggotaMeja, true)) {
@@ -936,7 +936,7 @@ class PointController extends Controller
                 ? $this->pembayaran->pratinjau(
                     $scan,
                     $aturan,
-                    $pengguna !== null ? $this->temanBermain->idAnggotaMeja($pengguna) : [],
+                    $this->idAnggotaMejaScan($scan, $pengguna),
                 )
                 : null,
             'daftarAturan' => $this->aturanFaan->daftarAturanAktif(),
@@ -1944,7 +1944,7 @@ class PointController extends Controller
     private function payloadRiwayat(MahjongScan $scan): array
     {
         $pengguna = Pengguna::query()->whereKey((string) $scan->id_pengguna)->first();
-        $anggotaMeja = $pengguna !== null ? $this->temanBermain->idAnggotaMeja($pengguna) : [];
+        $anggotaMeja = $this->idAnggotaMejaScan($scan, $pengguna);
 
         $pratinjau = $this->pembayaran->pratinjau($scan, $this->aturanPoint($scan), $anggotaMeja);
 
@@ -1980,6 +1980,21 @@ class PointController extends Controller
         if (! $pengguna || (string) $scan->id_pengguna !== (string) $pengguna->id) {
             abort(404);
         }
+    }
+
+    /**
+     * Anggota meja yang dipakai untuk membagi point scan: peserta meja dari
+     * halaman meja, atau grup teman bermain untuk scan halaman point.
+     *
+     * @return array<int, string>
+     */
+    private function idAnggotaMejaScan(MahjongScan $scan, ?Pengguna $pengguna): array
+    {
+        if ($scan->meja_id !== null) {
+            return $scan->idAnggotaMeja();
+        }
+
+        return $pengguna !== null ? $this->temanBermain->idAnggotaMeja($pengguna) : [];
     }
 
     private function currentPengguna(Request $request): ?Pengguna

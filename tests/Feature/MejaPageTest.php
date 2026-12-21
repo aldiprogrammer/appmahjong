@@ -153,6 +153,48 @@ class MejaPageTest extends TestCase
             );
     }
 
+    public function test_kursi_menampilkan_point_setiap_pemain(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-19 12:00:00'));
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+
+        $pemainBooking = $this->buatPengguna('PG-POIN01', 'Andi');
+        $pemainBooking->update(['points' => 150]);
+        $this->buatBooking($pemainBooking, $meja);
+
+        $pemainManual = $this->buatPengguna('PG-POIN02', 'Budi');
+        $pemainManual->update(['points' => 42]);
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 1,
+            'pengguna_id' => $pemainManual->id,
+            'nama' => 'Budi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 2,
+            'pengguna_id' => null,
+            'nama' => 'Tamu Tanpa Akun',
+            'tipe' => MejaPemain::TIPE_TAMU,
+        ]);
+
+        $this->withSession(['pengguna_id' => $pemainBooking->id])
+            ->get('/meja?meja=MJ-01')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('kursi.0.nama', 'Andi Mahjong')
+                ->where('kursi.0.points', 150)
+                ->where('kursi.1.nama', 'Budi Mahjong')
+                ->where('kursi.1.points', 42)
+                ->where('kursi.2.nama', 'Tamu Tanpa Akun')
+                ->where('kursi.2.points', null)
+                ->where('kursi.3', null)
+            );
+    }
+
     public function test_tamu_bisa_ditambahkan_ke_kursi_kosong_dan_tampil_di_meja(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-19 12:00:00'));
