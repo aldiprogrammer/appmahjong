@@ -18,6 +18,8 @@ class MahjongScan extends Model
     protected $fillable = [
         'id_pengguna',
         'id_pemenang',
+        'tipe_pemenang',
+        'nama_pemenang',
         'sumber_kemenangan',
         'id_pembuang',
         'meja_id',
@@ -161,6 +163,18 @@ class MahjongScan extends Model
     /**
      * Foto baru tersimpan sebagai URL Cloudinary; path lokal lama tetap didukung.
      */
+    /**
+     * Apakah pemenang scan ini tamu (tanpa akun pengguna).
+     */
+    public function pemenangTamu(): bool
+    {
+        if ($this->tipe_pemenang !== null) {
+            return $this->tipe_pemenang === MejaPemain::TIPE_TAMU;
+        }
+
+        return $this->id_pemenang === null && filled($this->nama_pemenang);
+    }
+
     public static function imageUrl(?string $path): ?string
     {
         if (! $path) {

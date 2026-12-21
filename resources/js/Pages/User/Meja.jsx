@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import UserLayout from '../../Layouts/UserLayout';
 import ModalTambahPemain from '../../Components/ModalTambahPemain';
 import ModalPanggilStaff from '../../Components/ModalPanggilStaff';
-import ModalSiapaMenang, { ambilXsrfToken } from '../../Components/ModalSiapaMenang';
+import ModalSiapaMenang from '../../Components/ModalSiapaMenang';
 import ModalDetailHand from '../../Components/ModalDetailHand';
+import ModalSelesaiMain from '../../Components/ModalSelesaiMain';
 import DaftarHand from '../../Components/DaftarHand';
 import PilihAturanModal from '../../Components/PilihAturanModal';
 
@@ -205,8 +206,10 @@ function Kursi({ kursi, indeks, meja, onKlikKosong, onHapus, modeAksi, terpilih,
                         : 'hover:-translate-y-0.5 hover:border-emerald-400 hover:bg-emerald-50 active:scale-95'
                 }`}
             >
-                <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-sm ring-1 ring-emerald-100 transition group-hover:ring-emerald-300">
-                    <img src={meja.qr_url} alt={`QR ${meja.nama_meja}`} className="h-full w-full object-contain" loading="lazy" />
+                <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-white text-emerald-300 shadow-sm ring-1 ring-emerald-100 transition group-hover:text-emerald-400 group-hover:ring-emerald-300">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0" />
+                    </svg>
                 </span>
                 <span className="text-[10px] font-bold leading-tight text-emerald-700">Kursi {arah}</span>
                 <span className="text-[8px] leading-tight text-slate-400">Kosong · Tambah pemain</span>
@@ -387,6 +390,8 @@ export default function Meja({
     const [panggilanAktif, setPanggilanAktif] = useState(panggilanStaffTerakhir);
     const [modalAturanTerbuka, setModalAturanTerbuka] = useState(false);
     const [modalSiapaMenangTerbuka, setModalSiapaMenangTerbuka] = useState(false);
+    const [modalSelesaiMain, setModalSelesaiMain] = useState(false);
+    const [memprosesSelesai, setMemprosesSelesai] = useState(false);
     const [riwayatHand, setRiwayatHand] = useState(() => (Array.isArray(sesiMeja?.hands) ? sesiMeja.hands : []));
     const [ringkasanSesi, setRingkasanSesi] = useState(sesiMeja?.ringkasan ?? null);
     const [detailHand, setDetailHand] = useState(null);
@@ -398,10 +403,10 @@ export default function Meja({
     const [dealerSorot, setDealerSorot] = useState(null);
     const [galatAksi, setGalatAksi] = useState('');
     const [memproses, setMemproses] = useState(false);
-    const [memprosesSesi, setMemprosesSesi] = useState(false);
     const [galatSesi, setGalatSesi] = useState('');
     const [infoPersetujuan, setInfoPersetujuan] = useState(null);
     const timerKocokRef = useRef(null);
+    const lanjutKeSiapaMenangRef = useRef(false);
 
     const indeksTerisi = daftarKursi
         .map((item, indeks) => (item ? indeks : null))
@@ -428,14 +433,16 @@ export default function Meja({
         setMemproses(false);
         setModalAturanTerbuka(false);
         setModalSiapaMenangTerbuka(false);
+        setModalSelesaiMain(false);
+        setMemprosesSelesai(false);
         setDetailHand(null);
         setMemprosesAturan(false);
         setGalatAturan('');
         setRiwayatHand(Array.isArray(sesiMeja?.hands) ? sesiMeja.hands : []);
         setRingkasanSesi(sesiMeja?.ringkasan ?? null);
-        setMemprosesSesi(false);
         setGalatSesi('');
         setInfoPersetujuan(null);
+        lanjutKeSiapaMenangRef.current = false;
     }, [mejaTerpilih?.id, sesiMeja]);
 
     useEffect(() => {
@@ -457,39 +464,29 @@ export default function Meja({
         );
     };
 
-    const kosongkanRiwayatHand = async () => {
-        if (!mejaTerpilih || memprosesSesi) {
+    const selesaikanSesi = () => {
+        if (!mejaTerpilih || memprosesSelesai) {
             return;
         }
 
-        setMemprosesSesi(true);
+        setMemprosesSelesai(true);
         setGalatSesi('');
-        setInfoPersetujuan(null);
-
-        try {
-            const response = await fetch(`/meja/${mejaTerpilih.id}/sesi`, {
-                method: 'DELETE',
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': ambilXsrfToken(),
-                },
-            });
-            const data = await response.json().catch(() => ({}));
-
-            if (!response.ok) {
-                throw new Error(data?.message || 'Gagal mengosongkan riwayat hand.');
-            }
-
-            setRiwayatHand([]);
-            setRingkasanSesi(null);
-        } catch (error) {
-            setGalatSesi(error?.message || 'Gagal mengosongkan riwayat hand.');
-        } finally {
-            setMemprosesSesi(false);
-        }
+        router.delete(`/meja/${mejaTerpilih.id}/sesi`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setModalSelesaiMain(false);
+                setRiwayatHand([]);
+                setRingkasanSesi(null);
+                setDetailHand(null);
+                setInfoPersetujuan(null);
+            },
+            onError: () => {
+                setGalatSesi('Gagal menyelesaikan sesi. Coba lagi.');
+            },
+            onFinish: () => {
+                setMemprosesSelesai(false);
+            },
+        });
     };
 
     const hapusPemain = (item) => {
@@ -648,6 +645,9 @@ export default function Meja({
             return;
         }
 
+        const lanjutKeSiapaMenang = lanjutKeSiapaMenangRef.current;
+        lanjutKeSiapaMenangRef.current = false;
+
         setGalatAturan('');
         setMemprosesAturan(true);
 
@@ -656,6 +656,11 @@ export default function Meja({
             { aturan_id: nilai },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    if (lanjutKeSiapaMenang) {
+                        setModalSiapaMenangTerbuka(true);
+                    }
+                },
                 onError: (errors) => {
                     setGalatAturan(errors?.aturan_id ?? 'Gagal menyimpan aturan main. Coba lagi.');
                 },
@@ -668,36 +673,97 @@ export default function Meja({
         (item) => String(item.label ?? '').toLowerCase() === String(mejaTerpilih?.aturan_main_terpilih ?? '').toLowerCase(),
     ) ?? null;
     const namaAturanDipilih = mejaTerpilih?.aturan_main_terpilih || aturanDipilih?.label || null;
+    const adaPemain = daftarKursi.some(Boolean);
+    const adaDealer = daftarKursi.some((item) => Boolean(item?.dealer));
+
+    const bukaSiapaMenang = () => {
+        if (!adaPemain) {
+            return;
+        }
+
+        if (!adaDealer) {
+            setGalatAksi('Tentukan dealer terlebih dahulu sebelum menghitung pemenang.');
+            return;
+        }
+
+        if (!namaAturanDipilih) {
+            lanjutKeSiapaMenangRef.current = true;
+            setGalatAturan('');
+            setModalAturanTerbuka(true);
+            return;
+        }
+
+        lanjutKeSiapaMenangRef.current = false;
+        setModalSiapaMenangTerbuka(true);
+    };
 
     return (
         <>
             <Head title="Meja" />
 
-            <header className="relative overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-emerald-600 to-emerald-800 px-5 pb-14 pt-6 text-white">
-                <div className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/10" />
-                <div className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-emerald-300/10" />
-                <div className="relative flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20">
-                            <MejaIcon />
+            <header className="relative overflow-hidden rounded-b-[2.25rem] bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 pb-16 pt-7 text-white shadow-lg shadow-emerald-950/20">
+                <div
+                    className="pointer-events-none absolute inset-0 opacity-[0.08]"
+                    style={{
+                        backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)',
+                        backgroundSize: '16px 16px',
+                    }}
+                />
+                <div className="pointer-events-none absolute -right-14 -top-16 h-48 w-48 rounded-full bg-emerald-300/20 blur-2xl" />
+                <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-teal-300/15 blur-2xl" />
+                <div className="pointer-events-none absolute right-16 top-20 h-2 w-2 rounded-full bg-amber-300/70" />
+                <div className="pointer-events-none absolute right-24 top-12 h-1.5 w-1.5 rounded-full bg-white/50" />
+
+                <div className="relative flex items-start justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3.5">
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 shadow-inner ring-1 ring-white/25 backdrop-blur-sm">
+                            <MejaIcon className="h-6 w-6" />
                         </span>
-                        <div>
-                            <h1 className="text-lg font-bold">Meja</h1>
-                            <p className="text-xs text-emerald-100">Lihat meja & kursi yang sedang dipakai.</p>
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200/90">
+                                Area Bermain
+                            </p>
+                            <h1 className="mt-0.5 text-2xl font-black leading-tight tracking-tight">
+                                Meja Main
+                            </h1>
+                            <p className="mt-1 text-[11px] leading-snug text-emerald-50/85">
+                                Pantau meja, kursi, dan sesi main secara langsung.
+                            </p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={() => router.reload({ preserveScroll: true })}
                         aria-label="Muat ulang"
-                        className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 transition hover:bg-white/20 active:scale-95"
+                        title="Muat ulang"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-emerald-50 ring-1 ring-white/20 backdrop-blur-sm transition hover:bg-white/20 hover:text-white active:scale-95"
                     >
                         <RefreshIcon />
                     </button>
                 </div>
+
+                <div className="relative mt-5 flex flex-wrap items-center gap-2">
+                    {mejaTerpilih ? (
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300" />
+                            <span className="truncate">
+                                {mejaTerpilih.nama_meja}
+                                {mejaTerpilih.vanue_nama ? ` · ${mejaTerpilih.vanue_nama}` : ''}
+                            </span>
+                        </span>
+                    ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+                            Pilih meja untuk mulai
+                        </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/25 px-3 py-1 text-[10px] font-semibold text-emerald-50 ring-1 ring-white/10">
+                        {daftarMeja.length} meja tersedia
+                    </span>
+                </div>
             </header>
 
-            <main className="relative -mt-8 space-y-4 px-5 pb-32 sm:pb-28">
+            <main className="relative -mt-10 space-y-4 px-5 pb-32 sm:pb-28">
                 {(flash?.success || flash?.success_panggilan || flash?.error) && (
                     <div
                         className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-sm ${
@@ -1008,9 +1074,21 @@ export default function Meja({
                             className={ringkasanSesi?.total_hand > 0 ? 'mt-3' : ''}
                             riwayatHand={riwayatHand}
                             kursi={daftarKursi}
-                            onKosongkan={memprosesSesi ? null : kosongkanRiwayatHand}
                             onDetail={setDetailHand}
                         />
+                        {(riwayatHand.length > 0 || (ringkasanSesi?.total_hand ?? 0) > 0) && (
+                            <button
+                                type="button"
+                                onClick={() => setModalSelesaiMain(true)}
+                                disabled={memprosesSelesai || mengocok || Boolean(modeAksi)}
+                                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                </svg>
+                                Selesai Main
+                            </button>
+                        )}
                         {galatSesi && (
                             <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-medium leading-relaxed text-rose-700">
                                 {galatSesi}
@@ -1065,8 +1143,8 @@ export default function Meja({
                 <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-30 mx-auto w-full max-w-md px-5">
                     <button
                         type="button"
-                        onClick={() => setModalSiapaMenangTerbuka(true)}
-                        disabled={!daftarKursi.some(Boolean)}
+                        onClick={bukaSiapaMenang}
+                        disabled={!adaPemain || !adaDealer}
                         className="group pointer-events-auto flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 px-4 py-3.5 text-left text-white shadow-xl shadow-emerald-900/30 ring-1 ring-white/30 transition hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-400 disabled:shadow-lg"
                     >
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25">
@@ -1074,10 +1152,14 @@ export default function Meja({
                         </span>
                         <span className="min-w-0 flex-1">
                             <span className="block text-sm font-black leading-snug">Siapa yang Menang</span>
-                            <span className={`mt-0.5 block text-[10px] leading-snug ${daftarKursi.some(Boolean) ? 'text-emerald-50/85' : 'text-white/80'}`}>
-                                {daftarKursi.some(Boolean)
-                                    ? 'Pilih pemenang, susun ubin atau foto, lalu hitung total faan.'
-                                    : 'Tambahkan pemain ke kursi terlebih dahulu.'}
+                            <span className={`mt-0.5 block text-[10px] leading-snug ${adaPemain && adaDealer ? 'text-emerald-50/85' : 'text-white/80'}`}>
+                                {!adaPemain
+                                    ? 'Tambahkan pemain ke kursi terlebih dahulu.'
+                                    : !adaDealer
+                                        ? 'Tentukan dealer terlebih dahulu sebelum menghitung pemenang.'
+                                        : namaAturanDipilih
+                                            ? 'Pilih pemenang, susun ubin atau foto, lalu hitung total faan.'
+                                            : 'Pilih aturan main terlebih dahulu sebelum menghitung pemenang.'}
                             </span>
                         </span>
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/20 transition group-hover:bg-white/25">
@@ -1108,7 +1190,10 @@ export default function Meja({
 
             <PilihAturanModal
                 open={modalAturanTerbuka}
-                onClose={() => setModalAturanTerbuka(false)}
+                onClose={() => {
+                    lanjutKeSiapaMenangRef.current = false;
+                    setModalAturanTerbuka(false);
+                }}
                 title="Pilih Aturan Main"
                 subtitle="Pilih aturan main aktif yang berlaku di meja ini."
                 options={daftarAturanMain}
@@ -1126,6 +1211,14 @@ export default function Meja({
                     riwayatHand={riwayatHand}
                 />
             )}
+
+            <ModalSelesaiMain
+                open={modalSelesaiMain}
+                ringkasan={ringkasanSesi}
+                memproses={memprosesSelesai}
+                onLanjut={() => setModalSelesaiMain(false)}
+                onSelesai={selesaikanSesi}
+            />
 
             <ModalDetailHand hand={detailHand} onClose={() => setDetailHand(null)} />
         </>

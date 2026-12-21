@@ -540,6 +540,10 @@ class PointController extends Controller
             return back()->with('error', 'Scan ini tidak sedang menunggu persetujuan.');
         }
 
+        if ($scan->pemenangTamu()) {
+            return $this->setujuiTamu($scan);
+        }
+
         $pengguna = Pengguna::query()->find((string) ($scan->id_pengguna ?? ''));
 
         if (! $pengguna) {
@@ -681,6 +685,47 @@ class PointController extends Controller
         return back()->with(
             'success',
             'Point berhasil dibagikan: '.$this->ringkasanTransfer($pemenang, $hasilPembayaran['transfers'], $hasilPembayaran['total']).'.',
+        );
+    }
+
+    /**
+     * Setujui scan dengan pemenang tamu. Tamu tidak memiliki akun sehingga
+     * point hanya dicatat pada permintaan tanpa mengubah saldo pemain.
+     */
+    private function setujuiTamu(MahjongScan $scan): RedirectResponse
+    {
+        $ditolak = DB::transaction(function () use ($scan): ?string {
+            $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
+
+            if (! $fresh || $fresh->status !== MahjongScan::STATUS_MENUNGGU) {
+                return 'Scan ini sudah diproses sebelumnya.';
+            }
+
+            if (! $fresh->is_winning_hand) {
+                return 'Susunan belum membentuk winning hand, point tidak dapat diklaim.';
+            }
+
+            $fresh->update([
+                'status' => MahjongScan::STATUS_CONFIRMED,
+                'confirmed_at' => now(),
+                'distribusi_point' => [
+                    'aturan_main' => filled($fresh->aturan_main) ? trim((string) $fresh->aturan_main) : null,
+                    'poin' => [],
+                ],
+            ]);
+
+            return null;
+        });
+
+        if ($ditolak !== null) {
+            return back()->with('error', $ditolak);
+        }
+
+        $namaTamu = trim((string) ($scan->nama_pemenang ?: 'Tamu'));
+
+        return back()->with(
+            'success',
+            'Kemenangan tamu '.$namaTamu.' ('.$scan->points.' point) disetujui. Tamu tidak memiliki akun sehingga saldo pemain tidak berubah.',
         );
     }
 

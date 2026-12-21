@@ -54,6 +54,7 @@ class AntrianPoinController extends Controller
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('kode_booking', 'like', "%{$search}%")
+                        ->orWhere('nama_pemenang', 'like', "%{$search}%")
                         ->orWhereHas('pengguna', fn ($queryPengguna) => $this->cariPengguna($queryPengguna, $search))
                         ->orWhereHas('pemenang', fn ($queryPemenang) => $this->cariPengguna($queryPemenang, $search));
                 });
@@ -61,7 +62,7 @@ class AntrianPoinController extends Controller
 
         $menunggu = (clone $dasar)
             ->where('status', MahjongScan::STATUS_MENUNGGU)
-            ->with(['pengguna', 'pemenang', 'aturanMahjong'])
+            ->with(['pengguna', 'pemenang', 'aturanMahjong', 'mejaSesiHand'])
             ->latest('id')
             ->paginate(10)
             ->withQueryString()
@@ -69,7 +70,7 @@ class AntrianPoinController extends Controller
 
         $riwayat = (clone $dasar)
             ->whereIn('status', [MahjongScan::STATUS_CONFIRMED, MahjongScan::STATUS_DITOLAK])
-            ->with(['pengguna', 'pemenang', 'aturanMahjong'])
+            ->with(['pengguna', 'pemenang', 'aturanMahjong', 'mejaSesiHand'])
             ->latest('id')
             ->limit(15)
             ->get()
@@ -264,12 +265,18 @@ class AntrianPoinController extends Controller
      */
     private function payload(MahjongScan $scan): array
     {
-        $pemenang = $scan->pemenang ?? $scan->pengguna;
+        $pemenangTamu = $scan->pemenangTamu();
+        $pemenang = $pemenangTamu ? null : ($scan->pemenang ?? $scan->pengguna);
+        $namaPemenang = $pemenangTamu
+            ? ($scan->nama_pemenang ?: $scan->mejaSesiHand?->nama_pemenang ?: 'Tamu')
+            : $this->namaPengguna($pemenang);
         $aturan = $scan->aturanMahjong;
 
         return [
             'id' => $scan->id,
             'status' => $scan->status,
+            'tipe_pemenang' => $pemenangTamu ? 'tamu' : 'member',
+            'is_tamu' => $pemenangTamu,
             'kode_booking' => $scan->kode_booking,
             'aturan_main' => $scan->aturan_main,
             'aturan' => [
@@ -292,7 +299,7 @@ class AntrianPoinController extends Controller
             'image_url' => MahjongScan::imageUrl($scan->image_path),
             'pengguna' => $this->namaPengguna($scan->pengguna),
             'kode_pengguna' => $scan->pengguna?->kode_user,
-            'pemenang' => $this->namaPengguna($pemenang),
+            'pemenang' => $namaPemenang,
             'kode_pemenang' => $pemenang?->kode_user,
             'sumber_kemenangan' => $scan->sumber_kemenangan,
             'seat_wind' => $scan->seat_wind,
@@ -311,6 +318,10 @@ class AntrianPoinController extends Controller
      */
     private function rincianPoin(MahjongScan $scan): array
     {
+        if ($scan->pemenangTamu()) {
+            return $this->rincianTamu($scan);
+        }
+
         $dariDistribusi = $this->rincianDariDistribusi($scan);
 
         if ($dariDistribusi !== null) {
@@ -381,6 +392,31 @@ class AntrianPoinController extends Controller
             'total_diterima' => max(0, $total),
             'total_dibayar' => (int) collect($transfer)->sum(),
             'rincian' => $rincian,
+        ];
+    }
+
+    /**
+     * Rincian untuk pemenang tamu yang tidak memiliki akun pengguna.
+     *
+     * @return array{jenis: string, keterangan: string|null, total_diterima: int, total_dibayar: int, rincian: array<int, array{nama: string|null, kode_user: string|null, jumlah: int, peran: string}>}
+     */
+    private function rincianTamu(MahjongScan $scan): array
+    {
+        $nama = trim((string) ($scan->nama_pemenang ?: $scan->mejaSesiHand?->nama_pemenang ?: 'Tamu'));
+
+        return [
+            'jenis' => 'Tamu tanpa akun',
+            'keterangan' => 'Pemenang tamu tidak memiliki akun pengguna. Point kemenangan hanya tercatat di antrian dan tidak mengubah saldo pemain.',
+            'total_diterima' => max(0, (int) $scan->points),
+            'total_dibayar' => 0,
+            'rincian' => [
+                [
+                    'nama' => $nama,
+                    'kode_user' => null,
+                    'jumlah' => (int) $scan->points,
+                    'peran' => 'tamu',
+                ],
+            ],
         ];
     }
 

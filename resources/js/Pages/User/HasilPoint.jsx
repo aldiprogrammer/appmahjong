@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PilihAturanModal from '../../Components/PilihAturanModal';
 import PilihanJokerOrama, { labelJokerOrama } from '../../Components/PilihanJokerOrama';
+import PerayaanMaksimal from '../../Components/PerayaanMaksimal';
 import UserLayout from '../../Layouts/UserLayout';
 
 const KUNCI_JAWABAN_BUKAAN = 'mahjong_bukaan_dijawab:';
@@ -840,6 +841,12 @@ export default function HasilPoint({
     const targetFaanTercapai = modePenilaian === 'pb_orama'
         ? Boolean(scan.is_winning_hand)
         : (scan.faan ?? 0) >= hkMinFaan;
+    const maksimalTercapai = Boolean(scan.is_winning_hand)
+        && ['hk', 'pb_orama'].includes(modePenilaian)
+        && maksimalNilai !== null
+        && maksimalNilai !== undefined
+        && Number(maksimalNilai) > 0
+        && Number(scan.faan ?? 0) >= Number(maksimalNilai);
     const totalPembayaran = pembayaranPratinjau?.total ?? 0;
     const makanBuangan = scan?.sumber_kemenangan === 'makan_buangan';
     const namaPemenangKonfirmasi = pemenang?.kamu ? 'akunmu' : (pemenang?.nama ?? 'pemenang yang dipilih');
@@ -1825,25 +1832,42 @@ export default function HasilPoint({
                             >
                                 {modeFaan ? (
                                     <div className="space-y-4">
-                                        <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
+                                        {maksimalTercapai && (
+                                            <PerayaanMaksimal key={`${scan.id ?? ''}-${scan.dihitung_at ?? ''}-${scan.faan ?? 0}-${modePenilaian}`} />
+                                        )}
+                                        <div className={`relative overflow-hidden rounded-2xl border p-4 text-white ${maksimalTercapai
+                                            ? 'border-amber-300/40 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 shadow-[0_16px_36px_-20px_rgba(245,158,11,0.85)]'
+                                            : 'border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]'
+                                            }`}>
                                             <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
-                                            <div className="pointer-events-none absolute -bottom-10 left-8 h-28 w-28 rounded-full bg-cyan-200/20 blur-2xl" />
+                                            <div className="pointer-events-none absolute -bottom-10 left-8 h-28 w-28 rounded-full bg-amber-200/25 blur-2xl" />
                                             <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/30" />
                                             <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                                                 <div>
-                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">{modePenilaian === 'pb_orama' ? 'Total Poin ORAMA' : 'Total Faan'}</p>
+                                                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/85">{modePenilaian === 'pb_orama' ? 'Total Poin ORAMA' : 'Total Faan'}</p>
                                                     <div className="mt-2 flex items-end gap-2">
                                                         <span className="text-4xl font-black leading-none tracking-tight text-white">{scan.faan ?? 0}</span>
-                                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">{modePenilaian === 'pb_orama' ? 'poin' : 'faan'}</span>
+                                                        <span className="mb-1 text-sm font-semibold text-white/90">{modePenilaian === 'pb_orama' ? 'poin' : 'faan'}</span>
                                                     </div>
-                                                    <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-emerald-50/85">
+                                                    <p className="mt-2 max-w-xs text-[11px] leading-relaxed text-white/85">
                                                         {modePenilaian === 'pb_orama'
                                                             ? `Minimum ${minimalNilai} poin${maksimalNilai === null ? ' · tanpa maksimal poin' : ` · maksimal ${maksimalNilai} poin`} untuk dinyatakan memenuhi aturan.`
                                                             : `Minimum ${hkMinFaan} faan untuk dinyatakan memenuhi aturan.`}
                                                     </p>
+                                                    {maksimalTercapai && (
+                                                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/25">
+                                                            <span aria-hidden="true">✦</span>
+                                                            Mencapai batas maksimal {maksimalNilai} {satuanNilai}!
+                                                        </p>
+                                                    )}
                                                 </div>
 
                                                 <div className="flex flex-wrap gap-2">
+                                                    {maksimalTercapai && (
+                                                        <span className="inline-flex animate-bounce items-center rounded-full bg-white px-3 py-1.5 text-[11px] font-black uppercase tracking-wide text-orange-600 shadow-sm ring-1 ring-white/60">
+                                                            Maksimal
+                                                        </span>
+                                                    )}
                                                     <span className={`inline-flex items-center rounded-full px-3 py-1.5 text-[11px] font-semibold ring-1 ring-inset backdrop-blur-sm ${targetFaanTercapai
                                                         ? 'bg-white/15 text-white ring-white/25'
                                                         : 'bg-amber-300/20 text-amber-50 ring-amber-200/30'

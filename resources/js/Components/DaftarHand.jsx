@@ -142,7 +142,6 @@ export default function DaftarHand({
     riwayatHand = [],
     kursi = [],
     pratinjau = null,
-    onKosongkan = null,
     onDetail = null,
     catatan = '',
     className = '',
@@ -180,15 +179,6 @@ export default function DaftarHand({
                         {adaHand ? `${semuaHand.length} hand · terbaru di atas` : 'Belum ada hand tercatat'}
                     </p>
                 </div>
-                {onKosongkan && daftarTersimpan.length > 0 && (
-                    <button
-                        type="button"
-                        onClick={onKosongkan}
-                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                        Kosongkan
-                    </button>
-                )}
             </div>
 
             {adaHand && (

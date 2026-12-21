@@ -440,8 +440,6 @@ class MahjongCombinationService
             return $this->analisaHkDenganJoker($tiles, $counts, $opsi, $flowers, $mode, $jumlahJoker);
         }
 
-        $kondisiTambahan = $this->faanKondisiTambahan($counts, $opsi, $flowers);
-
         // Kong memakai empat kartu fisik tetapi tetap satu meld, sehingga total
         // kartu fisik hand menang bisa 14 sampai 18 (14 + jumlah kong).
         if ($jumlah < 14 || $jumlah > 18) {
@@ -566,10 +564,18 @@ class MahjongCombinationService
                 $opsi,
             );
 
-            $details = array_merge(
-                $detailTujuhPasang,
-                $kondisiTambahan,
-            );
+            $itemTujuhPasang = [];
+            foreach ($detailTujuhPasang as $detail) {
+                $itemTujuhPasang[] = [
+                    'kode' => AturanFaanService::KUNCI_SEVEN_PAIRS,
+                    'detail' => $this->bersihDetail($detail),
+                ];
+            }
+
+            $details = $this->detailBentukKhusus(array_merge(
+                $itemTujuhPasang,
+                $this->aturanKondisiTambahan($counts, $opsi, $flowers),
+            ));
             $faan = array_sum(array_column($details, 'faan'));
             $pakaiStandar = false;
 
@@ -3453,24 +3459,8 @@ class MahjongCombinationService
     }
 
     /**
-     * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand.
-     *
-     * @param  array<string, int>  $counts
-     * @param  array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}  $opsi
-     * @param  array<int, string>  $flowers
-     * @return array<int, array{label: string, faan: int, nama_faan?: string}>
-     */
-    private function faanKondisiTambahan(array $counts, array $opsi, array $flowers): array
-    {
-        return array_map(
-            fn (array $item): array => $item['detail'],
-            $this->aturanKondisiTambahan($counts, $opsi, $flowers),
-        );
-    }
-
-    /**
-     * Versi berkode dari faanKondisiTambahan, supaya aturan yang cocok bisa
-     * dibandingkan dengan field `menggantikan` pada bentuk khusus.
+     * Kondisi manual dan bunga yang berlaku untuk semua bentuk winning hand,
+     * dalam bentuk berkode agar bisa dibandingkan dengan `menggantikan`.
      *
      * @param  array<string, int>  $counts
      * @param  array<string, mixed>  $opsi
@@ -4471,6 +4461,7 @@ class MahjongCombinationService
         int $bonusChicken = 0,
     ): array {
         $points = 0;
+        $faanDibatasi = 0;
 
         if ($winning) {
             $faanDibatasi = $this->batasiNilai((int) $faan, $mode);
@@ -4483,6 +4474,20 @@ class MahjongCombinationService
             };
         }
 
+        // Batas maksimal hanya bermakna untuk HK (batas_faan) dan PB ORAMA
+        // (maksimal_point). MCR tanpa batas, sedangkan Chicken memakai batas_faan 0.
+        $nilaiMaksimal = in_array($mode, [self::MODE_HK, self::MODE_PB_ORAMA], true)
+            ? $this->nilaiMaksimal($mode)
+            : null;
+        if ($nilaiMaksimal !== null && $nilaiMaksimal <= 0) {
+            $nilaiMaksimal = null;
+        }
+
+        $nilaiAkhir = $mode === self::MODE_PB_ORAMA ? $points : $faanDibatasi;
+        $maksimalTercapai = $winning
+            && $nilaiMaksimal !== null
+            && $nilaiAkhir >= $nilaiMaksimal;
+
         return [
             'tiles' => $tiles,
             'flowers' => [],
@@ -4494,6 +4499,8 @@ class MahjongCombinationService
             'scoring_mode' => $mode,
             'faan' => $faan ?? (int) array_sum(array_column($faanDetails, 'faan')),
             'faan_details' => $faanDetails,
+            'nilai_maksimal' => $nilaiMaksimal,
+            'maksimal_tercapai' => $maksimalTercapai,
         ];
     }
 

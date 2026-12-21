@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DaftarHand from './DaftarHand';
+import PerayaanMaksimal from './PerayaanMaksimal';
 
 const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2';
 
@@ -207,6 +208,8 @@ export function KartuMahjong({ code, label, onClick, ringkas = false, terpilih =
 export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSelesai, riwayatHand = [] }) {
     const [langkah, setLangkah] = useState('pemenang');
     const [kursiDipilih, setKursiDipilih] = useState(null);
+    const [sumberKemenangan, setSumberKemenangan] = useState('tarik_sendiri');
+    const [kursiPembuang, setKursiPembuang] = useState(null);
     const [tiles, setTiles] = useState([]);
     const [modeInput, setModeInput] = useState('manual');
     const [kategoriAktif, setKategoriAktif] = useState('angka');
@@ -264,6 +267,8 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
 
         setLangkah('pemenang');
         setKursiDipilih(null);
+        setSumberKemenangan('tarik_sendiri');
+        setKursiPembuang(null);
         setTiles([]);
         setModeInput('manual');
         setKategoriAktif('angka');
@@ -312,11 +317,63 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
     }
 
     const pemainTerpilih = pemainDuduk.find((item) => item.kursi === kursiDipilih) ?? null;
+    const pembuangTerpilih = pemainDuduk.find((item) => item.kursi === kursiPembuang) ?? null;
+    const kandidatPembuang = pemainDuduk.filter((item) => item.kursi !== kursiDipilih);
+    const idPembuangTerpilih = pembuangTerpilih?.pengguna_id != null
+        && String(pembuangTerpilih.pengguna_id).trim() !== ''
+        ? String(pembuangTerpilih.pengguna_id)
+        : null;
+    const payloadSumberKemenangan = () => ({
+        self_draw: sumberKemenangan === 'tarik_sendiri',
+        ...(sumberKemenangan === 'makan_buangan' && idPembuangTerpilih
+            ? { id_pembuang: idPembuangTerpilih }
+            : {}),
+    });
 
     const pilihPemenang = (item) => {
         setKursiDipilih(item.kursi);
-        setLangkah('ubin');
+        setSumberKemenangan('tarik_sendiri');
+        setKursiPembuang(null);
+        setLangkah('sumber');
         setGalat('');
+    };
+
+    const pilihSumber = (sumber) => {
+        setSumberKemenangan(sumber);
+
+        if (sumber === 'tarik_sendiri') {
+            setKursiPembuang(null);
+        }
+
+        setGalat('');
+    };
+
+    const validasiSumberKemenangan = () => {
+        if (sumberKemenangan === 'makan_buangan') {
+            if (kursiPembuang === null) {
+                setGalat('Pilih pemain yang membuang ubin terlebih dahulu.');
+
+                return false;
+            }
+
+            if (! idPembuangTerpilih) {
+                setGalat('Pemain tamu belum memiliki akun. Pilih member terdaftar sebagai pembuang.');
+
+                return false;
+            }
+        }
+
+        setGalat('');
+
+        return true;
+    };
+
+    const lanjutKeUbin = () => {
+        if (! validasiSumberKemenangan()) {
+            return;
+        }
+
+        setLangkah('ubin');
     };
 
     const tambahKartu = (code) => {
@@ -384,7 +441,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         }
     };
 
-    const hitungFinal = async (concealed) => {
+    const hitungFinal = async (concealed, { tetapDiHasil = false } = {}) => {
         const response = await fetch(`/meja/${meja.id}/siapa-menang/hitung`, {
             method: 'POST',
             credentials: 'same-origin',
@@ -398,6 +455,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                 kursi: kursiDipilih,
                 tiles,
                 concealed,
+                ...payloadSumberKemenangan(),
             }),
         });
         const data = await bacaJson(response);
@@ -408,9 +466,26 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
 
         if (!data.is_winning_hand) {
             setGalat(data.message || 'Susunan belum membentuk winning hand.');
-            setLangkah('ubin');
+
+            if (! tetapDiHasil) {
+                setLangkah('ubin');
+            }
 
             return;
+        }
+
+        const sumber = data.sumber_kemenangan === 'makan_buangan' ? 'makan_buangan' : 'tarik_sendiri';
+
+        setJenisBukaan(data.concealed ? 'concealed' : 'exposed');
+        setSumberKemenangan(sumber);
+
+        if (sumber === 'makan_buangan' && data.id_pembuang != null) {
+            const pembuang = pemainDuduk.find((item) => item.pengguna_id != null
+                && String(item.pengguna_id) === String(data.id_pembuang));
+
+            setKursiPembuang(pembuang?.kursi ?? null);
+        } else {
+            setKursiPembuang(null);
         }
 
         setHasil(data);
@@ -439,6 +514,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                 body: JSON.stringify({
                     kursi: kursiDipilih,
                     tiles,
+                    ...payloadSumberKemenangan(),
                 }),
             });
             const data = await bacaJson(response);
@@ -492,6 +568,29 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         setBantuanBukaan('');
     };
 
+    const hitungUlangHasil = async () => {
+        if (!hasil || memprosesHitung || memprosesSimpan) {
+            return;
+        }
+
+        if (! validasiSumberKemenangan()) {
+            return;
+        }
+
+        const concealed = (jenisBukaan ?? (hasil.concealed ? 'concealed' : 'exposed')) === 'concealed';
+
+        setMemprosesHitung(true);
+        setGalat('');
+
+        try {
+            await hitungFinal(concealed, { tetapDiHasil: true });
+        } catch (error) {
+            setGalat(error?.message || 'Gagal menghitung ulang faan. Coba lagi.');
+        } finally {
+            setMemprosesHitung(false);
+        }
+    };
+
     const selesaikanHand = async () => {
         if (!hasil || memprosesSimpan) {
             return;
@@ -514,6 +613,10 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                     kursi: hasil.kursi,
                     tiles: hasil.tiles,
                     concealed: Boolean(hasil.concealed),
+                    self_draw: hasil.sumber_kemenangan !== 'makan_buangan',
+                    ...(hasil.sumber_kemenangan === 'makan_buangan' && hasil.id_pembuang
+                        ? { id_pembuang: String(hasil.id_pembuang) }
+                        : {}),
                 }),
             });
             const data = await bacaJson(response);
@@ -534,9 +637,27 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
     const satuan = hasil?.mode === 'pb_orama' ? 'poin ORAMA' : hasil?.mode === 'mcr' ? 'fan' : 'faan';
     const daftarFaan = Array.isArray(hasil?.faan_details) ? hasil.faan_details : [];
     const daftarKombinasi = Array.isArray(hasil?.combinations) ? hasil.combinations : [];
+    const rincianPembayaran = hasil?.pembayaran_rincian ?? hasil?.pembayaran ?? null;
+    const totalPembayaran = typeof rincianPembayaran?.total === 'number'
+        ? rincianPembayaran.total
+        : (typeof hasil?.pembayaran_total === 'number' ? hasil.pembayaran_total : null);
+    const totalPointDitampilkan = totalPembayaran ?? Number(hasil?.points ?? 0);
+    const bukaanHasil = hasil?.concealed ? 'concealed' : 'exposed';
+    const bukaanTampil = jenisBukaan ?? bukaanHasil;
+    const sumberHasil = hasil?.sumber_kemenangan === 'makan_buangan' ? 'makan_buangan' : 'tarik_sendiri';
+    const idPembuangHasil = sumberHasil === 'makan_buangan' && hasil?.id_pembuang != null
+        ? String(hasil.id_pembuang)
+        : null;
+    const idPembuangDipilih = sumberKemenangan === 'makan_buangan' ? (idPembuangTerpilih ?? null) : null;
+    const adaPerubahanHasil = Boolean(hasil) && (
+        bukaanTampil !== bukaanHasil
+        || sumberKemenangan !== sumberHasil
+        || idPembuangDipilih !== idPembuangHasil
+    );
 
     const judulLangkah = {
         pemenang: 'Siapa yang Menang?',
+        sumber: 'Menang dari Mana?',
         ubin: 'Susun Ubin Pemenang',
         bukaan: 'Ada Pong/Chi/Kong yang sudah dibuka di meja?',
         hasil: 'Total Faan',
@@ -628,12 +749,218 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                         </div>
                     )}
 
+                    {langkah === 'sumber' && (
+                        <div>
+                            <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-black text-white">
+                                        {String(pemainTerpilih?.nama ?? '?').trim().charAt(0).toUpperCase() || '?'}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600">Pemenang</p>
+                                        <p className="truncate text-xs font-bold text-slate-800">{pemainTerpilih?.nama ?? 'Pemain'}</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('pemenang')}
+                                    className={`shrink-0 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-emerald-700 transition hover:bg-emerald-50 ${fokus}`}
+                                >
+                                    Ganti
+                                </button>
+                            </div>
+
+                            <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
+                                Tarik sendiri dari dinding, atau makan buangan salah satu pemain.
+                            </p>
+
+                            <div className="mt-3 grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => pilihSumber('tarik_sendiri')}
+                                    aria-pressed={sumberKemenangan === 'tarik_sendiri'}
+                                    className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${sumberKemenangan === 'tarik_sendiri'
+                                        ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                        : 'border-slate-200 bg-white hover:border-emerald-200'
+                                        }`}
+                                >
+                                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                                        </svg>
+                                    </span>
+                                    <span className="mt-2 block text-xs font-bold text-slate-700">Tarik sendiri</span>
+                                    <span className="mt-0.5 block text-[10px] text-slate-500">Ubin diambil dari dinding</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => pilihSumber('makan_buangan')}
+                                    aria-pressed={sumberKemenangan === 'makan_buangan'}
+                                    className={`rounded-2xl border px-3 py-3 text-left transition active:scale-[0.98] ${fokus} ${sumberKemenangan === 'makan_buangan'
+                                        ? 'border-fuchsia-500 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                                        : 'border-slate-200 bg-white hover:border-fuchsia-200'
+                                        }`}
+                                >
+                                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-fuchsia-100 text-fuchsia-700">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                                        </svg>
+                                    </span>
+                                    <span className="mt-2 block text-xs font-bold text-slate-700">Makan buangan</span>
+                                    <span className="mt-0.5 block text-[10px] text-slate-500">Ambil buangan pemain lain</span>
+                                </button>
+                            </div>
+
+                            {sumberKemenangan === 'makan_buangan' && (
+                                <div className="mt-4 overflow-hidden rounded-2xl border border-fuchsia-200/80 bg-white shadow-[0_14px_32px_-24px_rgba(162,28,175,0.55)]">
+                                    <div className="relative overflow-hidden border-b border-fuchsia-100 bg-gradient-to-r from-fuchsia-50 via-pink-50 to-white px-3.5 py-3">
+                                        <div className="pointer-events-none absolute -right-6 -top-8 h-20 w-20 rounded-full bg-fuchsia-200/30 blur-xl" />
+                                        <div className="relative flex items-start justify-between gap-3">
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white shadow-md shadow-fuchsia-500/25">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                                                    </svg>
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <p className="text-[10px] font-black uppercase tracking-[0.12em] text-fuchsia-700">
+                                                        Siapa yang membuang?
+                                                    </p>
+                                                    <p className="mt-0.5 text-[10px] leading-snug text-slate-500">
+                                                        Pilih satu pemain selain pemenang.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span className="inline-flex shrink-0 items-center rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-black tabular-nums text-fuchsia-700 ring-1 ring-fuchsia-100">
+                                                {kandidatPembuang.length} pemain
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {kandidatPembuang.length === 0 ? (
+                                        <div className="m-3 rounded-xl border border-dashed border-fuchsia-200 bg-fuchsia-50/40 px-3 py-5 text-center">
+                                            <p className="text-[11px] font-bold text-slate-600">Belum ada pemain lain</p>
+                                            <p className="mt-0.5 text-[10px] text-slate-400">Tambahkan pemain ke kursi lain terlebih dahulu.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="divide-y divide-slate-100">
+                                            {kandidatPembuang.map((item, urutan) => {
+                                                const dipilih = kursiPembuang === item.kursi;
+                                                const bisaDipilih = item.pengguna_id != null
+                                                    && String(item.pengguna_id).trim() !== '';
+                                                const inisial = String(item.nama ?? '?').trim().charAt(0).toUpperCase() || '?';
+
+                                                return (
+                                                    <button
+                                                        key={`pembuang-${item.kursi}`}
+                                                        type="button"
+                                                        disabled={!bisaDipilih}
+                                                        onClick={() => {
+                                                            setKursiPembuang(item.kursi);
+                                                            setGalat('');
+                                                        }}
+                                                        aria-pressed={dipilih}
+                                                        className={`group flex w-full items-center gap-3 px-3.5 py-3 text-left transition duration-150 disabled:cursor-not-allowed disabled:opacity-55 ${fokus} ${dipilih
+                                                            ? 'bg-gradient-to-r from-fuchsia-50 via-pink-50/70 to-white'
+                                                            : 'bg-white hover:bg-slate-50/80'
+                                                            }`}
+                                                    >
+                                                        <span className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-black transition ${dipilih
+                                                            ? 'bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white shadow-md shadow-fuchsia-500/30 ring-2 ring-fuchsia-200 ring-offset-2 ring-offset-white'
+                                                            : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200 group-hover:bg-fuchsia-50 group-hover:text-fuchsia-700 group-hover:ring-fuchsia-200'
+                                                            }`}>
+                                                            {inisial}
+                                                            <span className={`absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[8px] font-black ring-2 ring-white ${dipilih
+                                                                ? 'bg-fuchsia-600 text-white'
+                                                                : 'bg-white text-slate-400 ring-slate-100'
+                                                                }`}>
+                                                                {urutan + 1}
+                                                            </span>
+                                                        </span>
+
+                                                        <span className="min-w-0 flex-1">
+                                                            <span className="flex items-center gap-1.5">
+                                                                <span className={`block truncate text-xs font-bold ${dipilih ? 'text-fuchsia-900' : 'text-slate-800'}`}>
+                                                                    {item.nama}
+                                                                </span>
+                                                                {item.dealer && (
+                                                                    <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-amber-700 ring-1 ring-amber-200">
+                                                                        Dealer
+                                                                    </span>
+                                                                )}
+                                                                {item.saya && (
+                                                                    <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
+                                                                        Kamu
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                            <span className="mt-0.5 flex items-center gap-1.5 text-[9px] font-medium text-slate-400">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 11.25h15M4.5 11.25v6.75m15-6.75v6.75M7.5 18h9M6 11.25V8.25A2.25 2.25 0 0 1 8.25 6h7.5A2.25 2.25 0 0 1 18 8.25v3" />
+                                                                </svg>
+                                                                Kursi {ARAH_KURSI[item.kursi] ?? item.kursi + 1}
+                                                                <span className="text-slate-300">&bull;</span>
+                                                                {item.tipe === 'tamu' ? 'Tamu' : 'Member'}
+                                                                {!bisaDipilih && (
+                                                                    <span className="text-slate-300">&bull;</span>
+                                                                )}
+                                                                {!bisaDipilih && (
+                                                                    <span className="text-rose-400">Tidak dapat dipilih</span>
+                                                                )}
+                                                            </span>
+                                                        </span>
+
+                                                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${dipilih
+                                                            ? 'border-fuchsia-500 bg-fuchsia-500 text-white shadow-sm shadow-fuchsia-500/30'
+                                                            : 'border-slate-300 bg-white text-transparent group-hover:border-fuchsia-300'
+                                                            }`}>
+                                                            <CheckIcon className="h-3 w-3" />
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {galat && (
+                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-rose-700">
+                                    {galat}
+                                </p>
+                            )}
+
+                            <div className="mt-5 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('pemenang')}
+                                    className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 ${fokus}`}
+                                >
+                                    Kembali
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={lanjutKeUbin}
+                                    disabled={sumberKemenangan === 'makan_buangan' && kursiPembuang === null}
+                                    className={`flex-[1.3] rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                                >
+                                    Lanjut Susun Ubin
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {langkah === 'ubin' && (
                         <div>
                             <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
                                 <div className="min-w-0">
                                     <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600">Pemenang</p>
                                     <p className="truncate text-xs font-bold text-slate-800">{pemainTerpilih?.nama ?? 'Pemain'}</p>
+                                    <p className="mt-0.5 truncate text-[9px] font-medium text-slate-500">
+                                        {sumberKemenangan === 'makan_buangan'
+                                            ? `Makan buangan ${pembuangTerpilih?.nama ?? '-'}`
+                                            : 'Tarik sendiri'}
+                                    </p>
                                 </div>
                                 <button
                                     type="button"
@@ -874,7 +1201,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                             <div className="mt-4 flex gap-2">
                                 <button
                                     type="button"
-                                    onClick={() => setLangkah('pemenang')}
+                                    onClick={() => setLangkah('sumber')}
                                     disabled={memprosesHitung || memprosesFoto}
                                     className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${fokus}`}
                                 >
@@ -960,26 +1287,255 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
 
                     {langkah === 'hasil' && hasil && (
                         <div>
-                            <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 p-4 text-white shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]">
+                            {hasil.maksimal_tercapai && (
+                                <PerayaanMaksimal key={`${hasil.kursi}-${hasil.faan}-${hasil.points}`} />
+                            )}
+                            <div className={`relative overflow-hidden rounded-2xl border p-4 text-white ${hasil.maksimal_tercapai
+                                ? 'border-amber-300/40 bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 shadow-[0_16px_36px_-20px_rgba(245,158,11,0.85)]'
+                                : 'border-emerald-400/20 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 shadow-[0_16px_36px_-20px_rgba(5,150,105,0.75)]'
+                                }`}>
                                 <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-sm" />
+                                <div className="pointer-events-none absolute -bottom-10 left-8 h-28 w-28 rounded-full bg-amber-200/25 blur-2xl" />
                                 <div className="relative">
                                     <div className="flex items-center justify-between gap-2">
-                                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-50/85">
+                                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/85">
                                             {hasil.nama_pemenang}
                                         </p>
-                                        <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
-                                            {hasil.concealed ? 'Concealed' : 'Exposed'}
-                                        </span>
+                                        <div className="flex shrink-0 items-center gap-1.5">
+                                            {hasil.maksimal_tercapai && (
+                                                <span className="animate-bounce rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-orange-600 shadow-sm ring-1 ring-white/60">
+                                                    Maksimal
+                                                </span>
+                                            )}
+                                            <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/20">
+                                                {hasil.concealed ? 'Concealed' : 'Exposed'}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div className="mt-2 flex items-end gap-2">
-                                        <span className="text-4xl font-black leading-none tracking-tight text-white">{hasil.faan ?? 0}</span>
-                                        <span className="mb-1 text-sm font-semibold text-emerald-50/90">{satuan}</span>
+                                    <div className="mt-3 flex items-end justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/70">Faan</p>
+                                            <div className="mt-0.5 flex items-end gap-2">
+                                                <span className="text-4xl font-black leading-none tracking-tight text-white">{hasil.faan ?? 0}</span>
+                                                <span className="mb-1 text-sm font-semibold text-white/90">{satuan}</span>
+                                            </div>
+                                        </div>
+                                        <div className="shrink-0 rounded-2xl bg-white/15 px-3 py-2 text-right ring-1 ring-white/25 backdrop-blur-sm">
+                                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/75">Total Point</p>
+                                            <p className="mt-0.5 text-2xl font-black leading-none tabular-nums text-white">+{totalPointDitampilkan}</p>
+                                        </div>
                                     </div>
-                                    <p className="mt-2 text-[10px] leading-relaxed text-emerald-50/85">
-                                        {hasil.nama_aturan}{hasil.mode === 'chicken' && hasil.points ? ` · ${hasil.points} point` : ''}
+                                    <p className="mt-2 text-[10px] leading-relaxed text-white/85">
+                                        {hasil.nama_aturan}
+                                        {` · ${hasil.points ?? 0} point dasar`}
+                                        {rincianPembayaran?.label ? ` · ${rincianPembayaran.label}` : ''}
                                     </p>
+                                    {hasil.maksimal_tercapai && (
+                                        <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white ring-1 ring-white/25">
+                                            <span aria-hidden="true">✦</span>
+                                            Mencapai batas maksimal {hasil.nilai_maksimal ?? hasil.faan} {satuan}!
+                                        </p>
+                                    )}
                                 </div>
                             </div>
+
+                            <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <h3 className="text-xs font-bold text-slate-800">Ubah Hasil</h3>
+                                        <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                                            Ganti status bukaan atau cara menang, lalu tekan Hitung Ulang.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={mulaiLagi}
+                                        disabled={memprosesHitung || memprosesSimpan}
+                                        className={`shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${fokus}`}
+                                    >
+                                        Ubah Ubin
+                                    </button>
+                                </div>
+
+                                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                    <div>
+                                        <p className="mb-1 text-[9px] font-black uppercase tracking-wide text-slate-400">Bukaan</p>
+                                        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setJenisBukaan('concealed')}
+                                                aria-pressed={bukaanTampil === 'concealed'}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                className={`rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:opacity-50 ${fokus} ${bukaanTampil === 'concealed'
+                                                    ? 'bg-white text-emerald-700 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Concealed
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setJenisBukaan('exposed')}
+                                                aria-pressed={bukaanTampil === 'exposed'}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                className={`rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:opacity-50 ${fokus} ${bukaanTampil === 'exposed'
+                                                    ? 'bg-white text-fuchsia-700 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Exposed
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <p className="mb-1 text-[9px] font-black uppercase tracking-wide text-slate-400">Cara Menang</p>
+                                        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => pilihSumber('tarik_sendiri')}
+                                                aria-pressed={sumberKemenangan === 'tarik_sendiri'}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                className={`rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:opacity-50 ${fokus} ${sumberKemenangan === 'tarik_sendiri'
+                                                    ? 'bg-white text-emerald-700 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Tarik sendiri
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => pilihSumber('makan_buangan')}
+                                                aria-pressed={sumberKemenangan === 'makan_buangan'}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                className={`rounded-lg px-2 py-2 text-[10px] font-bold transition disabled:opacity-50 ${fokus} ${sumberKemenangan === 'makan_buangan'
+                                                    ? 'bg-white text-fuchsia-700 shadow-sm'
+                                                    : 'text-slate-500 hover:text-slate-700'
+                                                    }`}
+                                            >
+                                                Makan buangan
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {sumberKemenangan === 'makan_buangan' && (
+                                    <div className="mt-2 rounded-xl border border-fuchsia-100 bg-fuchsia-50/50 p-2.5">
+                                        <label className="block">
+                                            <span className="mb-1 block text-[9px] font-black uppercase tracking-wide text-fuchsia-700">
+                                                Pemain yang membuang
+                                            </span>
+                                            <select
+                                                value={kursiPembuang ?? ''}
+                                                onChange={(event) => {
+                                                    const nilai = event.target.value;
+                                                    setKursiPembuang(nilai === '' ? null : Number(nilai));
+                                                    setGalat('');
+                                                }}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                className={`w-full rounded-xl border border-fuchsia-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition focus:border-fuchsia-500 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 ${fokus}`}
+                                            >
+                                                <option value="">Pilih pembuang...</option>
+                                                {kandidatPembuang.map((item) => {
+                                                    const bisaDipilih = item.pengguna_id != null
+                                                        && String(item.pengguna_id).trim() !== '';
+
+                                                    return (
+                                                        <option key={`pembuang-hasil-${item.kursi}`} value={item.kursi} disabled={!bisaDipilih}>
+                                                            {item.nama} · Kursi {ARAH_KURSI[item.kursi] ?? item.kursi + 1} · {item.tipe === 'tamu' ? 'Tamu' : 'Member'}
+                                                            {!bisaDipilih ? ' (tidak bisa dipilih)' : ''}
+                                                        </option>
+                                                    );
+                                                })}
+                                            </select>
+                                        </label>
+                                    </div>
+                                )}
+
+                                {adaPerubahanHasil && (
+                                    <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[10px] font-semibold leading-relaxed text-amber-700 ring-1 ring-amber-100">
+                                        Pilihan berubah. Tekan <span className="font-black">Hitung Ulang</span> agar total faan dan pembayaran diperbarui.
+                                    </p>
+                                )}
+                            </section>
+
+                            <section className="mt-3 overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-[0_14px_32px_-24px_rgba(5,150,105,0.5)]">
+                                <div className="flex items-center justify-between gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-teal-50 to-white px-4 py-3">
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-md shadow-emerald-500/25">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.9} stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                                            </svg>
+                                        </span>
+                                        <div className="min-w-0">
+                                            <h3 className="text-xs font-bold text-slate-800">Pembayaran Point</h3>
+                                            <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                                                {rincianPembayaran?.label ?? 'Mengikuti aturan pembayaran aktif'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black tabular-nums text-emerald-700">
+                                        +{totalPointDitampilkan}
+                                    </span>
+                                </div>
+
+                                <div className="px-4 py-3">
+                                    {rincianPembayaran ? (
+                                        <div className="space-y-1.5 text-[11px]">
+                                            {rincianPembayaran.tanpa_minus ? (
+                                                <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50/60 px-3 py-2">
+                                                    <span className="text-slate-600">Nilai tetap pemenang</span>
+                                                    <span className="font-bold tabular-nums text-emerald-700">+{rincianPembayaran.total ?? 0}</span>
+                                                </div>
+                                            ) : rincianPembayaran.jenis === 'makan_buangan' ? (
+                                                <>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3 py-2">
+                                                        <span className="text-slate-600">Pembuang ({pembuangTerpilih?.nama ?? 'terpilih'})</span>
+                                                        <span className="font-bold tabular-nums text-rose-600">-{rincianPembayaran.pembuang ?? 0}</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3 py-2">
+                                                        <span className="text-slate-600">
+                                                            Pemain lain ({rincianPembayaran.jumlah_lainnya ?? 0} orang)
+                                                            <span className="ml-1 text-slate-400">× {(rincianPembayaran.lainnya ?? 0)} point</span>
+                                                        </span>
+                                                        <span className="font-bold tabular-nums text-rose-600">
+                                                            -{(rincianPembayaran.lainnya ?? 0) * (rincianPembayaran.jumlah_lainnya ?? 0)}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50/80 px-3 py-2">
+                                                        <span className="font-semibold text-emerald-800">Total diterima pemenang</span>
+                                                        <span className="font-black tabular-nums text-emerald-700">+{rincianPembayaran.total ?? 0}</span>
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3 py-2">
+                                                        <span className="text-slate-600">
+                                                            Tiap lawan
+                                                            <span className="ml-1 text-slate-400">× {rincianPembayaran.jumlah_lawan ?? 0} orang</span>
+                                                        </span>
+                                                        <span className="font-bold tabular-nums text-rose-600">-{rincianPembayaran.per_lawan ?? 0}</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50/80 px-3 py-2">
+                                                        <span className="font-semibold text-emerald-800">
+                                                            Total diterima pemenang
+                                                            <span className="ml-1 font-medium text-emerald-600">
+                                                                ({rincianPembayaran.per_lawan ?? 0} × {rincianPembayaran.jumlah_lawan ?? 0})
+                                                            </span>
+                                                        </span>
+                                                        <span className="font-black tabular-nums text-emerald-700">+{rincianPembayaran.total ?? 0}</span>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-[11px] leading-relaxed text-slate-500">
+                                            Aturan ini memakai point dasar hasil analisa tanpa pembagian pembayaran tambahan.
+                                            Total point: <span className="font-bold text-slate-700">{totalPointDitampilkan}</span>.
+                                        </p>
+                                    )}
+                                </div>
+                            </section>
 
                             <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                                 <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
@@ -1048,12 +1604,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                 <p className="mt-3 text-[10px] leading-relaxed text-slate-500">{hasil.message}</p>
                             )}
 
-                            {galat && (
-                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium leading-relaxed text-rose-700">
-                                    {galat}
-                                </p>
-                            )}
-
                             <DaftarHand
                                 className="mt-3"
                                 riwayatHand={riwayatHand}
@@ -1061,31 +1611,48 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                 pratinjau={hasil}
                                 catatan="Tekan Selesai untuk menyimpan hand ini ke daftar hand meja."
                             />
-
-                            <div className="mt-5 flex gap-2">
-                                <button
-                                    type="button"
-                                    onClick={mulaiLagi}
-                                    disabled={memprosesSimpan}
-                                    className={`flex-1 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50 ${fokus}`}
-                                >
-                                    Hitung Lagi
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={selesaikanHand}
-                                    disabled={memprosesSimpan}
-                                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
-                                >
-                                    {memprosesSimpan && (
-                                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-white" />
-                                    )}
-                                    {memprosesSimpan ? 'Menyimpan...' : 'Selesai'}
-                                </button>
-                            </div>
                         </div>
                     )}
                 </div>
+
+                {langkah === 'hasil' && hasil && (
+                    <div className="shrink-0 border-t border-slate-200 bg-white/95 px-5 py-3 backdrop-blur">
+                        {galat && (
+                            <p className="mb-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-medium leading-relaxed text-rose-700">
+                                {galat}
+                            </p>
+                        )}
+                        {adaPerubahanHasil && (
+                            <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[10px] font-semibold leading-relaxed text-amber-700 ring-1 ring-amber-100">
+                                Pilihan berubah. Tekan Hitung Ulang sebelum menyimpan.
+                            </p>
+                        )}
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                onClick={hitungUlangHasil}
+                                disabled={memprosesHitung || memprosesSimpan}
+                                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50 ${fokus}`}
+                            >
+                                {memprosesHitung && (
+                                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-emerald-600" />
+                                )}
+                                {memprosesHitung ? 'Menghitung...' : 'Hitung Ulang'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={selesaikanHand}
+                                disabled={memprosesSimpan || memprosesHitung || adaPerubahanHasil}
+                                className={`inline-flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                            >
+                                {memprosesSimpan && (
+                                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-200 border-t-white" />
+                                )}
+                                {memprosesSimpan ? 'Menyimpan...' : 'Selesai'}
+                            </button>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>,
         document.body,

@@ -1,5 +1,4 @@
 import { Link, usePage } from '@inertiajs/react';
-import ScanMejaButton from './ScanMejaButton';
 import NotifikasiPengguna from '../Components/NotifikasiPengguna';
 
 function HomeIcon({ className = 'h-5 w-5' }) {
@@ -61,7 +60,6 @@ function RankIcon({ className = 'h-5 w-5' }) {
 const menus = [
     { name: 'Home', href: '/home', icon: HomeIcon },
     { name: 'Booking', href: '/booking', icon: BookingIcon },
-    { name: 'Meja', href: '/meja', icon: MejaIcon },
     { name: 'Room', href: '/room-booking', icon: RoomIcon },
     { name: 'Ranking', href: '/ranking', icon: RankIcon },
     { name: 'Riwayat', href: '/riwayat', icon: RiwayatIcon },
@@ -85,10 +83,31 @@ export default function UserLayout({ children }) {
                 <main className="flex-1">{children}</main>
 
                 <nav className="sticky bottom-0 z-40 border-t border-emerald-100/70 bg-white/95 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_30px_-18px_rgba(6,78,59,0.28)] backdrop-blur-md sm:rounded-b-[2rem]">
-                    <div className="grid grid-cols-8 items-end gap-0.5">
-                        {[...menus.slice(0, 4), null, ...menus.slice(4)].map((menu) => {
+                    <div className="grid grid-cols-7 items-end gap-0.5">
+                        {[...menus.slice(0, 3), null, ...menus.slice(3)].map((menu) => {
                             if (menu === null) {
-                                return <ScanMejaButton key="scan" />;
+                                const activeMeja = isActive('/meja');
+
+                                return (
+                                    <Link
+                                        key="meja-tengah"
+                                        href="/meja"
+                                        className="group relative -mt-6 flex flex-col items-center gap-1 active:scale-95"
+                                    >
+                                        <span
+                                            className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl ring-4 ring-[#f6faf7] transition duration-200 group-hover:scale-105 ${
+                                                activeMeja
+                                                    ? 'bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-emerald-600/45'
+                                                    : 'bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-emerald-600/35'
+                                            }`}
+                                        >
+                                            <MejaIcon className="h-6 w-6" />
+                                        </span>
+                                        <span className="text-[10px] font-semibold leading-none tracking-wide text-emerald-700">
+                                            Meja
+                                        </span>
+                                    </Link>
+                                );
                             }
 
                             const Icon = menu.icon;

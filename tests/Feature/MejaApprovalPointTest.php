@@ -335,24 +335,211 @@ class MejaApprovalPointTest extends TestCase
         $this->assertSame(-($nilaiDasar * 2), $distribusi['poin'][$pembuang->kode_user] ?? null);
     }
 
-    public function test_pemenang_tamu_tetap_menyimpan_hand_tanpa_membuat_scan_persetujuan(): void
+    public function test_pemenang_tamu_menyimpan_hand_dan_membuat_scan_persetujuan_bertanda_tamu(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-19 14:00:00'));
         $meja = $this->buatMeja();
         $this->siapkanAturanHk($meja);
-        $this->buatPemain($meja, 2, 'Andi Tamu');
+        $pemainTamu = $this->buatPemain($meja, 2, 'Andi Tamu');
 
         $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
             'kursi' => 2,
             'tiles' => $this->ubinPemenang(),
             'concealed' => true,
         ])->assertOk()
-            ->assertJsonPath('persetujuan.dibuat', false)
-            ->assertJsonPath('persetujuan.id_scan', null)
-            ->assertJsonPath('persetujuan.status', null);
+            ->assertJsonPath('persetujuan.dibuat', true)
+            ->assertJsonPath('persetujuan.status', MahjongScan::STATUS_MENUNGGU);
 
         $this->assertDatabaseCount('meja_sesi_hands', 1);
-        $this->assertDatabaseCount('mahjong_scans', 0);
+        $this->assertDatabaseCount('mahjong_scans', 1);
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertNull($scan->id_pemenang);
+        $this->assertSame('tamu', $scan->tipe_pemenang);
+        $this->assertSame('Andi Tamu', $scan->nama_pemenang);
+        $this->assertSame((string) $pemainTamu->id, (string) $scan->mejaSesiHand->meja_pemain_id);
+        $this->assertTrue($scan->pemenangTamu());
+    }
+
+    public function test_admin_menyetujui_scan_tamu_tanpa_mengubah_saldo_pemain(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-19 14:00:00'));
+        $meja = $this->buatMeja();
+        $aturan = $this->siapkanAturanHk($meja);
+        $this->buatAturanPembayaran($aturan);
+
+        $pengguna = [];
+
+        for ($kursi = 0; $kursi < 3; $kursi++) {
+            $orang = $this->buatPengguna('PG-TAMU0'.$kursi, 'Pemain '.$kursi);
+            $pengguna[] = $orang;
+            $this->buatPemain($meja, $kursi, 'Pemain '.$kursi.' Mahjong', $orang);
+        }
+
+        $this->buatPemain($meja, 3, 'Andi Tamu');
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 3,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+        ])->assertOk();
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->withSession(['admin_id' => 1])
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertSessionHas('success');
+
+        $scan->refresh();
+
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->status);
+        $this->assertNotNull($scan->confirmed_at);
+        $this->assertSame([], $scan->distribusi_point['poin'] ?? null);
+
+        foreach ($pengguna as $orang) {
+            $this->assertSame(100, (int) $orang->refresh()->points);
+        }
+
+        $this->assertSame(0, Rank::query()->count());
+
+        $this->withSession(['admin_id' => 1])
+            ->get(route('admin.antrian-poin.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/AntrianPoin/Index')
+                ->where('riwayat.0.is_tamu', true)
+                ->where('riwayat.0.tipe_pemenang', 'tamu')
+                ->where('riwayat.0.pemenang', 'Andi Tamu')
+                ->where('riwayat.0.pembagian_point.rincian.0.peran', 'tamu')
+            );
+    }
+
+    public function test_antrian_poin_menampilkan_pembeda_tamu_dan_member(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-19 14:00:00'));
+        $meja = $this->buatMeja();
+        $this->siapkanAturanHk($meja);
+        $member = $this->buatPengguna('PG-MEMBER1', 'Budi');
+        $this->buatPemain($meja, 0, 'Budi Mahjong', $member);
+        $this->buatPemain($meja, 1, 'Cici Tamu');
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+        ])->assertOk();
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 1,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+        ])->assertOk();
+
+        $this->withSession(['admin_id' => 1])
+            ->get(route('admin.antrian-poin.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/AntrianPoin/Index')
+                ->has('scans.data', 2)
+                ->where('scans.data.0.is_tamu', true)
+                ->where('scans.data.0.tipe_pemenang', 'tamu')
+                ->where('scans.data.0.pemenang', 'Cici Tamu')
+                ->where('scans.data.1.is_tamu', false)
+                ->where('scans.data.1.tipe_pemenang', 'member')
+            );
+    }
+
+    public function test_hitung_tarik_sendiri_menampilkan_total_pembayaran_sesuai_aturan_aktif(): void
+    {
+        [$meja, $aturan, $pengguna] = $this->siapkanMejaEmpatPemain();
+
+        $data = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+            'self_draw' => true,
+        ])->assertOk()->json();
+
+        $nilaiDasar = (int) $data['points'];
+        $this->assertGreaterThan(0, $nilaiDasar);
+
+        $this->assertSame('tarik_sendiri', $data['pembayaran_rincian']['jenis']);
+        $this->assertSame($nilaiDasar, $data['pembayaran_rincian']['per_lawan']);
+        $this->assertSame(3, $data['pembayaran_rincian']['jumlah_lawan']);
+        $this->assertSame($nilaiDasar * 3, $data['pembayaran_rincian']['total']);
+        $this->assertSame($nilaiDasar * 3, $data['pembayaran_total']);
+        $this->assertSame('tarik_sendiri', $data['sumber_kemenangan']);
+        $this->assertNull($data['id_pembuang']);
+    }
+
+    public function test_hitung_makan_buangan_menampilkan_total_pembayaran_dengan_pembuang_terdaftar(): void
+    {
+        [$meja, $aturan, $pengguna] = $this->siapkanMejaEmpatPemain();
+
+        $data = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+            'self_draw' => false,
+            'id_pembuang' => $pengguna[1]->id,
+        ])->assertOk()->json();
+
+        $nilaiDasar = (int) $data['points'];
+        $this->assertGreaterThan(0, $nilaiDasar);
+
+        $this->assertSame('makan_buangan', $data['pembayaran_rincian']['jenis']);
+        $this->assertSame($nilaiDasar * 2, $data['pembayaran_rincian']['pembuang']);
+        $this->assertSame($nilaiDasar, $data['pembayaran_rincian']['lainnya']);
+        $this->assertSame(2, $data['pembayaran_rincian']['jumlah_lainnya']);
+        $this->assertSame($nilaiDasar * 4, $data['pembayaran_rincian']['total']);
+        $this->assertSame($nilaiDasar * 4, $data['pembayaran_total']);
+        $this->assertSame('makan_buangan', $data['sumber_kemenangan']);
+        $this->assertSame((string) $pengguna[1]->id, $data['id_pembuang']);
+    }
+
+    public function test_hitung_makan_buangan_menolak_pembuang_kosong_atau_bukan_pemain_meja(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-19 14:00:00'));
+        $meja = $this->buatMeja();
+        $aturan = $this->siapkanAturanHk($meja);
+        $this->buatAturanPembayaran($aturan);
+
+        $pengguna = [];
+
+        for ($kursi = 0; $kursi < 4; $kursi++) {
+            $orang = $this->buatPengguna('PG-VALID0'.$kursi, 'Pemain '.$kursi);
+            $pengguna[] = $orang;
+            $this->buatPemain($meja, $kursi, 'Pemain '.$kursi.' Mahjong', $orang);
+        }
+
+        $tidakDuduk = $this->buatPengguna('PG-LUAR01', 'Orang Luar');
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+            'self_draw' => false,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('id_pembuang');
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+            'self_draw' => false,
+            'id_pembuang' => $tidakDuduk->id,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('id_pembuang');
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $this->ubinPemenang(),
+            'concealed' => true,
+            'self_draw' => false,
+            'id_pembuang' => $pengguna[0]->id,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('id_pembuang');
     }
 
     public function test_admin_venue_hanya_melihat_scan_meja_di_venue_miliknya(): void

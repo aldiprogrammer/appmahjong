@@ -109,6 +109,23 @@ function badge(value) {
     return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">{value}</span>;
 }
 
+function badgePemain(scan) {
+    if (scan?.is_tamu || scan?.tipe_pemenang === 'tamu') {
+        return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-800 ring-1 ring-amber-300">
+                <span aria-hidden="true">★</span>
+                Tamu
+            </span>
+        );
+    }
+
+    return (
+        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
+            Member
+        </span>
+    );
+}
+
 function tanggal(value) {
     if (! value) {
         return '-';
@@ -157,19 +174,20 @@ function RincianPembagianPoint({ pembagian }) {
                 <ul className="mt-2 space-y-1">
                     {rincian.map((baris, index) => {
                         const penerima = baris.peran === 'penerima';
+                        const tamu = baris.peran === 'tamu';
 
                         return (
                             <li
                                 key={`${baris.kode_user ?? baris.nama}-${index}`}
-                                className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1.5 text-[11px] ring-1 ring-sky-100"
+                                className={`flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[11px] ring-1 ${tamu ? 'bg-amber-50/60 ring-amber-200' : 'bg-white ring-sky-100'}`}
                             >
                                 <span className="min-w-0 truncate font-semibold text-slate-700">
                                     {baris.nama}
                                     {baris.kode_user && (
                                         <span className="ml-1 text-[9px] font-medium text-slate-400">{baris.kode_user}</span>
                                     )}
-                                    <span className={`ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold uppercase ${penerima ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
-                                        {penerima ? 'Penerima' : 'Membayar'}
+                                    <span className={`ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold uppercase ${tamu ? 'bg-amber-100 text-amber-800' : penerima ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
+                                        {tamu ? 'Tamu' : penerima ? 'Penerima' : 'Membayar'}
                                     </span>
                                 </span>
                                 <span className={`shrink-0 font-black ${baris.jumlah >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
@@ -210,7 +228,11 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
     };
 
     const setujui = (scan) => {
-        if (! window.confirm(`Setujui ${scan.points} point untuk ${scan.pemenang ?? 'pemenang'}? Point akan langsung masuk ke akun pemenang.`)) {
+        const pesanTamu = scan.is_tamu || scan.tipe_pemenang === 'tamu'
+            ? `Setujui kemenangan tamu ${scan.pemenang ?? 'Tamu'} (${scan.points} point)? Tamu tidak memiliki akun sehingga saldo pemain tidak berubah.`
+            : `Setujui ${scan.points} point untuk ${scan.pemenang ?? 'pemenang'}? Point akan langsung masuk ke akun pemenang.`;
+
+        if (! window.confirm(pesanTamu)) {
             return;
         }
 
@@ -314,7 +336,10 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                         </div>
                     ) : (
                         scans.data.map((scan) => (
-                            <div key={scan.id} className="overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-sm">
+                            <div
+                                key={scan.id}
+                                className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${scan.is_tamu || scan.tipe_pemenang === 'tamu' ? 'border-amber-300 ring-1 ring-amber-200/70' : 'border-emerald-100'}`}
+                            >
                                 <div className="flex flex-col gap-4 p-4 sm:flex-row">
                                     {scan.image_url ? (
                                         <a href={scan.image_url} target="_blank" rel="noreferrer" className="shrink-0">
@@ -333,10 +358,13 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <p className="text-sm font-bold text-slate-800">{scan.pemenang ?? scan.pengguna ?? '-'}</p>
+                                            {badgePemain(scan)}
                                             {badge(scan.status)}
-                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                                                {scan.kode_pemenang ?? scan.kode_pengguna ?? '-'}
-                                            </span>
+                                            {scan.kode_pemenang && (
+                                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                    {scan.kode_pemenang}
+                                                </span>
+                                            )}
                                         </div>
 
                                         <p className="mt-0.5 text-xs text-slate-500">
@@ -471,8 +499,9 @@ export default function Index({ scans, riwayat = [], ringkasan = {}, vanues = []
                             {riwayat.map((scan) => (
                                 <div key={scan.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                                     <div className="min-w-0">
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            {scan.pemenang ?? scan.pengguna ?? '-'} · {scan.points} point
+                                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
+                                            <span>{scan.pemenang ?? scan.pengguna ?? '-'} · {scan.points} point</span>
+                                            {badgePemain(scan)}
                                         </p>
                                         <p className="text-[11px] text-slate-500">
                                             {scan.aturan?.nama || 'Aturan tidak diketahui'} · {scan.kode_booking || 'Tanpa kode booking'} · {tanggal(scan.diproses_at ?? scan.dikirim_at)}

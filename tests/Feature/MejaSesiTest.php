@@ -377,11 +377,12 @@ class MejaSesiTest extends TestCase
             'concealed' => true,
         ])->assertOk()->json();
 
+        $meja->update(['dealer_kursi' => 2]);
         $sesiAwal = MejaSesi::query()->findOrFail($pertama['sesi']['id']);
 
         $this->deleteJson("/meja/{$meja->id}/sesi")
             ->assertOk()
-            ->assertJsonPath('message', 'Riwayat hand meja dikosongkan.')
+            ->assertJsonPath('message', 'Sesi main selesai. Riwayat hand disembunyikan dan susunan meja dikosongkan.')
             ->assertJsonPath('sesi', null);
 
         $sesiAwal->refresh();
@@ -389,6 +390,9 @@ class MejaSesiTest extends TestCase
         $this->assertNotNull($sesiAwal->selesai_pada);
         $this->assertDatabaseCount('meja_sesi', 1);
         $this->assertDatabaseCount('meja_sesi_hands', 1);
+        $this->assertDatabaseCount('meja_pemains', 0);
+        $meja->refresh();
+        $this->assertNull($meja->dealer_kursi);
 
         $this->get('/meja?meja=MJ-01')
             ->assertOk()
@@ -396,6 +400,8 @@ class MejaSesiTest extends TestCase
                 ->component('User/Meja')
                 ->where('sesiMeja', null)
             );
+
+        $this->buatPemain($meja, 2, 'Andi Mahjong');
 
         $kedua = $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
             'kursi' => 2,
@@ -410,6 +416,19 @@ class MejaSesiTest extends TestCase
         $this->assertSame(2, MejaSesiHand::query()->count());
         $this->assertSame(1, MejaSesiHand::query()->where('meja_sesi_id', $pertama['sesi']['id'])->count());
         $this->assertSame(1, MejaSesiHand::query()->where('meja_sesi_id', $kedua['sesi']['id'])->count());
+    }
+
+    public function test_selesai_main_dari_halaman_mengembalikan_redirect_dengan_pesan(): void
+    {
+        $meja = $this->buatMeja();
+        $this->buatPemain($meja, 1, 'Andi Mahjong');
+
+        $this->from('/meja?meja=MJ-01')
+            ->delete("/meja/{$meja->id}/sesi")
+            ->assertRedirect('/meja?meja=MJ-01')
+            ->assertSessionHas('success', 'Sesi main selesai. Riwayat hand disembunyikan dan susunan meja dikosongkan.');
+
+        $this->assertDatabaseCount('meja_pemains', 0);
     }
 
     public function test_simpan_hand_menolak_data_tidak_valid_tanpa_membuat_sesi(): void

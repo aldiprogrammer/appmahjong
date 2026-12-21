@@ -127,4 +127,49 @@ class FullyConcealedSelfDrawFaanTest extends TestCase
         $this->assertNotContains('Menang Tertutup Tarik Sendiri', array_column($hanyaTertutup['details'], 'nama_faan'));
         $this->assertNotContains('Menang Tertutup Tarik Sendiri', array_column($hanyaTarikSendiri['details'], 'nama_faan'));
     }
+
+    public function test_tujuh_pasang_tarik_sendiri_menggantikan_concealed_hand_dan_self_draw(): void
+    {
+        $aturan = Aturanmahjong::query()->create([
+            'kode' => 'AM-SEVEN-PAIRS-FULLY',
+            'nama_aturan' => 'HK New 18 tanpa pangkat',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+        $kategori = Kategorifaan::query()->create(['nama' => 'Cara Menang']);
+        Aturandasarfaan::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'minimal_faan' => 0,
+            'batas_faan' => 13,
+            'hitung_kelipatan' => false,
+        ]);
+
+        $menangTertutup = ['grup' => 'menang', 'kunci' => 'tertutup', 'opsi' => []];
+        $menangTarikSendiri = ['grup' => 'menang', 'kunci' => 'tarik_sendiri', 'opsi' => []];
+        $bentukTujuhPasang = ['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'seven-pairs']];
+
+        $this->faan('concealed hand', 'Semua di tangan', 2, [$menangTertutup], [], $aturan->id, $kategori->id);
+        $this->faan('self draw', 'Tarik sendiri', 1, [$menangTarikSendiri], [], $aturan->id, $kategori->id);
+        $this->faan(AturanFaanService::KUNCI_FULLY_CONCEALED, 'Menang Tertutup Tarik Sendiri', 3, [$menangTertutup, $menangTarikSendiri], ['concealed hand', 'self draw'], $aturan->id, $kategori->id);
+        $this->faan('seven pairs', 'Tujuh pasang', 4, [$bentukTujuhPasang], [], $aturan->id, $kategori->id);
+
+        $kombinasi = app(MahjongCombinationService::class);
+        $kombinasi->gunakanAturan($aturan);
+
+        $tiles = ['w1', 'w1', 'w2', 'w2', 'w3', 'w3', 'w4', 'w4', 't5', 't5', 't6', 't6', 'b9', 'b9'];
+        $hasil = $kombinasi->analisa($tiles, MahjongCombinationService::MODE_HK, [
+            'seat_wind' => 'z4',
+            'round_wind' => 'z1',
+            'concealed' => true,
+            'self_draw' => true,
+        ]);
+
+        $namaFaan = array_column($hasil['faan_details'], 'nama_faan');
+        $this->assertTrue($hasil['is_winning_hand']);
+        $this->assertContains('Tujuh pasang', $namaFaan);
+        $this->assertContains('Menang Tertutup Tarik Sendiri', $namaFaan);
+        $this->assertNotContains('Semua di tangan', $namaFaan);
+        $this->assertNotContains('Tarik sendiri', $namaFaan);
+        $this->assertSame(7, (int) $hasil['faan']);
+    }
 }

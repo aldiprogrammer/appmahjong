@@ -36,6 +36,26 @@
     }
 }
 
+@keyframes perayaan-kilau {
+    0%,
+    100% {
+        opacity: 0;
+    }
+
+    18%,
+    62% {
+        opacity: 1;
+    }
+
+    82% {
+        opacity: 0;
+    }
+}
+
+.perayaan-kilau {
+    animation: perayaan-kilau 3.6s ease-out forwards;
+}
+
 @keyframes pin-shake {
     0%,
     100% {
