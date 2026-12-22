@@ -701,7 +701,7 @@ export default function Meja({
         <>
             <Head title="Meja" />
 
-            <header className="relative overflow-hidden rounded-b-[2.25rem] bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 pb-16 pt-7 text-white shadow-lg shadow-emerald-950/20">
+            <header className="relative overflow-hidden rounded-b-[2.25rem] bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 px-5 pb-16 pt-7 text-white shadow-lg shadow-emerald-950/20 lg:px-10 lg:pb-20 lg:pt-8">
                 <div
                     className="pointer-events-none absolute inset-0 opacity-[0.08]"
                     style={{
@@ -763,10 +763,10 @@ export default function Meja({
                 </div>
             </header>
 
-            <main className="relative -mt-10 space-y-4 px-5 pb-32 sm:pb-28">
+            <main className="relative -mt-10 space-y-4 px-5 pb-32 sm:pb-28 lg:grid lg:grid-cols-2 lg:gap-5 lg:space-y-0 lg:px-10 lg:pb-12">
                 {(flash?.success || flash?.success_panggilan || flash?.error) && (
                     <div
-                        className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-sm ${
+                        className={`flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-sm lg:col-span-2 ${
                             flash?.error
                                 ? 'border-rose-200 bg-white text-rose-700'
                                 : 'border-emerald-200 bg-white text-emerald-800'
@@ -779,7 +779,7 @@ export default function Meja({
                 )}
 
                 {daftarMeja.length > 1 && (
-                    <section>
+                    <section className="lg:col-span-2">
                         <div className="mb-2 flex items-center justify-between">
                             <h2 className="text-xs font-bold text-slate-700">Pilih Meja</h2>
                             <span className="text-[10px] text-slate-400">{daftarMeja.length} meja</span>
@@ -811,7 +811,7 @@ export default function Meja({
                 )}
 
                 {mejaTerpilih && (
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 lg:col-span-2">
                         <Link
                             href={pesan_url || `/pesan?meja=${encodeURIComponent(mejaTerpilih.kode_meja)}`}
                             className="group flex flex-col items-center gap-1.5 rounded-2xl border border-emerald-100 bg-white px-1.5 py-2.5 text-center shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md active:scale-95"
@@ -1109,7 +1109,7 @@ export default function Meja({
                 )}
 
                 {!pengguna && (
-                    <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                    <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm lg:col-span-2">
                         <p className="text-sm font-bold text-slate-800">Masuk untuk ikut main</p>
                         <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                             Daftar akun atau masuk dengan nomor WhatsApp dan email yang terdaftar.
@@ -1131,10 +1131,10 @@ export default function Meja({
                     </div>
                 )}
 
-                <p className="pt-2 text-center text-[11px] text-slate-400">
+                <p className="pt-2 text-center text-[11px] text-slate-400 lg:col-span-2">
                     Hanya untuk hitung poin, bukan judi.
                 </p>
-                <p className="text-center text-[11px] text-slate-400">
+                <p className="text-center text-[11px] text-slate-400 lg:col-span-2">
                     Mahjong Medan &middot; Booking mudah, main nyaman
                 </p>
             </main>

@@ -293,7 +293,7 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
         <>
             <Head title="Home" />
 
-            <header className="relative overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 px-5 pb-20 pt-6 text-white">
+            <header className="relative overflow-hidden rounded-b-[2rem] bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 px-5 pb-20 pt-6 text-white lg:rounded-b-[2.5rem] lg:px-10 lg:pb-24 lg:pt-8">
                 <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/10" />
                 <div className="pointer-events-none absolute -bottom-20 -left-12 h-48 w-48 rounded-full bg-emerald-300/20" />
 
@@ -341,9 +341,9 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
                 </div>
             </header>
 
-            <div className="relative -mt-12 space-y-6 px-5 pb-8">
+            <div className="relative -mt-12 space-y-6 px-5 pb-8 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0 lg:px-10 lg:pb-12">
                 {flash?.success && (
-                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800 shadow-sm">
+                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800 shadow-sm lg:col-span-2">
                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.4} stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -354,7 +354,7 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
                 )}
 
                 {panggilStaffBaruSaja && (
-                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800 shadow-sm">
+                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800 shadow-sm lg:col-span-2">
                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.4} stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
@@ -384,7 +384,7 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
                 )}
 
                 {!pengguna && (
-                    <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                    <div className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm lg:col-span-2">
                         <p className="text-sm font-bold text-slate-800">Masuk untuk mulai booking</p>
                         <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                             Daftar akun atau masuk dengan nomor WhatsApp dan email yang terdaftar.
@@ -734,7 +734,7 @@ export default function Home({ pengguna, hargas, vanues = [], mejasPanggilStaff 
                     </div>
                 </section>
 
-                <p className="pt-2 text-center text-[11px] text-slate-400">
+                <p className="pt-2 text-center text-[11px] text-slate-400 lg:col-span-2">
                     Mahjong Medan &middot; Booking mudah, main nyaman
                 </p>
             </div>

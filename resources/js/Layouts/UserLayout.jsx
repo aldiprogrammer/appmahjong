@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import NotifikasiPengguna from '../Components/NotifikasiPengguna';
+import ScanMejaButton from './ScanMejaButton';
 
 function HomeIcon({ className = 'h-5 w-5' }) {
     return (
@@ -66,48 +67,31 @@ const menus = [
     { name: 'Profil', href: '/profil', icon: ProfilIcon },
 ];
 
+const menuLengkap = [...menus.slice(0, 3), null, ...menus.slice(3)];
+
 export default function UserLayout({ children }) {
     const { url } = usePage();
     const path = url.split('?')[0];
     const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
 
     return (
-        <div className="min-h-screen bg-emerald-950/95 sm:bg-[#e8f4ed] sm:py-6">
-            <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-[#f6faf7] shadow-2xl sm:min-h-[calc(100vh-3rem)] sm:rounded-[2rem] sm:border sm:border-emerald-100">
-                <div className="sticky top-0 z-30 flex h-0 justify-end pr-4">
-                    <div className="pointer-events-auto mt-3">
-                        <NotifikasiPengguna />
+        <div className="min-h-screen bg-emerald-950/95 sm:bg-[#e8f4ed] sm:py-6 lg:bg-[#e8f4ed] lg:py-0">
+            <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-[#f6faf7] shadow-2xl sm:min-h-[calc(100vh-3rem)] sm:rounded-[2rem] sm:border sm:border-emerald-100 lg:mx-0 lg:min-h-screen lg:max-w-none lg:flex-row lg:rounded-none lg:border-0 lg:shadow-none">
+                <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-emerald-100 lg:bg-white">
+                    <div className="flex items-center gap-3 px-5 py-5">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-lg shadow-emerald-600/30">
+                            <MejaIcon className="h-5 w-5" />
+                        </span>
+                        <div className="leading-tight">
+                            <p className="text-sm font-black tracking-tight text-slate-800">Mahjong</p>
+                            <p className="text-[11px] font-medium text-slate-400">Area Pemain</p>
+                        </div>
                     </div>
-                </div>
 
-                <main className="flex-1">{children}</main>
-
-                <nav className="sticky bottom-0 z-40 border-t border-emerald-100/70 bg-white/95 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_30px_-18px_rgba(6,78,59,0.28)] backdrop-blur-md sm:rounded-b-[2rem]">
-                    <div className="grid grid-cols-7 items-end gap-0.5">
-                        {[...menus.slice(0, 3), null, ...menus.slice(3)].map((menu) => {
+                    <nav className="flex flex-1 flex-col gap-1 px-3 pb-5">
+                        {menuLengkap.map((menu) => {
                             if (menu === null) {
-                                const activeMeja = isActive('/meja');
-
-                                return (
-                                    <Link
-                                        key="meja-tengah"
-                                        href="/meja"
-                                        className="group relative -mt-6 flex flex-col items-center gap-1 active:scale-95"
-                                    >
-                                        <span
-                                            className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl ring-4 ring-[#f6faf7] transition duration-200 group-hover:scale-105 ${
-                                                activeMeja
-                                                    ? 'bg-gradient-to-br from-emerald-500 to-emerald-700 shadow-emerald-600/45'
-                                                    : 'bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-emerald-600/35'
-                                            }`}
-                                        >
-                                            <MejaIcon className="h-6 w-6" />
-                                        </span>
-                                        <span className="text-[10px] font-semibold leading-none tracking-wide text-emerald-700">
-                                            Meja
-                                        </span>
-                                    </Link>
-                                );
+                                return <div key="main-sidebar" className="my-1"><ScanMejaButton tampilan="sidebar" /></div>;
                             }
 
                             const Icon = menu.icon;
@@ -117,24 +101,72 @@ export default function UserLayout({ children }) {
                                 <Link
                                     key={menu.name}
                                     href={menu.href}
-                                    className={`group relative flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-[9px] font-semibold transition-all duration-200 active:scale-95 ${active ? 'text-emerald-700' : 'text-slate-400 hover:text-emerald-600'
-                                        }`}
+                                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${
+                                        active
+                                            ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/25'
+                                            : 'text-slate-500 hover:bg-emerald-50 hover:text-emerald-700'
+                                    }`}
                                 >
                                     <span
-                                        className={`relative flex h-9 w-9 items-center justify-center rounded-2xl transition-all duration-200 ${active
-                                                ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/35'
-                                                : 'text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600'
-                                            }`}
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                            active ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-600'
+                                        }`}
                                     >
-                                        <Icon className={`h-5 w-5 transition-transform duration-200 ${active ? 'scale-110' : ''}`} />
+                                        <Icon className="h-5 w-5" />
                                     </span>
-                                    <span className="leading-none tracking-wide">{menu.name}</span>
-                                    {active && <span className="h-1 w-1 rounded-full bg-emerald-500" />}
+                                    <span>{menu.name}</span>
                                 </Link>
                             );
                         })}
+                    </nav>
+                </aside>
+
+                <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:min-h-0">
+                    <div className="sticky top-0 z-30 flex h-0 justify-end pr-4 lg:hidden">
+                        <div className="pointer-events-auto mt-3">
+                            <NotifikasiPengguna />
+                        </div>
                     </div>
-                </nav>
+
+                    <div className="sticky top-0 z-30 hidden h-14 items-center justify-end border-b border-emerald-100/70 bg-[#f6faf7]/90 px-6 backdrop-blur-md lg:flex">
+                        <NotifikasiPengguna />
+                    </div>
+
+                    <main className="flex-1 lg:mx-auto lg:w-full lg:max-w-5xl">{children}</main>
+
+                    <nav className="sticky bottom-0 z-40 border-t border-emerald-100/70 bg-white/95 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_30px_-18px_rgba(6,78,59,0.28)] backdrop-blur-md sm:rounded-b-[2rem] lg:hidden">
+                        <div className="grid grid-cols-7 items-end gap-0.5">
+                            {menuLengkap.map((menu) => {
+                                if (menu === null) {
+                                    return <ScanMejaButton key="main-tengah" />;
+                                }
+
+                                const Icon = menu.icon;
+                                const active = isActive(menu.href);
+
+                                return (
+                                    <Link
+                                        key={menu.name}
+                                        href={menu.href}
+                                        className={`group relative flex flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-[9px] font-semibold transition-all duration-200 active:scale-95 ${active ? 'text-emerald-700' : 'text-slate-400 hover:text-emerald-600'
+                                            }`}
+                                    >
+                                        <span
+                                            className={`relative flex h-9 w-9 items-center justify-center rounded-2xl transition-all duration-200 ${active
+                                                    ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/35'
+                                                    : 'text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600'
+                                                }`}
+                                        >
+                                            <Icon className={`h-5 w-5 transition-transform duration-200 ${active ? 'scale-110' : ''}`} />
+                                        </span>
+                                        <span className="leading-none tracking-wide">{menu.name}</span>
+                                        {active && <span className="h-1 w-1 rounded-full bg-emerald-500" />}
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </nav>
+                </div>
             </div>
         </div>
     );
