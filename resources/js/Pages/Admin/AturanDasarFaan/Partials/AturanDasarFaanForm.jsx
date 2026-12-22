@@ -20,9 +20,8 @@ export default function AturanDasarFaanForm({
     const pangkat = Math.max(1, Number(data.pangkat) || 1);
     const batasFaan = Math.max(0, Number(data.batas_faan) || 0);
     const hitungPoint = (faan) => Math.round(poinDasar * (pangkat ** Math.max(0, faan - faanDasar)));
-    const contohFaan = [...new Set([faanDasar, faanDasar + 1, faanDasar + 2, batasFaan])]
-        .filter((faan) => faan >= 0 && faan <= Math.max(faanDasar + 2, batasFaan))
-        .sort((a, b) => a - b);
+    // Tampilkan seluruh faan dari 0 sampai batas faan, bukan hanya sebagian contoh.
+    const daftarFaan = Array.from({ length: batasFaan + 1 }, (_, index) => index);
 
     return (
         <form onSubmit={onSubmit} className="space-y-5">
@@ -306,8 +305,8 @@ export default function AturanDasarFaanForm({
                         <p className="text-xs font-semibold text-slate-700">
                             Rumus: poin = {poinDasar} × {pangkat}^(faan − {faanDasar})
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                            {contohFaan.map((faan) => (
+                        <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
+                            {daftarFaan.map((faan) => (
                                 <span key={faan} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-100">
                                     {faan} faan
                                     <span className="text-emerald-400">→</span>
@@ -316,7 +315,7 @@ export default function AturanDasarFaanForm({
                             ))}
                         </div>
                         <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                            Contoh: {faanDasar} faan = {hitungPoint(faanDasar)} point, {faanDasar + 1} faan = {hitungPoint(faanDasar + 1)} point, dan seterusnya sampai batas faan.
+                            Menampilkan semua faan dari 0 sampai {batasFaan} faan ({daftarFaan.length} baris).
                         </p>
                     </div>
                 </div>
