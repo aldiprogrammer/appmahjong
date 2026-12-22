@@ -3399,10 +3399,16 @@ class MahjongCombinationService
             $cocokAturan[$kode] = $aturan;
         }
         // Aturan yang digantikan oleh aturan lain tidak dipakai duplikat.
+        // Daftar `menggantikan` milik aturan yang sudah digantikan tidak ikut
+        // dipakai, supaya aturan pengganti (mis. Tujuh pasang) bisa
+        // mengembalikan faan yang tadinya dicoret oleh aturan tersebut
+        // (mis. Tarik sendiri dari Menang Tertutup Tarik Sendiri).
         $diganti = [];
-        foreach ($cocokAturan as $aturan) {
+        foreach ($this->kodePrimer(array_keys($cocokAturan)) as $kode) {
+            $aturan = $this->aturanFaan->aturan((string) $kode);
+
             foreach ((array) ($aturan['menggantikan'] ?? []) as $kodeDiganti) {
-                $diganti[$kodeDiganti] = true;
+                $diganti[(string) $kodeDiganti] = true;
             }
         }
         foreach (array_keys($cocokAturan) as $kode) {
@@ -3507,7 +3513,7 @@ class MahjongCombinationService
         }
 
         $diganti = [];
-        foreach (array_keys($cocokKode) as $kode) {
+        foreach ($this->kodePrimer(array_keys($cocokKode)) as $kode) {
             $aturan = $this->aturanFaan->aturan((string) $kode);
 
             foreach ((array) ($aturan['menggantikan'] ?? []) as $kodeDiganti) {
@@ -3525,6 +3531,43 @@ class MahjongCombinationService
         }
 
         return $details;
+    }
+
+    /**
+     * Kode aturan yang tidak digantikan oleh aturan lain di antara kandidat.
+     *
+     * Hanya aturan primer yang daftar `menggantikan`-nya dipakai, sehingga
+     * aturan yang sudah dicoret tidak lagi mencoret aturan lain.
+     *
+     * @param  array<int, string>  $kodeCocok
+     * @return array<int, string>
+     */
+    private function kodePrimer(array $kodeCocok): array
+    {
+        $cocok = [];
+        foreach ($kodeCocok as $kode) {
+            $cocok[(string) $kode] = true;
+        }
+
+        $digantikan = [];
+        foreach (array_keys($cocok) as $kode) {
+            $aturan = $this->aturanFaan->aturan((string) $kode);
+
+            foreach ((array) ($aturan['menggantikan'] ?? []) as $kodeDiganti) {
+                $kodeDiganti = (string) $kodeDiganti;
+
+                if ($kodeDiganti !== (string) $kode && isset($cocok[$kodeDiganti])) {
+                    $digantikan[$kodeDiganti] = true;
+                }
+            }
+        }
+
+        $primer = array_values(array_filter(
+            array_keys($cocok),
+            fn (string $kode): bool => ! isset($digantikan[$kode]),
+        ));
+
+        return $primer === [] ? array_keys($cocok) : $primer;
     }
 
     /**
