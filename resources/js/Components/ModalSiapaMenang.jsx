@@ -7,6 +7,111 @@ const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emeral
 
 const ARAH_KURSI = ['Utara', 'Barat', 'Timur', 'Selatan'];
 
+const KONDISI_AWAL = {
+    threeConcealedPungs: false,
+    singleWait: false,
+    fullyExposed: false,
+    lastTile: false,
+    robbingKong: false,
+    kongReplacement: false,
+    doubleKong: false,
+    bonusReplacement: false,
+    heavenly: false,
+    earthly: false,
+    blessing: false,
+};
+
+const KUNCI_KONDISI_SERVER = {
+    threeConcealedPungs: 'three_concealed_pungs',
+    singleWait: 'single_wait',
+    fullyExposed: 'fully_exposed',
+    lastTile: 'last_tile',
+    robbingKong: 'robbing_kong',
+    kongReplacement: 'kong_replacement',
+    doubleKong: 'double_kong',
+    bonusReplacement: 'bonus_replacement',
+    heavenly: 'heavenly',
+    earthly: 'earthly',
+    blessing: 'blessing',
+};
+
+const kondisiDiizinkan = (key, kondisi, { dealer = false } = {}) => {
+    const selfDraw = Boolean(kondisi.selfDraw);
+
+    if (key === 'robbingKong' || key === 'fullyExposed') {
+        return ! selfDraw;
+    }
+
+    if (key === 'kongReplacement' || key === 'doubleKong' || key === 'bonusReplacement') {
+        return selfDraw;
+    }
+
+    if (key === 'heavenly') {
+        return selfDraw && dealer;
+    }
+
+    if (key === 'earthly') {
+        return selfDraw && ! dealer;
+    }
+
+    if (key === 'blessing') {
+        return ! selfDraw && ! dealer;
+    }
+
+    return true;
+};
+
+const KONDISI_DIKECUALIKAN = new Set(['selfDraw', 'concealed', 'noFlowers']);
+
+const hitungJumlahPong = (jumlahKartu) => Object.entries(jumlahKartu).filter(([code, jumlah]) => (
+    code !== 'j'
+    && code?.[0] !== 'f'
+    && jumlah >= 3
+)).length;
+
+const normalisasiKondisi = (kondisi) => {
+    const hasil = { ...kondisi };
+
+    if (hasil.doubleKong) {
+        hasil.kongReplacement = false;
+    }
+
+    if (hasil.heavenly || hasil.earthly || hasil.blessing) {
+        hasil.kongReplacement = false;
+        hasil.doubleKong = false;
+        hasil.bonusReplacement = false;
+        hasil.earthly = hasil.earthly && ! hasil.blessing;
+        hasil.heavenly = hasil.heavenly && ! hasil.earthly && ! hasil.blessing;
+    }
+
+    return hasil;
+};
+
+const sumberDariKondisi = (kondisi, sumberSekarang) => {
+    if (kondisi.blessing) {
+        return 'makan_buangan';
+    }
+
+    if (kondisi.kongReplacement || kondisi.doubleKong || kondisi.bonusReplacement || kondisi.heavenly || kondisi.earthly) {
+        return 'tarik_sendiri';
+    }
+
+    return sumberSekarang;
+};
+
+const kondisiDariServer = (kondisiServer) => {
+    if (! kondisiServer || typeof kondisiServer !== 'object') {
+        return { ...KONDISI_AWAL };
+    }
+
+    return normalisasiKondisi(Object.fromEntries(
+        Object.entries(KUNCI_KONDISI_SERVER).map(([kunciLokal, kunciServer]) => [
+            kunciLokal,
+            Boolean(kondisiServer[kunciServer]),
+        ]),
+    ));
+};
+
 export const LABEL_KARTU = {
     w1: '1 Wan', w2: '2 Wan', w3: '3 Wan', w4: '4 Wan', w5: '5 Wan', w6: '6 Wan', w7: '7 Wan', w8: '8 Wan', w9: '9 Wan',
     t1: '1 Tong', t2: '2 Tong', t3: '3 Tong', t4: '4 Tong', t5: '5 Tong', t6: '6 Tong', t7: '7 Tong', t8: '8 Tong', t9: '9 Tong',
@@ -205,11 +310,12 @@ export function KartuMahjong({ code, label, onClick, ringkas = false, terpilih =
     );
 }
 
-export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSelesai, riwayatHand = [] }) {
+export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSelesai, riwayatHand = [], kondisiTangan = [] }) {
     const [langkah, setLangkah] = useState('pemenang');
     const [kursiDipilih, setKursiDipilih] = useState(null);
     const [sumberKemenangan, setSumberKemenangan] = useState('tarik_sendiri');
     const [kursiPembuang, setKursiPembuang] = useState(null);
+    const [kondisi, setKondisi] = useState(() => ({ ...KONDISI_AWAL }));
     const [tiles, setTiles] = useState([]);
     const [modeInput, setModeInput] = useState('manual');
     const [kategoriAktif, setKategoriAktif] = useState('angka');
@@ -260,6 +366,11 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         return hasilJumlah;
     }, {}), [tiles]);
 
+    const jumlahPong = useMemo(() => hitungJumlahPong(jumlahKartu), [jumlahKartu]);
+
+    const daftarKondisi = useMemo(() => (Array.isArray(kondisiTangan) ? kondisiTangan : [])
+        .filter((item) => item && ! KONDISI_DIKECUALIKAN.has(item.key)), [kondisiTangan]);
+
     useEffect(() => {
         if (!open) {
             return undefined;
@@ -269,6 +380,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         setKursiDipilih(null);
         setSumberKemenangan('tarik_sendiri');
         setKursiPembuang(null);
+        setKondisi({ ...KONDISI_AWAL });
         setTiles([]);
         setModeInput('manual');
         setKategoriAktif('angka');
@@ -312,6 +424,18 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         }
     }, []);
 
+    useEffect(() => {
+        if (!open || jumlahPong >= 3) {
+            return;
+        }
+
+        setKondisi((sebelumnya) => (
+            sebelumnya.threeConcealedPungs
+                ? { ...sebelumnya, threeConcealedPungs: false }
+                : sebelumnya
+        ));
+    }, [open, jumlahPong]);
+
     if (!open || typeof document === 'undefined') {
         return null;
     }
@@ -330,16 +454,70 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
             : {}),
     });
 
+    const payloadKondisiKhusus = () => ({
+        three_concealed_pungs: Boolean(kondisi.threeConcealedPungs),
+        single_wait: Boolean(kondisi.singleWait),
+        fully_exposed: Boolean(kondisi.fullyExposed),
+        last_tile: Boolean(kondisi.lastTile),
+        robbing_kong: Boolean(kondisi.robbingKong),
+        kong_replacement: Boolean(kondisi.kongReplacement),
+        double_kong: Boolean(kondisi.doubleKong),
+        bonus_replacement: Boolean(kondisi.bonusReplacement),
+        heavenly: Boolean(kondisi.heavenly),
+        earthly: Boolean(kondisi.earthly),
+        blessing: Boolean(kondisi.blessing),
+    });
+
+    const toggleKondisi = (key) => {
+        if (key === 'threeConcealedPungs' && jumlahPong < 3) {
+            setGalat(`Kondisi 3 Pong Tertutup membutuhkan minimal 3 pong pada susunan ubin. Saat ini baru ${jumlahPong} pong.`);
+
+            return;
+        }
+
+        const kondisiBaru = normalisasiKondisi({ ...kondisi, [key]: ! kondisi[key] });
+        const sumberBaru = sumberDariKondisi(kondisiBaru, sumberKemenangan);
+
+        setKondisi(kondisiBaru);
+
+        if (sumberBaru !== sumberKemenangan) {
+            setSumberKemenangan(sumberBaru);
+
+            if (sumberBaru === 'tarik_sendiri') {
+                setKursiPembuang(null);
+            }
+        }
+
+        setGalat('');
+    };
+
     const pilihPemenang = (item) => {
         setKursiDipilih(item.kursi);
         setSumberKemenangan('tarik_sendiri');
         setKursiPembuang(null);
+        setKondisi({ ...KONDISI_AWAL });
         setLangkah('sumber');
         setGalat('');
     };
 
     const pilihSumber = (sumber) => {
         setSumberKemenangan(sumber);
+
+        setKondisi((sebelumnya) => {
+            const baru = { ...sebelumnya };
+
+            if (sumber === 'tarik_sendiri') {
+                baru.blessing = false;
+            } else {
+                baru.heavenly = false;
+                baru.earthly = false;
+                baru.kongReplacement = false;
+                baru.doubleKong = false;
+                baru.bonusReplacement = false;
+            }
+
+            return normalisasiKondisi(baru);
+        });
 
         if (sumber === 'tarik_sendiri') {
             setKursiPembuang(null);
@@ -456,6 +634,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                 tiles,
                 concealed,
                 ...payloadSumberKemenangan(),
+                ...payloadKondisiKhusus(),
             }),
         });
         const data = await bacaJson(response);
@@ -479,6 +658,10 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         setJenisBukaan(data.concealed ? 'concealed' : 'exposed');
         setSumberKemenangan(sumber);
 
+        if (data.kondisi_khusus) {
+            setKondisi(kondisiDariServer(data.kondisi_khusus));
+        }
+
         if (sumber === 'makan_buangan' && data.id_pembuang != null) {
             const pembuang = pemainDuduk.find((item) => item.pengguna_id != null
                 && String(item.pengguna_id) === String(data.id_pembuang));
@@ -494,6 +677,10 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
 
     const lanjutKePerhitungan = async () => {
         if (kursiDipilih === null || tiles.length === 0) {
+            return;
+        }
+
+        if (! validasiSumberKemenangan()) {
             return;
         }
 
@@ -515,6 +702,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                     kursi: kursiDipilih,
                     tiles,
                     ...payloadSumberKemenangan(),
+                    ...payloadKondisiKhusus(),
                 }),
             });
             const data = await bacaJson(response);
@@ -617,6 +805,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                     ...(hasil.sumber_kemenangan === 'makan_buangan' && hasil.id_pembuang
                         ? { id_pembuang: String(hasil.id_pembuang) }
                         : {}),
+                    ...payloadKondisiKhusus(),
                 }),
             });
             const data = await bacaJson(response);
@@ -649,10 +838,15 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         ? String(hasil.id_pembuang)
         : null;
     const idPembuangDipilih = sumberKemenangan === 'makan_buangan' ? (idPembuangTerpilih ?? null) : null;
+    const kondisiHasil = hasil?.kondisi_khusus ?? null;
+    const kondisiBerubah = Boolean(hasil) && Object.entries(KUNCI_KONDISI_SERVER).some(
+        ([kunciLokal, kunciServer]) => Boolean(kondisi[kunciLokal]) !== Boolean(kondisiHasil?.[kunciServer]),
+    );
     const adaPerubahanHasil = Boolean(hasil) && (
         bukaanTampil !== bukaanHasil
         || sumberKemenangan !== sumberHasil
         || idPembuangDipilih !== idPembuangHasil
+        || kondisiBerubah
     );
 
     const judulLangkah = {
@@ -662,6 +856,77 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
         bukaan: 'Ada Pong/Chi/Kong yang sudah dibuka di meja?',
         hasil: 'Total Faan',
     }[langkah];
+
+    const renderKondisiSpesial = () => {
+        if (daftarKondisi.length === 0) {
+            return null;
+        }
+
+        return (
+            <div className="mt-3">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <p className="text-[9px] font-black uppercase tracking-wide text-slate-400">
+                        Kejadian Spesial / Kondisi Menang
+                    </p>
+                    <span className="text-[9px] font-medium text-slate-400">Opsional</span>
+                </div>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                    {daftarKondisi
+                        .filter((item) => kondisiDiizinkan(item.key, {
+                            ...kondisi,
+                            selfDraw: sumberKemenangan === 'tarik_sendiri',
+                        }, { dealer: Boolean(pemainTerpilih?.dealer) }))
+                        .map((item) => {
+                        const aktif = Boolean(kondisi[item.key]);
+                        const pongKurang = item.key === 'threeConcealedPungs' && jumlahPong < 3;
+                        const penjelasanPong = `Kondisi 3 Pong Tertutup membutuhkan minimal 3 pong pada susunan ubin. Saat ini baru ${jumlahPong} pong.`;
+
+                        return (
+                            <button
+                                key={item.key}
+                                type="button"
+                                onClick={() => toggleKondisi(item.key)}
+                                aria-pressed={aktif}
+                                disabled={memprosesHitung || memprosesSimpan || pongKurang}
+                                title={pongKurang ? penjelasanPong : undefined}
+                                className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${fokus} ${pongKurang
+                                    ? 'border-amber-200 bg-amber-50/60'
+                                    : aktif
+                                        ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                        : 'border-slate-200 bg-white hover:border-emerald-200'
+                                    }`}
+                            >
+                                <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${aktif
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-slate-300 bg-white text-transparent'
+                                    }`}>
+                                    <CheckIcon className="h-3 w-3" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold leading-snug text-slate-700">{item.label}</span>
+                                        {Number(item.faan) > 0 && (
+                                            <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-black tabular-nums text-slate-600">
+                                                +{item.faan}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {item.hint && (
+                                        <span className="mt-0.5 block text-[9px] leading-snug text-slate-500">{item.hint}</span>
+                                    )}
+                                    {pongKurang && (
+                                        <span className="mt-1 block text-[9px] font-semibold leading-snug text-amber-700">
+                                            Tidak bisa dipilih: butuh minimal 3 pong di susunan ubin. Saat ini baru {jumlahPong} pong.
+                                        </span>
+                                    )}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
 
     return createPortal(
         <div
@@ -1192,6 +1457,41 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                 </div>
                             )}
 
+                            {sumberKemenangan === 'makan_buangan' && (
+                                <div className="mt-3 rounded-xl border border-fuchsia-100 bg-fuchsia-50/50 p-2.5">
+                                    <label className="block">
+                                        <span className="mb-1 block text-[9px] font-black uppercase tracking-wide text-fuchsia-700">
+                                            Pemain yang membuang
+                                        </span>
+                                        <select
+                                            value={kursiPembuang ?? ''}
+                                            onChange={(event) => {
+                                                const nilai = event.target.value;
+                                                setKursiPembuang(nilai === '' ? null : Number(nilai));
+                                                setGalat('');
+                                            }}
+                                            disabled={memprosesHitung || memprosesSimpan}
+                                            className={`w-full rounded-xl border border-fuchsia-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition focus:border-fuchsia-500 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 disabled:cursor-not-allowed disabled:bg-slate-50 ${fokus}`}
+                                        >
+                                            <option value="">Pilih pembuang...</option>
+                                            {kandidatPembuang.map((item) => {
+                                                const bisaDipilih = item.pengguna_id != null
+                                                    && String(item.pengguna_id).trim() !== '';
+
+                                                return (
+                                                    <option key={`pembuang-ubin-${item.kursi}`} value={item.kursi} disabled={!bisaDipilih}>
+                                                        {item.nama} · Kursi {ARAH_KURSI[item.kursi] ?? item.kursi + 1} · {item.tipe === 'tamu' ? 'Tamu' : 'Member'}
+                                                        {!bisaDipilih ? ' (tidak bisa dipilih)' : ''}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                    </label>
+                                </div>
+                            )}
+
+                            {renderKondisiSpesial()}
+
                             {galat && (
                                 <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-rose-700">
                                     {galat}
@@ -1451,6 +1751,8 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                                         </label>
                                     </div>
                                 )}
+
+                                {renderKondisiSpesial()}
 
                                 {adaPerubahanHasil && (
                                     <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[10px] font-semibold leading-relaxed text-amber-700 ring-1 ring-amber-100">

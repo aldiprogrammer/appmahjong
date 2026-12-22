@@ -380,6 +380,7 @@ export default function Meja({
     pesan_url = '/pesan',
     aturan_url = '/aturan',
     aturan_main_aktif = [],
+    kondisi_tangan = [],
 }) {
     const { flash } = usePage().props;
     const daftarMeja = Array.isArray(mejas) ? mejas : [];
@@ -1209,6 +1210,7 @@ export default function Meja({
                     kursi={daftarKursi}
                     onSelesai={catatRiwayatHand}
                     riwayatHand={riwayatHand}
+                    kondisiTangan={kondisi_tangan}
                 />
             )}
 

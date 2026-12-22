@@ -128,7 +128,36 @@ const KONDISI_HK = [
     { key: 'heavenly', label: 'Menang dari tangan awal', hint: 'Heavenly Hand · dealer Timur' },
     { key: 'earthly', label: 'Menang giliran pertama', hint: 'Earthly Hand · tarik sendiri · bukan dealer' },
     { key: 'blessing', label: 'Menang buangan putaran pertama', hint: 'Blessing Of Man · buangan non-dealer' },
+    { key: 'singleWait', label: 'Tunggu satu ubin', hint: 'Single Wait · hanya satu ubin yang melengkapi tangan' },
+    { key: 'fullyExposed', label: 'Semua dari buangan', hint: 'Fully Exposed · tangan terbuka, menang ubin pasangan' },
 ];
+
+const kondisiDiizinkan = (key, kondisi, seatWind) => {
+    const selfDraw = Boolean(kondisi.selfDraw);
+    const dealer = seatWind === 'z1';
+
+    if (key === 'robbingKong' || key === 'fullyExposed') {
+        return ! selfDraw;
+    }
+
+    if (key === 'kongReplacement' || key === 'doubleKong' || key === 'bonusReplacement') {
+        return selfDraw;
+    }
+
+    if (key === 'heavenly') {
+        return selfDraw && dealer;
+    }
+
+    if (key === 'earthly') {
+        return selfDraw && ! dealer;
+    }
+
+    if (key === 'blessing') {
+        return ! selfDraw && ! dealer;
+    }
+
+    return true;
+};
 
 const normalisasiKondisi = (kondisi) => {
     const hasil = { ...kondisi };
@@ -744,7 +773,7 @@ export default function HasilPoint({
                     : 'Chicken Hand';
     const minimalNilai = modePenilaian === 'pb_orama' ? pbMinPoint : hkMinFaan;
     const maksimalNilai = modePenilaian === 'pb_orama' ? pbMaxPoint : hkMaxFaan;
-    const daftarKondisi = Array.isArray(kondisiTangan)
+    const daftarKondisiDasar = Array.isArray(kondisiTangan)
         ? kondisiTangan
         : KONDISI_HK.filter((item) => (faanValues[item.key] ?? 0) > 0);
     const namaAturanAktif = aturanDipilih?.nama || aturanPoint?.nama || 'aturan aktif';
@@ -756,6 +785,8 @@ export default function HasilPoint({
         selfDraw: Boolean(scan.is_self_draw),
         concealed: Boolean(scan.is_concealed),
         threeConcealedPungs: Boolean(scan.is_three_concealed_pungs),
+        singleWait: Boolean(scan.is_single_wait),
+        fullyExposed: Boolean(scan.is_fully_exposed),
         noFlowers: Boolean(scan.is_no_flowers),
         lastTile: Boolean(scan.is_last_tile),
         robbingKong: Boolean(scan.is_robbing_kong),
@@ -801,6 +832,15 @@ export default function HasilPoint({
         [tiles],
     );
 
+    const jumlahPong = useMemo(
+        () => Object.entries(jumlahKartu).filter(([code, jumlah]) => (
+            code !== 'j'
+            && code?.[0] !== 'f'
+            && jumlah >= 3
+        )).length,
+        [jumlahKartu],
+    );
+
     const kategoriKartu = useMemo(
         () => KATEGORI_KARTU.map((kategori) => ({
             ...kategori,
@@ -837,6 +877,8 @@ export default function HasilPoint({
     const adaBunga = tiles.some((code) => code?.[0] === 'f');
     const tanpaBungaOtomatis = modePenilaian === 'hk' && !adaBunga;
     const kondisiDihitung = modePenilaian === 'hk' ? { ...kondisi, noFlowers: !adaBunga } : kondisi;
+    const daftarKondisi = daftarKondisiDasar
+        .filter((item) => kondisiDiizinkan(item.key, kondisiDihitung, seatWind));
     const jumlahKondisiAktif = daftarKondisi.filter((item) => kondisiDihitung[item.key]).length;
     const targetFaanTercapai = modePenilaian === 'pb_orama'
         ? Boolean(scan.is_winning_hand)
@@ -869,6 +911,8 @@ export default function HasilPoint({
             selfDraw: Boolean(sumber?.is_self_draw),
             concealed: Boolean(sumber?.is_concealed),
             threeConcealedPungs: Boolean(sumber?.is_three_concealed_pungs),
+            singleWait: Boolean(sumber?.is_single_wait),
+            fullyExposed: Boolean(sumber?.is_fully_exposed),
             noFlowers: Boolean(sumber?.is_no_flowers),
             lastTile: Boolean(sumber?.is_last_tile),
             robbingKong: Boolean(sumber?.is_robbing_kong),
@@ -892,7 +936,9 @@ export default function HasilPoint({
             joker_kind: override.jokerKind ?? jokerKind ?? 'none',
             self_draw: flags.selfDraw ? 1 : 0,
             concealed: flags.concealed ? 1 : 0,
-            three_concealed_pungs: flags.threeConcealedPungs ? 1 : 0,
+            three_concealed_pungs: flags.threeConcealedPungs && jumlahPong >= 3 ? 1 : 0,
+            single_wait: flags.singleWait ? 1 : 0,
+            fully_exposed: flags.fullyExposed ? 1 : 0,
             no_flowers: (modePenilaian === 'hk' ? !adaBunga : flags.noFlowers) ? 1 : 0,
             last_tile: flags.lastTile ? 1 : 0,
             robbing_kong: flags.robbingKong ? 1 : 0,
@@ -963,6 +1009,31 @@ export default function HasilPoint({
             ...kondisi,
             ...(override.kondisi ?? {}),
         };
+
+        if (override.kondisi?.threeConcealedPungs && jumlahPong < 3) {
+            kondisiDipilih.threeConcealedPungs = false;
+        }
+
+        const anginCalon = 'seatWind' in override ? override.seatWind : seatWind;
+        if (override.kondisi?.selfDraw) {
+            kondisiDipilih.robbingKong = false;
+            kondisiDipilih.fullyExposed = false;
+            kondisiDipilih.blessing = false;
+        }
+        if (override.kondisi?.selfDraw === false) {
+            kondisiDipilih.kongReplacement = false;
+            kondisiDipilih.doubleKong = false;
+            kondisiDipilih.bonusReplacement = false;
+            kondisiDipilih.heavenly = false;
+            kondisiDipilih.earthly = false;
+        }
+        if (override.kondisi?.heavenly || anginCalon === 'z1') {
+            kondisiDipilih.earthly = false;
+            kondisiDipilih.blessing = false;
+        }
+        if (override.kondisi?.earthly || override.kondisi?.blessing) {
+            kondisiDipilih.heavenly = false;
+        }
 
         // Earthly (tarik sendiri) dan Blessing (buangan) saling eksklusif;
         // memilih satu membatalkan pilihan kondisi lainnya.
@@ -1140,6 +1211,8 @@ export default function HasilPoint({
             selfDraw: Boolean(scan.is_self_draw),
             concealed: Boolean(scan.is_concealed),
             threeConcealedPungs: Boolean(scan.is_three_concealed_pungs),
+            singleWait: Boolean(scan.is_single_wait),
+            fullyExposed: Boolean(scan.is_fully_exposed),
             noFlowers: Boolean(scan.is_no_flowers),
             lastTile: Boolean(scan.is_last_tile),
             robbingKong: Boolean(scan.is_robbing_kong),
@@ -1161,6 +1234,8 @@ export default function HasilPoint({
         scan.round_wind,
         scan.winning_tile,
         scan.is_three_concealed_pungs,
+        scan.is_single_wait,
+        scan.is_fully_exposed,
         scan.is_double_kong,
         scan.is_bonus_replacement,
         scan.is_heavenly,
@@ -1171,6 +1246,18 @@ export default function HasilPoint({
         scan.joker_count,
         scan.joker_kind,
     ]);
+
+    useEffect(() => {
+        if (jumlahPong >= 3) {
+            return;
+        }
+
+        setKondisi((sebelumnya) => (
+            sebelumnya.threeConcealedPungs
+                ? { ...sebelumnya, threeConcealedPungs: false }
+                : sebelumnya
+        ));
+    }, [jumlahPong]);
 
     useEffect(() => {
         const kunciPemeriksaan = `${scan.id}:${bukaanCheckCount}`;
@@ -2084,20 +2171,25 @@ export default function HasilPoint({
                                                                 {daftarKondisi.map((item) => {
                                                                     const aktif = Boolean(kondisi[item.key]);
                                                                     const otomatis = item.key === 'noFlowers' && !adaBunga;
+                                                                    const pongKurang = item.key === 'threeConcealedPungs' && jumlahPong < 3;
                                                                     const dicentang = item.key === 'noFlowers' ? !adaBunga : aktif;
 
                                                                     return (
                                                                         <label
                                                                             key={item.key}
-                                                                            className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition ${dicentang
-                                                                                ? 'border-emerald-200 bg-emerald-50/50'
-                                                                                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                                                                            title={pongKurang ? `Kondisi 3 Pong Tertutup membutuhkan minimal 3 pong pada susunan ubin. Saat ini baru ${jumlahPong} pong.` : undefined}
+                                                                            className={`flex items-start gap-3 rounded-xl border px-3 py-3 transition ${pongKurang
+                                                                                ? 'cursor-not-allowed border-amber-200 bg-amber-50/60 opacity-60'
+                                                                                : `cursor-pointer ${dicentang
+                                                                                    ? 'border-emerald-200 bg-emerald-50/50'
+                                                                                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
+                                                                                    }`
                                                                                 }`}
                                                                         >
                                                                             <input
                                                                                 type="checkbox"
                                                                                 checked={dicentang}
-                                                                                disabled={item.key === 'noFlowers'}
+                                                                                disabled={item.key === 'noFlowers' || pongKurang}
                                                                                 onChange={(event) => ubahOpsi({ kondisi: { [item.key]: event.target.checked } })}
                                                                                 className="peer sr-only"
                                                                             />
@@ -2124,6 +2216,11 @@ export default function HasilPoint({
                                                                                 <span className="mt-1 block text-[10px] leading-4 text-slate-500">
                                                                             {otomatis ? 'Diisi otomatis karena tidak ada Bunga/Musim.' : item.hint}
                                                                         </span>
+                                                                                {pongKurang && (
+                                                                                    <span className="mt-1 block text-[10px] font-semibold leading-4 text-amber-700">
+                                                                                        Tidak bisa dipilih: butuh minimal 3 pong di susunan ubin. Saat ini baru {jumlahPong} pong.
+                                                                                    </span>
+                                                                                )}
                                                                             </span>
                                                                         </label>
                                                                     );

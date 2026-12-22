@@ -23,6 +23,7 @@ use App\Models\Vanue;
 use App\Models\Verifikasiwhatsapp;
 use App\Models\Voucher;
 use App\Rules\NomorWhatsappBelumTerdaftar;
+use App\Services\AturanFaanService;
 use App\Services\BuktiPembayaranService;
 use App\Services\MejaSesiService;
 use App\Services\NotifikasiBookingService;
@@ -49,6 +50,7 @@ class PageController extends Controller
 {
     public function __construct(
         private readonly MejaSesiService $sesiMeja,
+        private readonly AturanFaanService $aturanFaan,
     ) {}
 
     public function landing(Request $request): Response
@@ -214,6 +216,25 @@ class PageController extends Controller
         $jumlahKosong = collect($kursi)->filter(fn (?array $item): bool => $item === null)->count();
         $sesiMeja = $mejaTerpilih ? $this->sesiMeja->payloadAktif($mejaTerpilih) : null;
 
+        $aturanMeja = null;
+        $nilaiAturanMeja = trim((string) ($mejaTerpilih?->aturan_main_terpilih ?? ''));
+
+        if ($nilaiAturanMeja !== '') {
+            $aturanMeja = Aturanmahjong::query()
+                ->with([
+                    'aturanDasarFaans',
+                    'faanHands.kategoriFaan',
+                ])
+                ->where('is_active', true)
+                ->where(function ($query) use ($nilaiAturanMeja): void {
+                    $query->where('nama_aturan', $nilaiAturanMeja)
+                        ->orWhere('kode', $nilaiAturanMeja);
+                })
+                ->first();
+        }
+
+        $aturanMeja ??= $this->aturanFaan->aturanAktif();
+
         return Inertia::render('User/Meja', [
             'pengguna' => $pengguna,
             'mejas' => $mejas,
@@ -228,6 +249,7 @@ class PageController extends Controller
                 'aturan_main_terpilih' => $mejaTerpilih->aturan_main_terpilih,
             ] : null,
             'aturan_main_aktif' => $aturanMainAktif,
+            'kondisi_tangan' => $this->aturanFaan->kondisiTangan($aturanMeja),
             'kursi' => $kursi,
             'sesiMeja' => $sesiMeja,
             'sudahDuduk' => $sudahDuduk,

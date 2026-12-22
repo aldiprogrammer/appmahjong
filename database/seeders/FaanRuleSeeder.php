@@ -52,9 +52,14 @@ class FaanRuleSeeder extends Seeder
         ]);
 
         foreach (FaanRuleDefinition::semua() as $kode => $definisi) {
-            // Fully Concealed khusus HK New 18; migration menambahkannya ke
-            // aturan tersebut, jangan ikut seeder HK Klasik.
-            if ($kode === 'fully concealed self draw') {
+            // Kejadian spesial HK New 18 ditambahkan lewat migration ke aturan
+            // HK New 18, jangan ikut seeder HK Klasik.
+            if (in_array($kode, [
+                'fully concealed self draw',
+                'single wait',
+                'fully exposed',
+                'four into one',
+            ], true)) {
                 continue;
             }
 

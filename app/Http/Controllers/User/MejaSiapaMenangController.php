@@ -163,6 +163,7 @@ class MejaSiapaMenangController extends Controller
             'pembayaran_rincian' => $hasil['pembayaran_rincian'] ?? null,
             'sumber_kemenangan' => $hasil['sumber_kemenangan'] ?? 'tarik_sendiri',
             'id_pembuang' => $hasil['id_pembuang'] ?? null,
+            'kondisi_khusus' => $hasil['kondisi_khusus'] ?? null,
         ]);
     }
 
@@ -176,7 +177,7 @@ class MejaSiapaMenangController extends Controller
      */
     private function lengkapiPembayaran(Meja $meja, Aturanmahjong $aturan, array $validated, array $hasil): array
     {
-        $selfDraw = (bool) ($validated['self_draw'] ?? true);
+        $selfDraw = $this->kondisiKhusus($validated)['self_draw'];
         $idPembuang = $selfDraw || ! isset($validated['id_pembuang'])
             ? null
             : (string) $validated['id_pembuang'];
@@ -274,7 +275,7 @@ class MejaSiapaMenangController extends Controller
             ['j'],
         );
 
-        return $request->validate([
+        $validated = $request->validate([
             'kursi' => ['required', 'integer', 'between:0,3'],
             'tiles' => ['required', 'array', 'min:1'],
             'tiles.*' => ['string', Rule::in($kodeKartu)],
@@ -282,6 +283,17 @@ class MejaSiapaMenangController extends Controller
             'self_draw' => ['nullable', 'boolean'],
             'id_pembuang' => ['nullable', 'integer', Rule::exists('penggunas', 'id')],
             'winning_tile' => ['nullable', 'string', Rule::in($kodeKartu)],
+            'three_concealed_pungs' => ['nullable', 'boolean'],
+            'single_wait' => ['nullable', 'boolean'],
+            'fully_exposed' => ['nullable', 'boolean'],
+            'last_tile' => ['nullable', 'boolean'],
+            'robbing_kong' => ['nullable', 'boolean'],
+            'kong_replacement' => ['nullable', 'boolean'],
+            'double_kong' => ['nullable', 'boolean'],
+            'bonus_replacement' => ['nullable', 'boolean'],
+            'heavenly' => ['nullable', 'boolean'],
+            'earthly' => ['nullable', 'boolean'],
+            'blessing' => ['nullable', 'boolean'],
         ], [
             'kursi.required' => 'Pilih pemain yang menang terlebih dahulu.',
             'kursi.between' => 'Posisi kursi pemenang tidak valid.',
@@ -291,6 +303,18 @@ class MejaSiapaMenangController extends Controller
             'concealed.required' => 'Tentukan status bukaan tangan terlebih dahulu.',
             'concealed.boolean' => 'Status bukaan tangan tidak valid.',
         ]);
+
+        if ((bool) ($validated['three_concealed_pungs'] ?? false)) {
+            $jumlahPong = $this->kombinasi->jumlahPongTersusun($validated['tiles']);
+
+            if ($jumlahPong < 3) {
+                throw ValidationException::withMessages([
+                    'three_concealed_pungs' => "Kondisi 3 Pong Tertutup membutuhkan minimal 3 pong pada susunan ubin. Saat ini baru {$jumlahPong} pong.",
+                ]);
+            }
+        }
+
+        return $validated;
     }
 
     private function pemainUntukKursi(Meja $meja, int $kursi): MejaPemain
@@ -331,9 +355,66 @@ class MejaSiapaMenangController extends Controller
         return [
             'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
             'round_wind' => 'z1',
-            'self_draw' => (bool) ($validated['self_draw'] ?? true),
             'no_flowers' => ! $adaBunga,
             'winning_tile' => $validated['winning_tile'] ?? null,
+            ...$this->kondisiKhusus($validated),
+        ];
+    }
+
+    /**
+     * Normalisasi kondisi menang (kejadian spesial) agar sama dengan
+     * MahjongCombinationService::normalisasiOpsiHk: kong dobel meniadakan
+     * ganti kong, kejadian putaran pertama saling eksklusif, dan cara menang
+     * mengikuti kondisi yang dipilih.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{self_draw: bool, three_concealed_pungs: bool, single_wait: bool, fully_exposed: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool}
+     */
+    private function kondisiKhusus(array $validated): array
+    {
+        $doubleKong = (bool) ($validated['double_kong'] ?? false);
+        $bonusReplacement = (bool) ($validated['bonus_replacement'] ?? false);
+        $kongReplacement = (bool) ($validated['kong_replacement'] ?? false);
+        $heavenly = (bool) ($validated['heavenly'] ?? false);
+        $earthly = (bool) ($validated['earthly'] ?? false);
+        $blessing = (bool) ($validated['blessing'] ?? false);
+
+        if ($doubleKong) {
+            $kongReplacement = false;
+        }
+
+        if ($heavenly || $earthly || $blessing) {
+            $kongReplacement = false;
+            $doubleKong = false;
+            $bonusReplacement = false;
+            $earthly = $earthly && ! $blessing;
+            $heavenly = $heavenly && ! $earthly && ! $blessing;
+        }
+
+        $selfDraw = (bool) ($validated['self_draw'] ?? true)
+            || $kongReplacement
+            || $doubleKong
+            || $bonusReplacement
+            || $heavenly
+            || $earthly;
+
+        if ($blessing) {
+            $selfDraw = false;
+        }
+
+        return [
+            'self_draw' => $selfDraw,
+            'three_concealed_pungs' => (bool) ($validated['three_concealed_pungs'] ?? false),
+            'single_wait' => (bool) ($validated['single_wait'] ?? false),
+            'fully_exposed' => (bool) ($validated['fully_exposed'] ?? false),
+            'last_tile' => (bool) ($validated['last_tile'] ?? false),
+            'robbing_kong' => (bool) ($validated['robbing_kong'] ?? false),
+            'kong_replacement' => $kongReplacement,
+            'double_kong' => $doubleKong,
+            'bonus_replacement' => $bonusReplacement,
+            'heavenly' => $heavenly,
+            'earthly' => $earthly,
+            'blessing' => $blessing,
         ];
     }
 
@@ -360,7 +441,8 @@ class MejaSiapaMenangController extends Controller
 
         $idSesi = $request->session()->get('pengguna_id');
         $pemilik = ($idSesi !== null ? Pengguna::query()->find((string) $idSesi) : null) ?? $pemenang;
-        $selfDraw = (bool) ($validated['self_draw'] ?? true);
+        $kondisi = $this->kondisiKhusus($validated);
+        $selfDraw = $kondisi['self_draw'];
         $idPembuang = $selfDraw || ! isset($validated['id_pembuang'])
             ? null
             : (string) $validated['id_pembuang'];
@@ -391,18 +473,20 @@ class MejaSiapaMenangController extends Controller
             'round_wind' => 'z1',
             'is_self_draw' => $selfDraw,
             'is_concealed' => (bool) $validated['concealed'],
-            'is_three_concealed_pungs' => false,
+            'is_three_concealed_pungs' => $kondisi['three_concealed_pungs'],
+            'is_single_wait' => $kondisi['single_wait'],
+            'is_fully_exposed' => $kondisi['fully_exposed'],
             'is_using_joker' => false,
             'winning_tile' => $validated['winning_tile'] ?? null,
             'is_no_flowers' => ! $adaBunga,
-            'is_last_tile' => false,
-            'is_robbing_kong' => false,
-            'is_kong_replacement' => false,
-            'is_double_kong' => false,
-            'is_bonus_replacement' => false,
-            'is_heavenly' => false,
-            'is_earthly' => false,
-            'is_blessing' => false,
+            'is_last_tile' => $kondisi['last_tile'],
+            'is_robbing_kong' => $kondisi['robbing_kong'],
+            'is_kong_replacement' => $kondisi['kong_replacement'],
+            'is_double_kong' => $kondisi['double_kong'],
+            'is_bonus_replacement' => $kondisi['bonus_replacement'],
+            'is_heavenly' => $kondisi['heavenly'],
+            'is_earthly' => $kondisi['earthly'],
+            'is_blessing' => $kondisi['blessing'],
             'joker_count' => 0,
             'joker_kind' => 'none',
             'status' => MahjongScan::STATUS_MENUNGGU,
@@ -472,6 +556,7 @@ class MejaSiapaMenangController extends Controller
             'message' => (string) ($hasil['message'] ?? ''),
             'nilai_maksimal' => $hasil['nilai_maksimal'] ?? null,
             'maksimal_tercapai' => (bool) ($hasil['maksimal_tercapai'] ?? false),
+            'kondisi_khusus' => $this->kondisiKhusus($validated),
         ];
     }
 

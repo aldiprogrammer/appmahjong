@@ -752,6 +752,82 @@ class MejaPageTest extends TestCase
         $this->assertNotSame($tertutup['faan'], $terbuka['faan']);
     }
 
+    public function test_halaman_meja_mengirim_daftar_kondisi_spesial_dari_aturan_aktif(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        $this->get('/meja?meja=MJ-01')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Meja')
+                ->where('kondisi_tangan', function ($kondisi): bool {
+                    $kunci = collect($kondisi)->pluck('key');
+
+                    return $kunci->contains('threeConcealedPungs')
+                        && $kunci->contains('lastTile')
+                        && $kunci->contains('robbingKong')
+                        && $kunci->contains('heavenly')
+                        && $kunci->contains('blessing');
+                })
+            );
+    }
+
+    public function test_siapa_menang_menerapkan_kondisi_spesial_pada_perhitungan_faan(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'nama' => 'Andi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $tiles = ['w1', 'w1', 'w1', 't4', 't4', 't4', 'b7', 'b7', 'b7', 'w2', 'w3', 'w4', 't9', 't9'];
+
+        $tanpaKondisi = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => true,
+        ])->assertOk()->json();
+
+        $denganKondisi = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => true,
+            'three_concealed_pungs' => true,
+            'last_tile' => true,
+        ])->assertOk()->json();
+
+        $this->assertGreaterThan($tanpaKondisi['faan'], $denganKondisi['faan']);
+        $this->assertTrue($denganKondisi['kondisi_khusus']['three_concealed_pungs']);
+        $this->assertTrue($denganKondisi['kondisi_khusus']['last_tile']);
+        $this->assertTrue($denganKondisi['kondisi_khusus']['self_draw']);
+
+        $labelFaan = collect($denganKondisi['faan_details'])
+            ->map(fn (array $detail): string => (string) ($detail['nama_faan'] ?? $detail['label'] ?? ''))
+            ->implode(' | ');
+
+        $this->assertStringContainsString('Tiga Pong Tertutup', $labelFaan);
+        $this->assertStringContainsString('Ubin terakhir dinding', $labelFaan);
+
+        $heavenly = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => true,
+            'heavenly' => true,
+        ])->assertOk()->json();
+
+        $this->assertTrue($heavenly['kondisi_khusus']['heavenly']);
+        $this->assertTrue($heavenly['kondisi_khusus']['self_draw']);
+        $this->assertTrue(collect($heavenly['faan_details'])
+            ->contains(fn (array $detail): bool => ($detail['nama_faan'] ?? '') === 'Menang dari tangan awal'));
+    }
+
     public function test_siapa_menang_tujuh_pasang_selalu_tertutup_dan_tanpa_pertanyaan_bukaan(): void
     {
         $this->seed(FaanRuleSeeder::class);

@@ -59,6 +59,8 @@ class FaanRuleDefinition
         'fully concealed' => 'fully concealed self draw',
         'menang tertutup tarik sendiri' => 'fully concealed self draw',
         'menang dari dinding seluruhnya' => 'fully concealed self draw',
+        'single wait hk18' => 'single wait',
+        'single wait hk 18' => 'single wait',
         'all green hand' => 'all green',
         'big four wind' => 'big four winds',
         'small four wind' => 'small four winds',
@@ -117,6 +119,38 @@ class FaanRuleDefinition
                     self::syarat('menang', 'tarik_sendiri'),
                 ],
                 'menggantikan' => ['concealed hand', 'self draw'],
+            ],
+            'single wait' => [
+                'kategori' => 'Cara Menang',
+                'nama' => 'Tunggu Satu Ubin',
+                'inggris' => 'Single Wait',
+                'faan_asli' => '1',
+                'faan' => '1',
+                'label_hasil' => '单钓将 (Single Wait)',
+                // Kondisi aktif bila ubin menang adalah satu-satunya ubin yang
+                // bisa melengkapi tangan, atau menang pasangan pada tangan terbuka.
+                'syarat' => [self::syarat('menang', 'single_wait')],
+            ],
+            'fully exposed' => [
+                'kategori' => 'Cara Menang',
+                'nama' => 'Semua dari Buangan',
+                'inggris' => 'Fully Exposed',
+                'faan_asli' => '2',
+                'faan' => '2',
+                'label_hasil' => '全求人 (Fully Exposed)',
+                // Semua set terbuka dan ubin menang menggenapkan pasangan.
+                'syarat' => [self::syarat('menang', 'fully_exposed')],
+            ],
+            'four into one' => [
+                'kategori' => 'Pola HK New 18',
+                'nama' => 'Empat Jadi Satu',
+                'inggris' => 'Four Into One',
+                'faan_asli' => '1',
+                'faan' => '1',
+                'label_hasil' => '四归一 (Four Into One)',
+                // Empat ubin sejenis yang tidak dipakai sebagai kong.
+                'syarat' => [self::syarat('ubin', 'empat_jadi_satu')],
+                'per_kejadian' => true,
             ],
             'mixed one suit' => [
                 'kategori' => 'Combo Tangan',

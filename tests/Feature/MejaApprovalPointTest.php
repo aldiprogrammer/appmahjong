@@ -129,6 +129,101 @@ class MejaApprovalPointTest extends TestCase
         return ['w1', 'w2', 'w3', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z1', 'z1', 'z1', 't9', 't9'];
     }
 
+    public function test_simpan_hand_meja_menyimpan_kondisi_spesial_yang_dipilih(): void
+    {
+        [$meja, $aturan, $pengguna, $pemain] = $this->siapkanMejaEmpatPemain();
+        $pemenang = $pengguna[0];
+        $tiles = ['w1', 'w1', 'w1', 't4', 't4', 't4', 'b7', 'b7', 'b7', 'w2', 'w3', 'w4', 't9', 't9'];
+
+        $response = $this->withSession(['pengguna_id' => (string) $pemenang->id])
+            ->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+                'kursi' => 0,
+                'tiles' => $tiles,
+                'concealed' => true,
+                'three_concealed_pungs' => true,
+                'last_tile' => true,
+                'double_kong' => true,
+                'kong_replacement' => true,
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('kondisi_khusus.three_concealed_pungs', true)
+            ->assertJsonPath('kondisi_khusus.last_tile', true)
+            ->assertJsonPath('kondisi_khusus.double_kong', true)
+            ->assertJsonPath('kondisi_khusus.kong_replacement', false)
+            ->assertJsonPath('kondisi_khusus.self_draw', true);
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertTrue($scan->is_three_concealed_pungs);
+        $this->assertTrue($scan->is_last_tile);
+        $this->assertTrue($scan->is_double_kong);
+        $this->assertFalse($scan->is_kong_replacement);
+        $this->assertTrue($scan->is_self_draw);
+        $this->assertSame('tarik_sendiri', $scan->sumber_kemenangan);
+        $this->assertSame('z4', $scan->seat_wind);
+    }
+
+    public function test_simpan_hand_meja_menolak_tiga_pong_tertutup_jika_pong_kurang_dari_tiga(): void
+    {
+        [$meja, $aturan, $pengguna, $pemain] = $this->siapkanMejaEmpatPemain();
+        $pemenang = $pengguna[0];
+
+        $response = $this->withSession(['pengguna_id' => (string) $pemenang->id])
+            ->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+                'kursi' => 0,
+                'tiles' => $this->ubinPemenang(),
+                'concealed' => true,
+                'three_concealed_pungs' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('three_concealed_pungs');
+
+        $this->assertStringContainsString(
+            'minimal 3 pong',
+            (string) $response->json('errors.three_concealed_pungs.0'),
+        );
+        $this->assertSame(0, MahjongScan::query()->count());
+    }
+
+    public function test_simpan_hand_meja_blessing_of_man_dihitung_makan_buangan(): void
+    {
+        [$meja, $aturan, $pengguna, $pemain] = $this->siapkanMejaEmpatPemain();
+        $pemenang = $pengguna[1];
+        $pembuang = $pengguna[0];
+        $tiles = $this->ubinPemenang();
+
+        $response = $this->withSession(['pengguna_id' => (string) $pemenang->id])
+            ->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+                'kursi' => 1,
+                'tiles' => $tiles,
+                'concealed' => true,
+                'self_draw' => true,
+                'id_pembuang' => (string) $pembuang->id,
+                'blessing' => true,
+                'earthly' => true,
+                'kong_replacement' => true,
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('sumber_kemenangan', 'makan_buangan')
+            ->assertJsonPath('id_pembuang', (string) $pembuang->id)
+            ->assertJsonPath('kondisi_khusus.blessing', true)
+            ->assertJsonPath('kondisi_khusus.earthly', false)
+            ->assertJsonPath('kondisi_khusus.kong_replacement', false)
+            ->assertJsonPath('kondisi_khusus.self_draw', false);
+
+        $scan = MahjongScan::query()->firstOrFail();
+
+        $this->assertTrue($scan->is_blessing);
+        $this->assertFalse($scan->is_earthly);
+        $this->assertFalse($scan->is_kong_replacement);
+        $this->assertFalse($scan->is_self_draw);
+        $this->assertSame('makan_buangan', $scan->sumber_kemenangan);
+        $this->assertSame((string) $pembuang->id, (string) $scan->id_pembuang);
+    }
+
     public function test_simpan_hand_meja_membuat_antrian_persetujuan_tanpa_langsung_menambah_point(): void
     {
         [$meja, $aturan, $pengguna, $pemain] = $this->siapkanMejaEmpatPemain();

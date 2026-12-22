@@ -365,6 +365,8 @@ export default function Point({
         last_tile: 0,
         robbing_kong: 0,
         kong_replacement: 0,
+        single_wait: 0,
+        fully_exposed: 0,
         joker_kind: jokerKind || 'none',
     });
 

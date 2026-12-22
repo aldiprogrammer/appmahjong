@@ -38,24 +38,6 @@ class PointController extends Controller
 
     private const SUMBER_MAKAN_BUANGAN = 'makan_buangan';
 
-    /**
-     * @var array<string, array{key: string, label: string, hint: string}>
-     */
-    private const KONDISI_TANGAN = [
-        AturanFaanService::KUNCI_SELF_DRAW => ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'Self Draw'],
-        AturanFaanService::KUNCI_CONCEALED_HAND => ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Concealed Hand'],
-        AturanFaanService::KUNCI_THREE_CONCEALED_PUNGS => ['key' => 'threeConcealedPungs', 'label' => 'Tiga pong tertutup', 'hint' => 'Three Concealed Pungs'],
-        AturanFaanService::KUNCI_NO_FLOWERS => ['key' => 'noFlowers', 'label' => 'Tanpa bunga', 'hint' => 'No Flowers'],
-        AturanFaanService::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Kartu terakhir', 'hint' => 'Last Tile'],
-        AturanFaanService::KUNCI_ROBBING_THE_KONG => ['key' => 'robbingKong', 'label' => 'Merebut kong', 'hint' => 'Robbing Kong'],
-        AturanFaanService::KUNCI_WIN_ON_KONG_REPLACEMENT => ['key' => 'kongReplacement', 'label' => 'Kartu pengganti kong', 'hint' => 'Kong Replacement'],
-        AturanFaanService::KUNCI_WIN_ON_DOUBLE_KONG => ['key' => 'doubleKong', 'label' => 'Kong dobel', 'hint' => 'Double Kong — tidak digabung ganti kong'],
-        AturanFaanService::KUNCI_WIN_ON_BONUS_REPLACEMENT => ['key' => 'bonusReplacement', 'label' => 'Kartu pengganti bunga', 'hint' => 'Bonus Replacement'],
-        AturanFaanService::KUNCI_HEAVENLY_HAND => ['key' => 'heavenly', 'label' => 'Menang dari tangan awal', 'hint' => 'Heavenly Hand · dealer Timur'],
-        AturanFaanService::KUNCI_EARTHLY_HAND => ['key' => 'earthly', 'label' => 'Menang giliran pertama', 'hint' => 'Earthly Hand · tarik sendiri · bukan dealer'],
-        AturanFaanService::KUNCI_BLESSING_OF_MAN => ['key' => 'blessing', 'label' => 'Menang buangan putaran pertama', 'hint' => 'Blessing Of Man · buangan non-dealer · tanpa Chi/Pong/Kong'],
-    ];
-
     public function __construct(
         private readonly MahjongScanImageService $gambarScan,
         private readonly MahjongCombinationService $kombinasi,
@@ -378,6 +360,8 @@ class PointController extends Controller
             'is_self_draw' => $opsi['self_draw'],
             'is_concealed' => $opsi['concealed'],
             'is_three_concealed_pungs' => $opsi['three_concealed_pungs'],
+            'is_single_wait' => $opsi['single_wait'],
+            'is_fully_exposed' => $opsi['fully_exposed'],
             'winning_tile' => $opsi['winning_tile'],
             'is_no_flowers' => $opsi['no_flowers'],
             'is_last_tile' => $opsi['last_tile'],
@@ -969,7 +953,7 @@ class PointController extends Controller
                 ? $this->aturanFaan->faan($kunciJoker, $aturan)
                 : 0,
             'is_using_joker' => $this->memakaiJokerAturan($scan, $aturan),
-            'kondisiTangan' => $this->kondisiTangan($aturan),
+            'kondisiTangan' => $this->aturanFaan->kondisiTangan($aturan),
             'aturanPoint' => [
                 'tersedia' => $this->aturanFaan->terkonfigurasi($aturan),
                 'nama' => $this->aturanFaan->namaAturan($aturan),
@@ -1405,6 +1389,8 @@ class PointController extends Controller
             'self_draw' => ['nullable', 'boolean'],
             'concealed' => ['nullable', 'boolean'],
             'three_concealed_pungs' => ['nullable', 'boolean'],
+            'single_wait' => ['nullable', 'boolean'],
+            'fully_exposed' => ['nullable', 'boolean'],
             'winning_tile' => $this->aturanWinningTile(),
             'no_flowers' => ['nullable', 'boolean'],
             'last_tile' => ['nullable', 'boolean'],
@@ -1565,6 +1551,8 @@ class PointController extends Controller
             'is_self_draw' => $opsi['self_draw'],
             'is_concealed' => $opsi['concealed'],
             'is_three_concealed_pungs' => $opsi['three_concealed_pungs'],
+            'is_single_wait' => $opsi['single_wait'],
+            'is_fully_exposed' => $opsi['fully_exposed'],
             'winning_tile' => $opsi['winning_tile'],
             'is_no_flowers' => $opsi['no_flowers'],
             'is_last_tile' => $opsi['last_tile'],
@@ -1643,6 +1631,8 @@ class PointController extends Controller
             'self_draw' => ['nullable', 'boolean'],
             'concealed' => ['nullable', 'boolean'],
             'three_concealed_pungs' => ['nullable', 'boolean'],
+            'single_wait' => ['nullable', 'boolean'],
+            'fully_exposed' => ['nullable', 'boolean'],
             'winning_tile' => $this->aturanWinningTile(),
             'no_flowers' => ['nullable', 'boolean'],
             'last_tile' => ['nullable', 'boolean'],
@@ -1661,7 +1651,7 @@ class PointController extends Controller
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int, joker_kind: string, pakai_joker: bool}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, single_wait: bool, fully_exposed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int, joker_kind: string, pakai_joker: bool}
      */
     private function opsiPermintaanKartu(array $validated, MahjongScan $scan): array
     {
@@ -1677,6 +1667,12 @@ class PointController extends Controller
             'three_concealed_pungs' => array_key_exists('three_concealed_pungs', $validated)
                 ? (bool) $validated['three_concealed_pungs']
                 : (bool) $scan->is_three_concealed_pungs,
+            'single_wait' => array_key_exists('single_wait', $validated)
+                ? (bool) $validated['single_wait']
+                : (bool) $scan->is_single_wait,
+            'fully_exposed' => array_key_exists('fully_exposed', $validated)
+                ? (bool) $validated['fully_exposed']
+                : (bool) $scan->is_fully_exposed,
             'winning_tile' => array_key_exists('winning_tile', $validated)
                 ? $this->winningTile($validated['winning_tile'])
                 : $scan->winning_tile,
@@ -1770,7 +1766,7 @@ class PointController extends Controller
 
     /**
      * @param  array{id_pemenang: string, sumber_kemenangan: string, id_pembuang: string|null}  $metadata
-     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}
+     * @return array{seat_wind: string|null, round_wind: string|null, self_draw: bool, concealed: bool, three_concealed_pungs: bool, single_wait: bool, fully_exposed: bool, winning_tile: string|null, no_flowers: bool, last_tile: bool, robbing_kong: bool, kong_replacement: bool, double_kong: bool, bonus_replacement: bool, heavenly: bool, earthly: bool, blessing: bool, joker_count: int}
      */
     private function opsiHk(Request $request, array $metadata): array
     {
@@ -1780,6 +1776,8 @@ class PointController extends Controller
             'self_draw' => $metadata['sumber_kemenangan'] === self::SUMBER_TARIK_SENDIRI,
             'concealed' => $request->boolean('concealed'),
             'three_concealed_pungs' => $request->boolean('three_concealed_pungs'),
+            'single_wait' => $request->boolean('single_wait'),
+            'fully_exposed' => $request->boolean('fully_exposed'),
             'winning_tile' => $this->winningTile($request->input('winning_tile')),
             'no_flowers' => $request->boolean('no_flowers'),
             'last_tile' => $request->boolean('last_tile'),
@@ -1871,48 +1869,11 @@ class PointController extends Controller
             'heavenly' => $faan[AturanFaanService::KUNCI_HEAVENLY_HAND] ?? 0,
             'earthly' => $faan[AturanFaanService::KUNCI_EARTHLY_HAND] ?? 0,
             'blessing' => $faan[AturanFaanService::KUNCI_BLESSING_OF_MAN] ?? 0,
+            'singleWait' => $faan[AturanFaanService::KUNCI_SINGLE_WAIT] ?? 0,
+            'fullyExposed' => $faan[AturanFaanService::KUNCI_FULLY_EXPOSED] ?? 0,
             'seatWindPung' => $faan[AturanFaanService::KUNCI_SEAT_WIND_PUNG] ?? 0,
             'prevailingWindPung' => $faan[AturanFaanService::KUNCI_PREVAILING_WIND_PUNG] ?? 0,
         ];
-    }
-
-    /**
-     * Daftar kondisi tangan yang benar-benar dikonfigurasi pada aturan aktif.
-     * Checkbox tanpa faan sengaja disembunyikan.
-     *
-     * @return array<int, array{key: string, label: string, hint: string, faan: int}>
-     */
-    private function kondisiTangan(?Aturanmahjong $aturan = null): array
-    {
-        $daftar = [];
-
-        if ($this->aturanFaan->modePenilaian() === MahjongCombinationService::MODE_PB_ORMA) {
-            // ORAMA tidak memakai faan keys HK; kondisi inti bisa diisi
-            // walaupun kombinasi pendukungnya tidak aktif.
-            return [
-                ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'ZI-MO · +1 + Pure Win; conversion 8x', 'faan' => 1],
-                ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Closed Hand; tidak ada set terbuka', 'faan' => 1],
-            ];
-        }
-
-        foreach (self::KONDISI_TANGAN as $kunciFaan => $metadata) {
-            if (! $this->aturanFaan->punyaFaan($kunciFaan, $aturan)) {
-                continue;
-            }
-
-            $faan = $this->aturanFaan->faan($kunciFaan, $aturan);
-            if ($faan <= 0) {
-                continue;
-            }
-
-            $daftar[] = [
-                ...$metadata,
-                'label' => $this->aturanFaan->namaFaan($kunciFaan, $aturan) ?? $metadata['label'],
-                'faan' => $faan,
-            ];
-        }
-
-        return $daftar;
     }
 
     /**
@@ -1965,6 +1926,8 @@ class PointController extends Controller
             'is_self_draw' => (bool) $scan->is_self_draw,
             'is_concealed' => (bool) $scan->is_concealed,
             'is_three_concealed_pungs' => (bool) $scan->is_three_concealed_pungs,
+            'is_single_wait' => (bool) $scan->is_single_wait,
+            'is_fully_exposed' => (bool) $scan->is_fully_exposed,
             'winning_tile' => $scan->winning_tile,
             'is_no_flowers' => (bool) $scan->is_no_flowers,
             'is_last_tile' => (bool) $scan->is_last_tile,

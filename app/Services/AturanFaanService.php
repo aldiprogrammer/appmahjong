@@ -16,6 +16,29 @@ use Illuminate\Support\Str;
  */
 class AturanFaanService
 {
+    /**
+     * Metadata checkbox kondisi menang (kejadian spesial) untuk halaman Point
+     * dan Meja. Kunci array adalah kunci faan kanonik.
+     *
+     * @var array<string, array{key: string, label: string, hint: string}>
+     */
+    public const KONDISI_TANGAN = [
+        self::KUNCI_SELF_DRAW => ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'Self Draw'],
+        self::KUNCI_CONCEALED_HAND => ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Concealed Hand'],
+        self::KUNCI_THREE_CONCEALED_PUNGS => ['key' => 'threeConcealedPungs', 'label' => 'Tiga pong tertutup', 'hint' => 'Three Concealed Pungs'],
+        self::KUNCI_NO_FLOWERS => ['key' => 'noFlowers', 'label' => 'Tanpa bunga', 'hint' => 'No Flowers'],
+        self::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Kartu terakhir', 'hint' => 'Last Tile'],
+        self::KUNCI_ROBBING_THE_KONG => ['key' => 'robbingKong', 'label' => 'Merebut kong', 'hint' => 'Robbing Kong'],
+        self::KUNCI_WIN_ON_KONG_REPLACEMENT => ['key' => 'kongReplacement', 'label' => 'Kartu pengganti kong', 'hint' => 'Kong Replacement'],
+        self::KUNCI_WIN_ON_DOUBLE_KONG => ['key' => 'doubleKong', 'label' => 'Kong dobel', 'hint' => 'Double Kong — tidak digabung ganti kong'],
+        self::KUNCI_WIN_ON_BONUS_REPLACEMENT => ['key' => 'bonusReplacement', 'label' => 'Kartu pengganti bunga', 'hint' => 'Bonus Replacement'],
+        self::KUNCI_HEAVENLY_HAND => ['key' => 'heavenly', 'label' => 'Menang dari tangan awal', 'hint' => 'Heavenly Hand · dealer Timur'],
+        self::KUNCI_EARTHLY_HAND => ['key' => 'earthly', 'label' => 'Menang giliran pertama', 'hint' => 'Earthly Hand · tarik sendiri · bukan dealer'],
+        self::KUNCI_BLESSING_OF_MAN => ['key' => 'blessing', 'label' => 'Menang buangan putaran pertama', 'hint' => 'Blessing Of Man · buangan non-dealer · tanpa Chi/Pong/Kong'],
+        self::KUNCI_SINGLE_WAIT => ['key' => 'singleWait', 'label' => 'Tunggu satu ubin', 'hint' => 'Single Wait · hanya satu ubin yang melengkapi tangan'],
+        self::KUNCI_FULLY_EXPOSED => ['key' => 'fullyExposed', 'label' => 'Semua dari buangan', 'hint' => 'Fully Exposed · tangan terbuka, menang ubin pasangan'],
+    ];
+
     public const KUNCI_CHOW = 'all chow';
 
     public const KUNCI_PUNG = 'all pungs';
@@ -61,6 +84,12 @@ class AturanFaanService
     public const KUNCI_PONG_1_9 = 'pong 1 9';
 
     public const KUNCI_THREE_CONCEALED_PUNGS = 'three concealed pungs';
+
+    public const KUNCI_SINGLE_WAIT = 'single wait';
+
+    public const KUNCI_FULLY_EXPOSED = 'fully exposed';
+
+    public const KUNCI_FOUR_INTO_ONE = 'four into one';
 
     public const KUNCI_EACH_JOKER = 'each joker';
 
@@ -499,6 +528,45 @@ class AturanFaanService
     }
 
     /**
+     * Daftar kondisi tangan yang benar-benar dikonfigurasi pada aturan aktif.
+     * Checkbox tanpa faan sengaja disembunyikan.
+     *
+     * @return array<int, array{key: string, label: string, hint: string, faan: int}>
+     */
+    public function kondisiTangan(?Aturanmahjong $aturan = null): array
+    {
+        $daftar = [];
+
+        if ($this->modePenilaian($aturan) === MahjongCombinationService::MODE_PB_ORMA) {
+            // ORAMA tidak memakai faan keys HK; kondisi inti bisa diisi
+            // walaupun kombinasi pendukungnya tidak aktif.
+            return [
+                ['key' => 'selfDraw', 'label' => 'Menang sendiri', 'hint' => 'ZI-MO · +1 + Pure Win; conversion 8x', 'faan' => 1],
+                ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Closed Hand; tidak ada set terbuka', 'faan' => 1],
+            ];
+        }
+
+        foreach (self::KONDISI_TANGAN as $kunciFaan => $metadata) {
+            if (! $this->punyaFaan($kunciFaan, $aturan)) {
+                continue;
+            }
+
+            $faan = $this->faan($kunciFaan, $aturan);
+            if ($faan <= 0) {
+                continue;
+            }
+
+            $daftar[] = [
+                ...$metadata,
+                'label' => $this->namaFaan($kunciFaan, $aturan) ?? $metadata['label'],
+                'faan' => $faan,
+            ];
+        }
+
+        return $daftar;
+    }
+
+    /**
      * Pola yang masuk kategori Limit hand menggantikan faan biasa.
      */
     public function adalahLimitHand(string $kunci, ?Aturanmahjong $aturan = null): bool
@@ -659,7 +727,7 @@ class AturanFaanService
         'ubin' => [
             'satu_jenis', 'satu_jenis_honor', 'semua_honor', 'semua_terminal', 'ujung_honor',
             'tanpa_honor', 'semua_tengah', 'jumlah_jenis', 'lima_jenis', 'ada_ubin', 'tanpa_ubin',
-            'setiap_joker',
+            'setiap_joker', 'empat_jadi_satu',
         ],
         'set' => [
             'pung_dari', 'semua_pung', 'semua_chow', 'ada_kong', 'pasangan_dari',
@@ -671,6 +739,7 @@ class AturanFaanService
             'rebut_kong', 'ganti_kong', 'kong_ganda', 'ganti_bunga',
             'kartu_terakhir', 'menang_surga', 'menang_bumi', 'menang_buangan_pertama',
             'tiga_pong_tertutup', 'ada_joker', 'jumlah_joker',
+            'single_wait', 'fully_exposed',
         ],
         'bunga' => ['jumlah_bunga', 'bunga_sendiri', 'tanpa_bunga'],
         'gabungan' => ['salah_satu', 'semua'],
@@ -783,6 +852,7 @@ class AturanFaanService
                     ['kunci' => 'ada_ubin', 'label' => 'Ada ubin tertentu', 'deskripsi' => 'Tentukan ubinnya dan berapa kali muncul.', 'opsi' => [...$tile(), ...$hitung('min', 1, 4)]],
                     ['kunci' => 'setiap_joker', 'label' => 'Setiap Joker', 'deskripsi' => '+nilai per joker di tangan menang (PB ORAMA).', 'opsi' => []],
                     ['kunci' => 'tanpa_ubin', 'label' => 'Tanpa ubin tertentu', 'deskripsi' => 'Tentukan ubin yang tidak boleh muncul.', 'opsi' => [...$tile(), ...$hitung('max', 0, 4)]],
+                    ['kunci' => 'empat_jadi_satu', 'label' => 'Empat ubin sejenis (Four Into One)', 'deskripsi' => 'Ada empat ubin sejenis yang tidak dipakai sebagai kong. Dihitung per jenis ubin.', 'opsi' => []],
                 ],
             ],
             [
@@ -942,6 +1012,8 @@ class AturanFaanService
                     ['kunci' => 'menang_bumi', 'label' => 'Menang di giliran pertama (tarik sendiri)', 'deskripsi' => 'Menang tarik sendiri sebagai bukan Timur di giliran pertama (Earthly Hand).', 'opsi' => []],
                     ['kunci' => 'menang_buangan_pertama', 'label' => 'Menang buangan putaran pertama', 'deskripsi' => 'Menang dari buangan pemain bukan dealer di putaran pertama sebelum ada Chi/Pong/Kong (Blessing of Man).', 'opsi' => []],
                     ['kunci' => 'tiga_pong_tertutup', 'label' => 'Tiga Pong Tertutup', 'deskripsi' => 'Pemain menandai sendiri bahwa tangan memakai tiga pong/kong tertutup.', 'opsi' => []],
+                    ['kunci' => 'single_wait', 'label' => 'Tunggu satu ubin (Single Wait)', 'deskripsi' => 'Ubin menang adalah satu-satunya ubin yang melengkapi tangan, atau menang pasangan pada tangan terbuka (Fully Exposed).', 'opsi' => []],
+                    ['kunci' => 'fully_exposed', 'label' => 'Semua dari buangan (Fully Exposed)', 'deskripsi' => 'Tangan terbuka, menang dari buangan, dan ubin menang menggenapkan pasangan.', 'opsi' => []],
                     ['kunci' => 'ada_joker', 'label' => 'Ada joker (百搭)', 'deskripsi' => 'Tangan memakai minimal satu joker, jenis ubin bebas.', 'opsi' => []],
                     ['kunci' => 'jumlah_joker', 'label' => 'Jumlah joker', 'deskripsi' => 'Tentukan berapa joker yang dipakai di tangan.', 'opsi' => $hitung('min', 1, 8)],
                 ],
@@ -1054,7 +1126,8 @@ class AturanFaanService
             'tarik_sendiri', 'buangan', 'tunggu_satu', 'tertutup', 'terbuka', 'rebut_kong',
             'ganti_kong', 'kong_ganda', 'ganti_bunga', 'kartu_terakhir',
             'menang_surga', 'menang_bumi', 'menang_buangan_pertama', 'tanpa_bunga',
-            'tiga_pong_tertutup', 'ada_joker', 'setiap_joker' => [],
+            'tiga_pong_tertutup', 'ada_joker', 'setiap_joker',
+            'empat_jadi_satu', 'single_wait', 'fully_exposed' => [],
             'jumlah_joker' => $hitung(8, ['op' => 'min', 'n' => 1]),
             'jumlah_jenis' => $hitung(3),
             'ada_ubin' => [
