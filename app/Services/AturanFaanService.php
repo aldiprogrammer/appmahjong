@@ -27,7 +27,7 @@ class AturanFaanService
         self::KUNCI_CONCEALED_HAND => ['key' => 'concealed', 'label' => 'Kartu tertutup', 'hint' => 'Concealed Hand'],
         self::KUNCI_THREE_CONCEALED_PUNGS => ['key' => 'threeConcealedPungs', 'label' => 'Tiga pong tertutup', 'hint' => 'Three Concealed Pungs'],
         self::KUNCI_NO_FLOWERS => ['key' => 'noFlowers', 'label' => 'Tanpa bunga', 'hint' => 'No Flowers'],
-        self::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Kartu terakhir', 'hint' => 'Last Tile'],
+        self::KUNCI_LAST_TILE => ['key' => 'lastTile', 'label' => 'Tiles terakhir dari tengah', 'hint' => 'Tiles terakhir di tengah atau buangan terakhir'],
         self::KUNCI_ROBBING_THE_KONG => ['key' => 'robbingKong', 'label' => 'Merebut kong', 'hint' => 'Robbing Kong'],
         self::KUNCI_WIN_ON_KONG_REPLACEMENT => ['key' => 'kongReplacement', 'label' => 'Kartu pengganti kong', 'hint' => 'Kong Replacement'],
         self::KUNCI_WIN_ON_DOUBLE_KONG => ['key' => 'doubleKong', 'label' => 'Kong dobel', 'hint' => 'Double Kong — tidak digabung ganti kong'],

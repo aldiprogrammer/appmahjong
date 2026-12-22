@@ -317,11 +317,12 @@ class FaanRuleDefinition
             ],
             'last tile' => [
                 'kategori' => 'Cara Menang',
-                'nama' => 'Ubin terakhir dinding',
+                'nama' => 'Tiles terakhir dari tengah',
                 'inggris' => 'Last tile',
                 'faan_asli' => '1',
                 'faan' => '1',
                 'label_hasil' => '海底撈月 (Last Tile)',
+                // Menang dengan ubin terakhir di tengah (atau buangan terakhir).
                 'syarat' => [self::syarat('menang', 'kartu_terakhir')],
             ],
             'no flowers' => [
