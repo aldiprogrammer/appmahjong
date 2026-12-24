@@ -186,13 +186,13 @@ class PageController extends Controller
                         $query->orWhere('id', (int) $kodeMeja);
                     }
                 })
-                ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih']);
+                ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih', 'round_wind']);
         }
 
         $mejaTerpilih ??= Meja::query()
             ->with('vanue:id,nama,logo')
             ->orderBy('nama_meja')
-            ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih']);
+            ->first(['id', 'kode_meja', 'nama_meja', 'vanue_id', 'dealer_kursi', 'aturan_main_terpilih', 'round_wind']);
 
         $aturanMainAktif = Aturanmahjong::query()
             ->where('is_active', true)
@@ -247,6 +247,7 @@ class PageController extends Controller
                 'vanue_logo_url' => $mejaTerpilih->vanue?->logo_url,
                 'qr_url' => route('meja.qr', $mejaTerpilih),
                 'aturan_main_terpilih' => $mejaTerpilih->aturan_main_terpilih,
+                'round_wind' => $mejaTerpilih->round_wind ?: 'z1',
             ] : null,
             'aturan_main_aktif' => $aturanMainAktif,
             'kondisi_tangan' => $this->aturanFaan->kondisiTangan($aturanMeja),
@@ -559,6 +560,28 @@ class PageController extends Controller
         $meja->save();
 
         return back()->with('success', 'Aturan main dipilih: '.$meja->aturan_main_terpilih.'.');
+    }
+
+    public function pilihAnginPutaran(Request $request, Meja $meja): RedirectResponse
+    {
+        $validated = $request->validate([
+            'round_wind' => ['required', 'string', Rule::in(['z1', 'z2', 'z3', 'z4'])],
+        ], [
+            'round_wind.required' => 'Pilih angin putaran terlebih dahulu.',
+            'round_wind.in' => 'Angin putaran tidak dikenal.',
+        ]);
+
+        $label = [
+            'z1' => 'Timur',
+            'z2' => 'Selatan',
+            'z3' => 'Barat',
+            'z4' => 'Utara',
+        ][$validated['round_wind']];
+
+        $meja->round_wind = $validated['round_wind'];
+        $meja->save();
+
+        return back()->with('success', 'Angin putaran meja dipilih: '.$label.'.');
     }
 
     public function cariMeja(Request $request): JsonResponse

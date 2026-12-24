@@ -310,7 +310,7 @@ export function KartuMahjong({ code, label, onClick, ringkas = false, terpilih =
     );
 }
 
-export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSelesai, riwayatHand = [], kondisiTangan = [] }) {
+export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roundWind = 'z1', onSelesai, riwayatHand = [], kondisiTangan = [] }) {
     const [langkah, setLangkah] = useState('pemenang');
     const [kursiDipilih, setKursiDipilih] = useState(null);
     const [sumberKemenangan, setSumberKemenangan] = useState('tarik_sendiri');
@@ -631,6 +631,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
             },
             body: JSON.stringify({
                 kursi: kursiDipilih,
+                round_wind: roundWind,
                 tiles,
                 concealed,
                 ...payloadSumberKemenangan(),
@@ -700,6 +701,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                 },
                 body: JSON.stringify({
                     kursi: kursiDipilih,
+                    round_wind: roundWind,
                     tiles,
                     ...payloadSumberKemenangan(),
                     ...payloadKondisiKhusus(),
@@ -799,6 +801,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], onSe
                 },
                 body: JSON.stringify({
                     kursi: hasil.kursi,
+                    round_wind: roundWind,
                     tiles: hasil.tiles,
                     concealed: Boolean(hasil.concealed),
                     self_draw: hasil.sumber_kemenangan !== 'makan_buangan',

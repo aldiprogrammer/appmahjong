@@ -17,6 +17,7 @@ class Meja extends Model
         'aturan_main_options',
         'aturan_main_terpilih',
         'dealer_kursi',
+        'round_wind',
     ];
 
     protected function casts(): array

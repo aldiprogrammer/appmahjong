@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Aturanmahjong;
 use App\Models\Booking;
+use App\Models\MahjongScan;
 use App\Models\Meja;
 use App\Models\MejaPemain;
 use App\Models\PanggilanStaff;
@@ -892,6 +893,90 @@ class MejaPageTest extends TestCase
                 'nama_aturan' => 'HK Klasik Tanpa Pangkat',
                 'is_winning_hand' => true,
             ]);
+    }
+
+    public function test_halaman_meja_dapat_mengatur_angin_putaran_dengan_default_timur(): void
+    {
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+
+        $this->get('/meja?meja=MJ-01')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Meja')
+                ->where('mejaTerpilih.round_wind', 'z1')
+            );
+
+        $this->from('/meja?meja=MJ-01')
+            ->post("/meja/{$meja->id}/angin-putaran", ['round_wind' => 'z2'])
+            ->assertRedirect('/meja?meja=MJ-01')
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('z2', $meja->refresh()->round_wind);
+
+        $this->get('/meja?meja=MJ-01')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Meja')
+                ->where('mejaTerpilih.round_wind', 'z2')
+            );
+
+        $this->from('/meja?meja=MJ-01')
+            ->post("/meja/{$meja->id}/angin-putaran", ['round_wind' => 'z9'])
+            ->assertSessionHasErrors('round_wind');
+
+        $this->assertSame('z2', $meja->refresh()->round_wind);
+    }
+
+    public function test_siapa_menang_memakai_angin_putaran_meja_yang_dipilih(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update([
+            'aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat',
+            'round_wind' => 'z2',
+        ]);
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'nama' => 'Andi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $tiles = ['w1', 'w2', 'w3', 't4', 't5', 't6', 'b7', 'b8', 'b9', 'z2', 'z2', 'z2', 't9', 't9'];
+
+        $timur = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'round_wind' => 'z1',
+            'tiles' => $tiles,
+            'concealed' => true,
+        ])->assertOk()->json();
+
+        $selatan = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'round_wind' => 'z2',
+            'tiles' => $tiles,
+            'concealed' => true,
+        ])->assertOk()->json();
+
+        $this->assertGreaterThan($timur['faan'], $selatan['faan']);
+
+        $labelSelatan = collect($selatan['faan_details'])
+            ->map(fn (array $detail): string => (string) ($detail['nama_faan'] ?? $detail['label'] ?? ''))
+            ->implode(' | ');
+
+        $this->assertStringContainsString('angin putaran', strtolower($labelSelatan));
+
+        // Payload tanpa round_wind memakai pilihan meja, bukan default Timur.
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => true,
+        ])->assertOk();
+
+        $scan = MahjongScan::query()->firstOrFail();
+        $this->assertSame('z2', $scan->round_wind);
+        $this->assertSame((int) $selatan['faan'], (int) $scan->faan);
     }
 
     public function test_siapa_menang_foto_ubin_harus_berkas_gambar_dan_mengembalikan_daftar_ubin(): void

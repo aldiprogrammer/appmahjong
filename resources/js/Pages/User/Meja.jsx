@@ -59,6 +59,12 @@ function AturanIcon({ className = 'h-5 w-5' }) {
 
 const arahKursi = ['Utara', 'Barat', 'Timur', 'Selatan'];
 const singkatanArahKursi = ['N', 'W', 'E', 'S'];
+const POSISI_ANGIN_PUTARAN = [
+    { value: 'z1', label: 'Timur', hanzi: '東' },
+    { value: 'z2', label: 'Selatan', hanzi: '南' },
+    { value: 'z3', label: 'Barat', hanzi: '西' },
+    { value: 'z4', label: 'Utara', hanzi: '北' },
+];
 
 function RingkasanSesi({ ringkasan }) {
     const totalHand = Number(ringkasan?.total_hand ?? 0);
@@ -406,6 +412,9 @@ export default function Meja({
     const [memproses, setMemproses] = useState(false);
     const [galatSesi, setGalatSesi] = useState('');
     const [infoPersetujuan, setInfoPersetujuan] = useState(null);
+    const [roundWind, setRoundWind] = useState(mejaTerpilih?.round_wind ?? 'z1');
+    const [memprosesAnginPutaran, setMemprosesAnginPutaran] = useState(false);
+    const [galatAnginPutaran, setGalatAnginPutaran] = useState('');
     const timerKocokRef = useRef(null);
     const lanjutKeSiapaMenangRef = useRef(false);
 
@@ -445,6 +454,11 @@ export default function Meja({
         setInfoPersetujuan(null);
         lanjutKeSiapaMenangRef.current = false;
     }, [mejaTerpilih?.id, sesiMeja]);
+
+    useEffect(() => {
+        setRoundWind(mejaTerpilih?.round_wind ?? 'z1');
+        setGalatAnginPutaran('');
+    }, [mejaTerpilih?.id, mejaTerpilih?.round_wind]);
 
     useEffect(() => {
         setPanggilanAktif(panggilanStaffTerakhir);
@@ -666,6 +680,30 @@ export default function Meja({
                     setGalatAturan(errors?.aturan_id ?? 'Gagal menyimpan aturan main. Coba lagi.');
                 },
                 onFinish: () => setMemprosesAturan(false),
+            },
+        );
+    };
+
+    const pilihAnginPutaran = (nilai) => {
+        if (!mejaTerpilih || memprosesAnginPutaran || roundWind === nilai) {
+            return;
+        }
+
+        const sebelumnya = roundWind;
+        setRoundWind(nilai);
+        setGalatAnginPutaran('');
+        setMemprosesAnginPutaran(true);
+
+        router.post(
+            `/meja/${mejaTerpilih.id}/angin-putaran`,
+            { round_wind: nilai },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    setRoundWind(sebelumnya);
+                    setGalatAnginPutaran(errors?.round_wind ?? 'Gagal menyimpan angin putaran. Coba lagi.');
+                },
+                onFinish: () => setMemprosesAnginPutaran(false),
             },
         );
     };
@@ -974,6 +1012,47 @@ export default function Meja({
                             )}
                         </div>
 
+                        <div className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                                    Angin Putaran Meja
+                                </p>
+                                <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-bold text-emerald-700 ring-1 ring-emerald-100">
+                                    Default Timur
+                                </span>
+                            </div>
+                            <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Pilih angin putaran meja">
+                                {POSISI_ANGIN_PUTARAN.map((item) => (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        onClick={() => pilihAnginPutaran(item.value)}
+                                        disabled={memprosesAnginPutaran || mengocok || Boolean(modeAksi)}
+                                        aria-pressed={roundWind === item.value}
+                                        className={`rounded-xl border px-2 py-2 text-center transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 ${roundWind === item.value
+                                            ? 'border-emerald-500 bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                                            : 'border-emerald-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50'
+                                            }`}
+                                    >
+                                        <span className={`block text-base font-black leading-none ${roundWind === item.value ? 'text-white' : 'text-emerald-700'}`}>
+                                            {item.hanzi}
+                                        </span>
+                                        <span className={`mt-1 block text-[10px] font-bold ${roundWind === item.value ? 'text-emerald-50' : 'text-slate-500'}`}>
+                                            {item.label}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                                Dipakai untuk menghitung Pong angin putaran saat mencatat pemenang.
+                            </p>
+                            {galatAnginPutaran && (
+                                <p className="mt-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[10px] font-medium leading-relaxed text-rose-700">
+                                    {galatAnginPutaran}
+                                </p>
+                            )}
+                        </div>
+
                         <div className="mt-5 text-center">
                             <p className="text-[15px] font-bold leading-snug text-slate-800">
                                 Meja {mejaTerpilih.nama_meja}
@@ -1208,6 +1287,7 @@ export default function Meja({
                     onClose={() => setModalSiapaMenangTerbuka(false)}
                     meja={mejaTerpilih}
                     kursi={daftarKursi}
+                    roundWind={roundWind}
                     onSelesai={catatRiwayatHand}
                     riwayatHand={riwayatHand}
                     kondisiTangan={kondisi_tangan}

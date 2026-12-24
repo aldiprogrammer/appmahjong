@@ -80,6 +80,7 @@ class MejaSiapaMenangController extends Controller
     public function hitung(Request $request, Meja $meja): JsonResponse
     {
         $validated = $this->validasiTangan($request);
+        $validated['round_wind'] = $validated['round_wind'] ?? ($meja->round_wind ?: 'z1');
 
         $pemain = $this->pemainUntukKursi($meja, (int) $validated['kursi']);
         $aturan = $this->aturanTerkonfigurasi($meja);
@@ -112,6 +113,7 @@ class MejaSiapaMenangController extends Controller
     public function simpan(Request $request, Meja $meja): JsonResponse
     {
         $validated = $this->validasiTangan($request, true);
+        $validated['round_wind'] = $validated['round_wind'] ?? ($meja->round_wind ?: 'z1');
 
         $pemain = $this->pemainUntukKursi($meja, (int) $validated['kursi']);
         $aturan = $this->aturanTerkonfigurasi($meja);
@@ -250,7 +252,7 @@ class MejaSiapaMenangController extends Controller
         DB::transaction(function () use ($meja): void {
             $this->sesiMeja->kosongkan($meja);
             MejaPemain::query()->where('meja_id', $meja->id)->delete();
-            $meja->update(['dealer_kursi' => null]);
+            $meja->update(['dealer_kursi' => null, 'round_wind' => 'z1']);
         });
 
         $pesan = 'Sesi main selesai. Riwayat hand disembunyikan dan susunan meja dikosongkan.';
@@ -277,6 +279,7 @@ class MejaSiapaMenangController extends Controller
 
         $validated = $request->validate([
             'kursi' => ['required', 'integer', 'between:0,3'],
+            'round_wind' => ['nullable', 'string', Rule::in(['z1', 'z2', 'z3', 'z4'])],
             'tiles' => ['required', 'array', 'min:1'],
             'tiles.*' => ['string', Rule::in($kodeKartu)],
             'concealed' => $wajibConcealed ? ['required', 'boolean'] : ['nullable', 'boolean'],
@@ -297,6 +300,7 @@ class MejaSiapaMenangController extends Controller
         ], [
             'kursi.required' => 'Pilih pemain yang menang terlebih dahulu.',
             'kursi.between' => 'Posisi kursi pemenang tidak valid.',
+            'round_wind.in' => 'Angin putaran meja tidak dikenal.',
             'tiles.required' => 'Susun ubin tangan pemenang terlebih dahulu.',
             'tiles.min' => 'Susun ubin tangan pemenang terlebih dahulu.',
             'tiles.*.in' => 'Ada ubin yang tidak dikenali.',
@@ -354,7 +358,7 @@ class MejaSiapaMenangController extends Controller
     {
         return [
             'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
-            'round_wind' => 'z1',
+            'round_wind' => $validated['round_wind'] ?? 'z1',
             'no_flowers' => ! $adaBunga,
             'winning_tile' => $validated['winning_tile'] ?? null,
             ...$this->kondisiKhusus($validated),
@@ -470,7 +474,7 @@ class MejaSiapaMenangController extends Controller
             'faan' => (int) ($hasil['faan'] ?? 0),
             'faan_details' => $hasil['faan_details'] ?? [],
             'seat_wind' => self::ANGIN_KURSI[(int) $validated['kursi']],
-            'round_wind' => 'z1',
+            'round_wind' => $validated['round_wind'] ?? 'z1',
             'is_self_draw' => $selfDraw,
             'is_concealed' => (bool) $validated['concealed'],
             'is_three_concealed_pungs' => $kondisi['three_concealed_pungs'],

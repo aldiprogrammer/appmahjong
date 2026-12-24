@@ -2100,21 +2100,25 @@ export default function HasilPoint({
                                                     </div>
                                                 </section>
 
-                                                {modePenilaian === 'pb_orama' && (
-                                                    <section className="rounded-2xl border border-slate-200 bg-white p-4">
-                                                        <h3 className="text-sm font-semibold text-slate-900">Angin meja</h3>
-                                                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">Pilih angin ronde; digabung dengan angin duduk untuk kombinasi ORAMA.</p>
-                                                        <select
-                                                            value={roundWind}
-                                                            onChange={(event) => ubahOpsi({ roundWind: event.target.value })}
-                                                            className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                                                        >
-                                                            {POSISI_DUDUK.map((item) => (
-                                                                <option key={item.value} value={item.value}>{item.label}</option>
-                                                            ))}
-                                                        </select>
-                                                    </section>
-                                                )}
+                                                <section className="rounded-2xl border border-slate-200 bg-white p-4">
+                                                    <h3 className="text-sm font-semibold text-slate-900">
+                                                        {modePenilaian === 'pb_orama' ? 'Angin meja' : 'Angin putaran (meja)'}
+                                                    </h3>
+                                                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                                                        {modePenilaian === 'pb_orama'
+                                                            ? 'Pilih angin ronde; digabung dengan angin duduk untuk kombinasi ORAMA.'
+                                                            : 'Pilih angin ronde meja untuk menghitung Pong angin putaran.'}
+                                                    </p>
+                                                    <select
+                                                        value={roundWind}
+                                                        onChange={(event) => ubahOpsi({ roundWind: event.target.value })}
+                                                        className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                                    >
+                                                        {POSISI_DUDUK.map((item) => (
+                                                            <option key={item.value} value={item.value}>{item.label}</option>
+                                                        ))}
+                                                    </select>
+                                                </section>
 
                                                 <section className="rounded-2xl border border-slate-200 bg-white">
                                                     <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5">

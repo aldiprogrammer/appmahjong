@@ -178,6 +178,7 @@ export default function Point({
     const [memprosesManual, setMemprosesManual] = useState(false);
 
     const [seatWind, setSeatWind] = useState(pendingScan?.seat_wind ?? '');
+    const [roundWind, setRoundWind] = useState(pendingScan?.round_wind ?? 'z1');
     const [wizardTerbuka, setWizardTerbuka] = useState(false);
     const [langkahWizard, setLangkahWizard] = useState(1);
     const [pemenangId, setPemenangId] = useState(
@@ -271,6 +272,7 @@ export default function Point({
 
     useEffect(() => {
         setSeatWind(pendingScan?.seat_wind ?? '');
+        setRoundWind(pendingScan?.round_wind ?? 'z1');
         setPemenangId(pendingScan?.id_pemenang ? String(pendingScan.id_pemenang) : String(pengguna?.id ?? ''));
         setSumberKemenangan(pendingScan?.sumber_kemenangan ?? 'tarik_sendiri');
         setJokerKind(pendingScan?.joker_kind ?? 'none');
@@ -279,6 +281,7 @@ export default function Point({
         pengguna?.id,
         pendingScan?.id,
         pendingScan?.seat_wind,
+        pendingScan?.round_wind,
         pendingScan?.id_pemenang,
         pendingScan?.sumber_kemenangan,
         pendingScan?.id_pembuang,
@@ -359,6 +362,7 @@ export default function Point({
 
     const dataOpsi = () => ({
         seat_wind: seatWind || '',
+        round_wind: roundWind || 'z1',
         self_draw: sumberKemenangan === 'tarik_sendiri' ? 1 : 0,
         concealed: 0,
         no_flowers: 0,
@@ -925,6 +929,37 @@ export default function Point({
                                     Pilih posisi duduk dulu sebelum memilih pemenang.
                                 </p>
                             )}
+                        </div>
+
+                        <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                            <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                                <LangkahBadge nomor={1} aktif={Boolean(roundWind)} />
+                                Angin putaran (meja)
+                            </p>
+                            <div className="mt-2 grid grid-cols-4 gap-2">
+                                {POSISI_DUDUK.map((item) => (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        onClick={() => setRoundWind(item.value)}
+                                        aria-pressed={roundWind === item.value}
+                                        className={`rounded-xl border px-2 py-2 text-center transition ${roundWind === item.value
+                                            ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200'
+                                            : 'border-slate-200 bg-white hover:border-emerald-200'
+                                            }`}
+                                    >
+                                        <span className={`block text-base font-black leading-none ${roundWind === item.value ? 'text-emerald-700' : 'text-slate-700'}`}>
+                                            {item.hanzi}
+                                        </span>
+                                        <span className={`mt-1 block text-[10px] font-bold ${roundWind === item.value ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                            {item.label}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                                Pilih angin ronde meja untuk menghitung Pong angin putaran.
+                            </p>
                         </div>
 
                         <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">

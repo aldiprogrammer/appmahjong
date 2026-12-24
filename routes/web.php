@@ -61,6 +61,7 @@ Route::post('/meja/{meja}/tukar-kursi', [PageController::class, 'tukarKursi'])->
 Route::post('/meja/{meja}/dealer', [PageController::class, 'aturDealer'])->name('meja.dealer.atur');
 Route::post('/meja/{meja}/dealer/kocok', [PageController::class, 'kocokDealer'])->name('meja.dealer.kocok');
 Route::post('/meja/{meja}/aturan-main', [PageController::class, 'pilihAturanMain'])->name('meja.aturan-main');
+Route::post('/meja/{meja}/angin-putaran', [PageController::class, 'pilihAnginPutaran'])->name('meja.angin-putaran');
 Route::post('/meja/{meja}/siapa-menang/foto', [MejaSiapaMenangController::class, 'foto'])->name('meja.siapa-menang.foto');
 Route::post('/meja/{meja}/siapa-menang/hitung', [MejaSiapaMenangController::class, 'hitung'])->name('meja.siapa-menang.hitung');
 Route::post('/meja/{meja}/siapa-menang/simpan', [MejaSiapaMenangController::class, 'simpan'])->name('meja.siapa-menang.simpan');
