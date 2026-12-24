@@ -2526,7 +2526,10 @@ class MahjongCombinationService
             'setiap_joker' => ((int) ($counts[MahjongCombinationService::TILE_JOKER] ?? 0)
                 + (int) ($dekomposisi['jumlah_joker'] ?? 0)) > 0,
             'pung_dari' => $this->hitungSetSyarat($melds, $pairMelds, 'pung', $dari, $concealedHanya, $opsiSyarat, $opsi),
-            'semua_pung' => $chows === [] && count($melds) === 4,
+            'semua_pung' => count($melds) === 4 && count(array_filter(
+                $melds,
+                fn (array $meld): bool => $meld['type'] === 'pung',
+            )) === 4,
             'semua_chow' => count($chows) === 4,
             'ada_kong' => count(array_filter($melds, fn (array $meld): bool => $meld['type'] === 'kong')) > 0,
             'pong_1_9' => $this->pong1Dan9($dekomposisi),
@@ -3315,10 +3318,12 @@ class MahjongCombinationService
             'seven-pairs' => $bentuk === 'seven-pairs',
             'thirteen-orphans' => $bentuk === 'thirteen-orphans',
             'nine-gates' => $this->sembilanGerbang($counts),
-            'all-kongs' => $bentuk === 'standard' && count(array_filter(
-                $dekomposisi['melds'] ?? [],
-                fn (array $meld): bool => $meld['type'] === 'kong',
-            )) === 4,
+            'all-kongs' => $bentuk === 'standard'
+                && count($dekomposisi['melds'] ?? []) === 4
+                && count(array_filter(
+                    $dekomposisi['melds'] ?? [],
+                    fn (array $meld): bool => $meld['type'] === 'kong',
+                )) === 4,
             'four-concealed-pungs' => $this->empatPungTersembunyi($dekomposisi, $opsi),
             'jade-dragon' => $this->nagaGiok($dekomposisi),
             'ruby-dragon' => $this->nagaRubi($dekomposisi),

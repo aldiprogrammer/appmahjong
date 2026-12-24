@@ -861,7 +861,7 @@ class AturanFaanService
                 'deskripsi' => 'Bentuk set yang menyusun tangan.',
                 'daftar' => [
                     ['kunci' => 'pung_dari', 'label' => 'Ada Pong/Kong dari...', 'deskripsi' => 'Pilih kelompok atau ubin tertentu untuk pong/kong.', 'opsi' => [...$dari($grupUbin, 'Dari ubin', 'dragon'), ...$hitung('min', 1, 4), ...$tertutup()]],
-                    ['kunci' => 'semua_pung', 'label' => 'Semua Pong (4 Pong/Kong)', 'deskripsi' => 'Keempat set adalah pung atau kong.', 'opsi' => []],
+                    ['kunci' => 'semua_pung', 'label' => 'Semua Pong (4 Pong)', 'deskripsi' => 'Keempat set adalah pung (bukan kong).', 'opsi' => []],
                     ['kunci' => 'semua_chow', 'label' => 'Semua Chi', 'deskripsi' => 'Keempat set adalah chi.', 'opsi' => []],
                     ['kunci' => 'ada_kong', 'label' => 'Ada Kong', 'deskripsi' => 'Minimal satu set berupa kong.', 'opsi' => []],
                     ['kunci' => 'pong_1_9', 'label' => 'Pong 1 & 9', 'deskripsi' => 'Ada pong 1 dan 9 dari jenis yang sama.', 'opsi' => []],
@@ -978,7 +978,7 @@ class AturanFaanService
                                 ['nilai' => 'thirteen-orphans', 'label' => 'Tiga belas yatim'],
                                 ['nilai' => 'nine-gates', 'label' => 'Sembilan gerbang'],
                                 ['nilai' => 'four-concealed-pungs', 'label' => 'Empat pong tertutup'],
-                                ['nilai' => 'all-kongs', 'label' => 'Semua kong'],
+                                ['nilai' => 'all-kongs', 'label' => 'Semua Kong (4 Kong)'],
                                 ['nilai' => 'jade-dragon', 'label' => 'Naga Giok'],
                                 ['nilai' => 'ruby-dragon', 'label' => 'Naga Rubi'],
                                 ['nilai' => 'pearl-dragon', 'label' => 'Naga Mutiara'],

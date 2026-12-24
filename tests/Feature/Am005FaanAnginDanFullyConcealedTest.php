@@ -132,4 +132,55 @@ class Am005FaanAnginDanFullyConcealedTest extends TestCase
         $this->assertContains('Pong angin kursi', $namaFaan);
         $this->assertContains('Pong angin putaran', $namaFaan);
     }
+
+    public function test_migrasi_menambah_all_kongs_dan_empat_kong_terdeteksi_di_am005(): void
+    {
+        $aturan = Aturanmahjong::query()->create([
+            'kode' => 'AM005',
+            'nama_aturan' => 'HK New 6 tanpa pangkat',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+        Aturandasarfaan::query()->create([
+            'id_aturanmahjong' => (string) $aturan->id,
+            'minimal_faan' => 0,
+            'batas_faan' => 13,
+        ]);
+
+        $migrasi = require database_path('migrations/2026_12_24_083000_tambah_faan_semua_kong_pada_hk_new_6.php');
+        $migrasi->up();
+
+        $aturanAllKongs = Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('kode', 'all kongs')
+            ->first();
+
+        $this->assertNotNull($aturanAllKongs);
+        $this->assertSame('All Kongs', $aturanAllKongs->inggris);
+
+        $kombinasi = app(MahjongCombinationService::class);
+        $kombinasi->gunakanAturan($aturan);
+
+        $hasilKong = $kombinasi->analisa([
+            'w1', 'w1', 'w1', 'w1',
+            't2', 't2', 't2', 't2',
+            'b3', 'b3', 'b3', 'b3',
+            'z1', 'z1', 'z1', 'z1',
+            'b8', 'b8',
+        ], MahjongCombinationService::MODE_HK, ['concealed' => true]);
+
+        $this->assertTrue($hasilKong['is_winning_hand']);
+        $this->assertContains('四槓 (All Kongs)', array_column($hasilKong['faan_details'], 'label'));
+
+        $hasilPong = $kombinasi->analisa([
+            'w1', 'w1', 'w1',
+            'w3', 'w3', 'w3',
+            'w5', 'w5', 'w5',
+            'w7', 'w7', 'w7',
+            'w9', 'w9',
+        ], MahjongCombinationService::MODE_HK);
+
+        $this->assertTrue($hasilPong['is_winning_hand']);
+        $this->assertNotContains('四槓 (All Kongs)', array_column($hasilPong['faan_details'], 'label'));
+    }
 }

@@ -275,6 +275,58 @@ class PointScanTest extends TestCase
         $this->assertContains('對對胡 (All Pungs)', array_column($hasil['faan_details'], 'label'));
     }
 
+    public function test_hk_klasik_all_pong_tidak_memicu_all_kong_dan_sebaliknya(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update(['batas_faan' => '20']);
+        Faanhand::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->where('inggris', 'All Kongs')
+            ->update(['faan' => '8']);
+
+        $tanganPong = [
+            'w1', 'w1', 'w1',
+            'w3', 'w3', 'w3',
+            'w5', 'w5', 'w5',
+            'w7', 'w7', 'w7',
+            'w9', 'w9',
+        ];
+        $tanganKong = [
+            'w1', 'w1', 'w1', 'w1',
+            't2', 't2', 't2', 't2',
+            'b3', 'b3', 'b3', 'b3',
+            'z1', 'z1', 'z1', 'z1',
+            'w9', 'w9',
+        ];
+        $service = app(MahjongCombinationService::class);
+
+        $hasilPong = $service->analisa($tanganPong, MahjongCombinationService::MODE_HK);
+        $labelPong = array_column($hasilPong['faan_details'], 'label');
+
+        $this->assertTrue($hasilPong['is_winning_hand']);
+        $this->assertContains('對對胡 (All Pungs)', $labelPong);
+        $this->assertNotContains('四槓 (All Kongs)', $labelPong);
+
+        $hasilKong = $service->analisa($tanganKong, MahjongCombinationService::MODE_HK);
+        $labelKong = array_column($hasilKong['faan_details'], 'label');
+
+        $this->assertTrue($hasilKong['is_winning_hand']);
+        $this->assertContains('四槓 (All Kongs)', $labelKong);
+        $this->assertNotContains('對對胡 (All Pungs)', $labelKong);
+
+        $syaratPong = [['grup' => 'set', 'kunci' => 'semua_pung', 'opsi' => []]];
+        $syaratKong = [['grup' => 'set', 'kunci' => 'bentuk', 'opsi' => ['shape' => 'all-kongs']]];
+
+        $this->assertTrue($service->ujiKombinasi($tanganPong, '', $syaratPong)['cocok']);
+        $this->assertFalse($service->ujiKombinasi($tanganKong, '', $syaratPong)['cocok']);
+        $this->assertTrue($service->ujiKombinasi($tanganKong, '', $syaratKong)['cocok']);
+        $this->assertFalse($service->ujiKombinasi($tanganPong, '', $syaratKong)['cocok']);
+    }
+
     public function test_hk_klasik_mendeteksi_thirteen_orphans(): void
     {
         $this->seed(FaanRuleSeeder::class);
