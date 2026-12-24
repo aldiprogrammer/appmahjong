@@ -441,7 +441,10 @@ class FaanRuleDefinition
                 'faan_asli' => '13',
                 'faan' => '13',
                 'label_hasil' => '九子連環 (Nine Gates)',
-                'syarat' => [self::syarat('set', 'bentuk', ['shape' => 'nine-gates'])],
+                'syarat' => [
+                    self::syarat('set', 'bentuk', ['shape' => 'nine-gates']),
+                    self::syarat('menang', 'tertutup'),
+                ],
             ],
             'heavenly hand' => [
                 'kategori' => 'Limit hand',

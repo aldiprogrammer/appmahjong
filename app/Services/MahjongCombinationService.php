@@ -543,13 +543,28 @@ class MahjongCombinationService
             );
         }
 
+        $dekomposisiNineGates = [
+            'shape' => 'nine-gates',
+            'pair' => null,
+            'melds' => [],
+            'pair_melds' => [],
+        ];
+        $aturanNineGates = $this->aturanFaan->aturan(AturanFaanService::KUNCI_NINE_GATES);
+
         if (
             $this->sembilanGerbang($counts)
-            && $this->aturanFaan->punyaFaan(AturanFaanService::KUNCI_NINE_GATES)
+            && $aturanNineGates !== null
+            && $this->cocokSyaratCustom(
+                is_array($aturanNineGates['syarat'] ?? null) ? $aturanNineGates['syarat'] : [],
+                $counts,
+                $dekomposisiNineGates,
+                $opsi,
+                $flowers,
+            )
         ) {
             $detailUtama = $this->detailDariAturan(
                 AturanFaanService::KUNCI_NINE_GATES,
-                ['shape' => 'nine-gates', 'pair' => null, 'melds' => [], 'pair_melds' => []],
+                $dekomposisiNineGates,
                 $opsi,
             );
             $details = $this->detailNineGates($detailUtama, $counts, $opsi, $flowers);
