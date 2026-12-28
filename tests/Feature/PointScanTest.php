@@ -3941,6 +3941,54 @@ class PointScanTest extends TestCase
             );
     }
 
+    public function test_kartu_orama_menyelaraskan_sumber_kemenangan_dengan_pengali_zimo_dan_hu(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $pengguna = $this->buatPengguna();
+        $scan = $this->buatScan($pengguna, self::PB_TILES, MahjongCombinationService::MODE_PB_ORAMA);
+        $scan->update([
+            'sumber_kemenangan' => 'makan_buangan',
+            'is_self_draw' => false,
+        ]);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'self_draw' => 1,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertSame('tarik_sendiri', $scan->sumber_kemenangan);
+        $this->assertTrue((bool) $scan->is_self_draw);
+        $this->assertNull($scan->id_pembuang);
+        $this->assertSame((int) $scan->faan * 8, (int) $scan->points);
+
+        $this->withSession(['pengguna_id' => $pengguna->id])
+            ->post(route('point.kartu', $scan), [
+                'tiles' => self::PB_TILES,
+                'seat_wind' => 'z1',
+                'self_draw' => 0,
+            ])
+            ->assertRedirect();
+
+        $scan->refresh();
+        $this->assertSame('makan_buangan', $scan->sumber_kemenangan);
+        $this->assertFalse((bool) $scan->is_self_draw);
+        $this->assertSame((int) $scan->faan * 6, (int) $scan->points);
+    }
+
     public function test_mengganti_joker_orama_ke_tanpa_joker_tidak_menyisakan_ubin_joker(): void
     {
         $this->seed(FaanRuleSeeder::class);

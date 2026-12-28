@@ -8,9 +8,11 @@ use App\Models\Booking;
 use App\Models\MahjongScan;
 use App\Models\Meja;
 use App\Models\MejaPemain;
+use App\Models\MejaSesi;
 use App\Models\PanggilanStaff;
 use App\Models\Pengguna;
 use App\Models\Vanue;
+use App\Services\MejaSesiService;
 use Database\Seeders\FaanRuleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -1062,6 +1064,245 @@ class MejaPageTest extends TestCase
         $this->assertSame('w1', $scan->joker_kind);
         $this->assertTrue((bool) $scan->is_using_joker);
         $this->assertSame((int) $denganJoker['faan'], (int) $scan->faan);
+    }
+
+    public function test_siapa_menang_orama_mengonversi_zimo_x8_dan_makan_buangan_x6(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $pemenang = $this->buatPengguna('PG-ORAMA-1', 'Pemenang');
+        $pembuang = $this->buatPengguna('PG-ORAMA-2', 'Pembuang');
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'pengguna_id' => $pemenang->id,
+            'nama' => 'Pemenang',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 1,
+            'pengguna_id' => $pembuang->id,
+            'nama' => 'Pembuang',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $tiles = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
+
+        $zimo = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => true,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->assertJson(['sumber_kemenangan' => 'tarik_sendiri'])
+            ->json();
+
+        $this->assertSame((int) $zimo['faan'] * 8, (int) $zimo['points']);
+
+        $hu = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'id_pembuang' => $pembuang->id,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->assertJson(['sumber_kemenangan' => 'makan_buangan'])
+            ->json();
+
+        $this->assertSame((int) $hu['faan'] * 6, (int) $hu['points']);
+        $this->assertSame(1, $hu['kursi_pembuang']);
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'id_pembuang' => $pembuang->id,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->assertJsonPath('hand.kursi_pembuang', 1)
+            ->assertJsonPath('hand.pembagian.0', (int) $hu['points'])
+            ->assertJsonPath('hand.pembagian.1', 0);
+
+        $scan = MahjongScan::query()->firstOrFail();
+        $this->assertSame('makan_buangan', $scan->sumber_kemenangan);
+        $this->assertSame((string) $pembuang->id, (string) $scan->id_pembuang);
+        $this->assertSame((int) $hu['faan'], (int) $scan->faan);
+        $this->assertSame((int) $hu['faan'] * 6, (int) $scan->points);
+        $this->assertSame(1, (int) $scan->mejaSesiHand->kursi_pembuang);
+    }
+
+    public function test_daftar_hand_orama_makan_buangan_membagi_poin_ke_pemain_lain_dan_pembuang_nol(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $nama = ['Pemenang', 'Pembuang', 'Kiri', 'Kanan'];
+
+        foreach ($nama as $kursi => $namaPemain) {
+            $pengguna = $this->buatPengguna('PG-ORAMA-'.$kursi, $namaPemain);
+
+            MejaPemain::create([
+                'meja_id' => $meja->id,
+                'kursi' => $kursi,
+                'pengguna_id' => $pengguna->id,
+                'nama' => $namaPemain,
+                'tipe' => MejaPemain::TIPE_MEMBER,
+            ]);
+        }
+
+        $pembuang = MejaPemain::query()->where('meja_id', $meja->id)->where('kursi', 1)->firstOrFail();
+        $tiles = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
+
+        $hu = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'id_pembuang' => $pembuang->pengguna_id,
+            'kursi_pembuang' => 1,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->json();
+
+        $poinLain = (int) $hu['faan'];
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'id_pembuang' => $pembuang->pengguna_id,
+            'kursi_pembuang' => 1,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->assertJsonPath('hand.kursi_pembuang', 1)
+            ->assertJsonPath('hand.pembagian', [
+                (int) $hu['points'],
+                0,
+                $poinLain,
+                $poinLain,
+            ]);
+
+        $sesi = MejaSesi::query()->with('hands')->firstOrFail();
+        $payload = app(MejaSesiService::class)->payload($sesi);
+
+        $this->assertSame(1, $payload['hands'][0]['kursi_pembuang']);
+        $this->assertSame([(int) $hu['points'], 0, $poinLain, $poinLain], $payload['hands'][0]['pembagian']);
+    }
+
+    public function test_siapa_menang_orama_makan_buangan_boleh_pembuang_tamu(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        $pemenang = $this->buatPengguna('PG-ORAMA-1', 'Pemenang');
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'pengguna_id' => $pemenang->id,
+            'nama' => 'Pemenang',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 1,
+            'pengguna_id' => null,
+            'nama' => 'Tamu Pembuang',
+            'tipe' => MejaPemain::TIPE_TAMU,
+        ]);
+
+        $tiles = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
+
+        $hu = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'pembuang_tamu' => true,
+            'joker_kind' => 'none',
+        ])->assertOk()
+            ->assertJson([
+                'sumber_kemenangan' => 'makan_buangan',
+                'pembuang_tamu' => true,
+            ])
+            ->json();
+
+        $this->assertNull($hu['id_pembuang']);
+        $this->assertSame((int) $hu['faan'] * 6, (int) $hu['points']);
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'self_draw' => false,
+            'pembuang_tamu' => true,
+            'joker_kind' => 'none',
+        ])->assertOk();
+
+        $scan = MahjongScan::query()->firstOrFail();
+        $this->assertSame('makan_buangan', $scan->sumber_kemenangan);
+        $this->assertNull($scan->id_pembuang);
+        $this->assertSame((int) $hu['faan'] * 6, (int) $scan->points);
+        $this->assertSame(1, (int) $scan->mejaSesiHand->kursi_pembuang);
+    }
+
+    public function test_siapa_menang_non_orama_menolak_pembuang_tamu(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'nama' => 'Andi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => ['w1', 'w2', 'w3'],
+            'concealed' => true,
+            'self_draw' => false,
+            'pembuang_tamu' => true,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('id_pembuang');
     }
 
     public function test_siapa_menang_menolak_jenis_joker_tidak_dikenal(): void

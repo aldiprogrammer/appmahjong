@@ -378,8 +378,12 @@ class PointController extends Controller
             'dihitung_at' => now(),
         ];
 
-        if ($this->kejadianSelfDraw($opsi)) {
-            $dataScan['sumber_kemenangan'] = self::SUMBER_TARIK_SENDIRI;
+        $selfDraw = (bool) $opsi['self_draw'];
+        $dataScan['sumber_kemenangan'] = $selfDraw
+            ? self::SUMBER_TARIK_SENDIRI
+            : self::SUMBER_MAKAN_BUANGAN;
+
+        if ($selfDraw) {
             $dataScan['id_pembuang'] = null;
         }
 
@@ -550,7 +554,11 @@ class PointController extends Controller
         $aturanKonfirmasi = $this->aturanPoint($scan) ?? $this->aturanFaan->aturanAktif();
         $this->kombinasi->gunakanAturan($aturanKonfirmasi);
 
-        if ($this->aturanFaan->modePenilaian($aturanKonfirmasi) === MahjongCombinationService::MODE_PB_ORMA) {
+        $modeKonfirmasi = $this->aturanFaan->modePenilaian($aturanKonfirmasi);
+        $modeScan = trim((string) ($scan->scoring_mode ?? ''));
+
+        if ($modeKonfirmasi === MahjongCombinationService::MODE_PB_ORMA
+            || $modeScan === MahjongCombinationService::MODE_PB_ORMA) {
             return $this->konfirmasiPbOrma($pemenang, $scan, $anggotaMeja, $idPemenang, $aturanKonfirmasi);
         }
 
@@ -738,14 +746,15 @@ class PointController extends Controller
             $poinTotal = (int) $fresh->faan;
             $idPembuang = (string) ($fresh->id_pembuang ?? '');
             $makanBuangan = ($fresh->sumber_kemenangan ?? '') === 'makan_buangan';
+            $pembuangTamu = $makanBuangan && $idPembuang === '';
             $pengaliMatchOrma = $this->pbOrma->pengaliMatchOrma();
             $matchPoints = $poinTotal * $pengaliMatchOrma[$makanBuangan ? 'makan_buangan' : 'zimo'];
 
-            if ($makanBuangan && ($idPembuang === '' || ! in_array($idPembuang, $anggota, true))) {
+            if ($makanBuangan && ! $pembuangTamu && ! in_array($idPembuang, $anggota, true)) {
                 return 'Pemain yang membuang tidak lagi terdaftar di meja ini. Point belum dibagikan.';
             }
 
-            if ($makanBuangan && $idPembuang === $idPemenang) {
+            if ($makanBuangan && ! $pembuangTamu && $idPembuang === $idPemenang) {
                 return 'Pemain yang membuang tidak boleh sama dengan pemenang. Point belum dibagikan.';
             }
 
@@ -780,7 +789,7 @@ class PointController extends Controller
 
                 $lainnya = array_values(array_filter(
                     $anggota,
-                    fn (string $id): bool => $id !== $idPemenang && $id !== $idPembuang,
+                    fn (string $id): bool => $id !== $idPemenang && ($pembuangTamu || $id !== $idPembuang),
                 ));
 
                 foreach ($lainnya as $id) {
@@ -961,6 +970,7 @@ class PointController extends Controller
                 'id' => $aturan?->id,
             ],
             'pembayaranPoint' => $this->pembayaran->ringkasan($aturan),
+            'pengaliOrma' => $this->pbOrma->pengaliMatchOrma(),
             'pembayaranPratinjau' => $scan !== null
                 ? $this->pembayaran->pratinjau(
                     $scan,
@@ -994,12 +1004,22 @@ class PointController extends Controller
     private function aturanPoint(?MahjongScan $scan = null): ?Aturanmahjong
     {
         if ($scan !== null) {
+            $modeScan = trim((string) ($scan->scoring_mode ?? ''));
+
+            $cocokMode = function (?Aturanmahjong $aturan) use ($modeScan): bool {
+                if ($aturan === null) {
+                    return false;
+                }
+
+                return $modeScan === '' || $this->aturanFaan->modePenilaian($aturan) === $modeScan;
+            };
+
             // Aturan main yang sudah ditetapkan meja/booking selalu menang
             // atas pilihan aturan point lama yang mungkin masih tersimpan.
             if ($this->aturanTerkunci($scan)) {
                 $aturan = $this->aturanMahjong((string) ($scan->aturan_main ?? ''));
 
-                if ($aturan !== null) {
+                if ($cocokMode($aturan)) {
                     return $aturan;
                 }
             }
@@ -1007,15 +1027,29 @@ class PointController extends Controller
             if (! empty($scan->id_aturanmahjong)) {
                 $aturan = Aturanmahjong::query()->find($scan->id_aturanmahjong);
 
-                if ($aturan !== null) {
+                if ($cocokMode($aturan)) {
                     return $aturan;
                 }
             }
 
             $aturan = $this->aturanMahjong((string) ($scan->aturan_main ?? ''));
 
-            if ($aturan !== null) {
+            if ($cocokMode($aturan)) {
                 return $aturan;
+            }
+
+            // Scan sudah menyimpan mode penilaian yang dipakai saat dihitung.
+            // Jangan jatuh ke aturan aktif pertama (mis. HK) bila modenya beda.
+            if ($modeScan !== '') {
+                $aturan = Aturanmahjong::query()
+                    ->where('is_active', true)
+                    ->where('sistem_penilaian', $modeScan)
+                    ->orderBy('id')
+                    ->first();
+
+                if ($aturan !== null) {
+                    return $aturan;
+                }
             }
         }
 
@@ -1975,7 +2009,9 @@ class PointController extends Controller
             'aturan_kode' => $aturan?->kode,
             'aturan_nama' => $aturan?->nama_aturan ?? $scan->aturan_main,
             'aturan_main' => $scan->aturan_main,
-            'sistem_penilaian' => $aturan?->sistem_penilaian ?? $scan->scoring_mode,
+            'sistem_penilaian' => filled($scan->scoring_mode)
+                ? $scan->scoring_mode
+                : $aturan?->sistem_penilaian,
             'sumber_kemenangan' => $scan->sumber_kemenangan,
             'id_pembuang' => $scan->id_pembuang,
             'id_pemenang' => $scan->id_pemenang,

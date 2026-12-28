@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\User\PointController;
+use App\Models\Aturanmahjong;
 use App\Models\MahjongScan;
 use App\Models\Pengguna;
+use App\Models\TemanBermain;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use ReflectionMethod;
 use Tests\TestCase;
@@ -90,5 +92,83 @@ class PbOrmaPaymentTest extends TestCase
         $this->konfirmasi($pemain, $ids, $scan, $ids[0]);
 
         $this->assertSame([132, 100, 100, 100], $this->poin($pemain));
+    }
+
+    /** @param  array<int, Pengguna>  $pemain @param  array<int, string>  $ids */
+    private function siapkanTeman(array $pemain, array $ids): void
+    {
+        foreach ([1, 2, 3] as $indeks) {
+            TemanBermain::query()->create([
+                'id_pengguna' => $ids[0],
+                'id_teman' => $ids[$indeks],
+                'kode_user' => $pemain[$indeks]->kode_user,
+            ]);
+        }
+    }
+
+    private function aktifkanAturanHk(): void
+    {
+        Aturanmahjong::query()->create([
+            'kode' => 'AM-HK-AKTIF',
+            'nama_aturan' => 'HK New 18 tanpa pangkat',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_setujui_scan_orama_zimo_9_poin_tidak_dikalikan_aturan_hk_aktif(): void
+    {
+        [$pemain, $ids] = $this->pemain();
+        $this->aktifkanAturanHk();
+        $this->siapkanTeman($pemain, $ids);
+
+        $scan = $this->scan($ids, 'tarik_sendiri', 9);
+
+        $this->withSession(['admin_id' => 1])
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertRedirect(route('admin.antrian-poin.index'));
+
+        // 9 poin dasar × 8 (Zimo) = +72, bukan 72 × 3 lawan = +216.
+        $this->assertSame([172, 100, 100, 100], $this->poin($pemain));
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->refresh()->status);
+    }
+
+    public function test_setujui_scan_orama_hu_dengan_pembuang_tamu(): void
+    {
+        [$pemain, $ids] = $this->pemain();
+        $this->aktifkanAturanHk();
+        $this->siapkanTeman($pemain, $ids);
+
+        $scan = $this->scan($ids, 'makan_buangan', 9);
+        $scan->id_pembuang = null;
+        $scan->save();
+
+        $this->withSession(['admin_id' => 1])
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertRedirect(route('admin.antrian-poin.index'));
+
+        // Pembuang tamu tidak punya akun: pemenang +54 (9 × 6), tiga member lain +9.
+        $this->assertSame([154, 109, 109, 109], $this->poin($pemain));
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->refresh()->status);
+    }
+
+    public function test_setujui_scan_orama_hu_9_poin_tidak_dikalikan_aturan_hk_aktif(): void
+    {
+        [$pemain, $ids] = $this->pemain();
+        $this->aktifkanAturanHk();
+        $this->siapkanTeman($pemain, $ids);
+
+        $scan = $this->scan($ids, 'makan_buangan', 9);
+
+        $this->withSession(['admin_id' => 1])
+            ->from(route('admin.antrian-poin.index'))
+            ->post(route('admin.antrian-poin.setujui', $scan))
+            ->assertRedirect(route('admin.antrian-poin.index'));
+
+        // HU: pemenang +54 (9 × 6), pembuang 0, dua lainnya +9.
+        $this->assertSame([154, 100, 109, 109], $this->poin($pemain));
+        $this->assertSame(MahjongScan::STATUS_CONFIRMED, $scan->refresh()->status);
     }
 }

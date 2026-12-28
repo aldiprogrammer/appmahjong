@@ -458,6 +458,12 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         ...(sumberKemenangan === 'makan_buangan' && idPembuangTerpilih
             ? { id_pembuang: idPembuangTerpilih }
             : {}),
+        ...(sumberKemenangan === 'makan_buangan' && pembuangTerpilih && !idPembuangTerpilih
+            ? { pembuang_tamu: true }
+            : {}),
+        ...(sumberKemenangan === 'makan_buangan' && kursiPembuang !== null
+            ? { kursi_pembuang: kursiPembuang }
+            : {}),
     });
 
     const payloadJokerOrama = () => (
@@ -546,7 +552,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                 return false;
             }
 
-            if (! idPembuangTerpilih) {
+            if (! idPembuangTerpilih && !modeOrma) {
                 setGalat('Pemain tamu belum memiliki akun. Pilih member terdaftar sebagai pembuang.');
 
                 return false;
@@ -685,6 +691,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                 && String(item.pengguna_id) === String(data.id_pembuang));
 
             setKursiPembuang(pembuang?.kursi ?? null);
+        } else if (sumber === 'makan_buangan' && data.pembuang_tamu) {
+            // Pembuang tamu tidak punya id pengguna; pertahankan kursi yang dipilih.
+            setKursiPembuang((sebelumnya) => sebelumnya);
         } else {
             setKursiPembuang(null);
         }
@@ -826,6 +835,14 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                     ...(hasil.sumber_kemenangan === 'makan_buangan' && hasil.id_pembuang
                         ? { id_pembuang: String(hasil.id_pembuang) }
                         : {}),
+                    ...(hasil.sumber_kemenangan === 'makan_buangan' && ! hasil.id_pembuang
+                        && (hasil.pembuang_tamu || modeOrma)
+                        ? { pembuang_tamu: true }
+                        : {}),
+                    ...(hasil.sumber_kemenangan === 'makan_buangan'
+                        && (hasil.kursi_pembuang ?? kursiPembuang) != null
+                        ? { kursi_pembuang: hasil.kursi_pembuang ?? kursiPembuang }
+                        : {}),
                     ...payloadKondisiKhusus(),
                     ...payloadJokerOrama(),
                 }),
@@ -865,6 +882,51 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         ([kunciLokal, kunciServer]) => Boolean(kondisi[kunciLokal]) !== Boolean(kondisiHasil?.[kunciServer]),
     );
     const jokerHasil = modeOrma ? (hasil?.joker_kind ?? 'none') : 'none';
+    const konversiOrma = hasil?.konversi ?? (sumberHasil === 'makan_buangan' ? 'HU' : 'ZM');
+    const pengaliOrma = modeOrma && Number(hasil?.faan) > 0
+        ? Math.round(Number(hasil?.points ?? 0) / Number(hasil?.faan))
+        : null;
+    const pembagianPratinjau = (() => {
+        if (!hasil || !modeOrma) {
+            return null;
+        }
+
+        const peta = {};
+        pemainDuduk.forEach((item) => {
+            peta[item.kursi] = 0;
+        });
+
+        const kursiMenang = Number(kursiDipilih ?? hasil.kursi ?? -1);
+        peta[kursiMenang] = Number(hasil.points ?? 0);
+
+        if (sumberHasil === 'makan_buangan') {
+            const poinDasar = Number(hasil.faan ?? 0);
+            const idPembuang = hasil.id_pembuang != null ? String(hasil.id_pembuang) : null;
+            const kursiPembuangHasil = hasil.kursi_pembuang != null
+                ? Number(hasil.kursi_pembuang)
+                : kursiPembuang;
+
+            pemainDuduk.forEach((item) => {
+                if (item.kursi === kursiMenang) {
+                    return;
+                }
+
+                if (kursiPembuangHasil != null && item.kursi === kursiPembuangHasil) {
+                    return;
+                }
+
+                if (idPembuang !== null
+                    && item.pengguna_id != null
+                    && String(item.pengguna_id) === idPembuang) {
+                    return;
+                }
+
+                peta[item.kursi] = poinDasar;
+            });
+        }
+
+        return peta;
+    })();
     const jokerBerubah = modeOrma && Boolean(hasil) && (jokerKind || 'none') !== jokerHasil;
     const adaPerubahanHasil = Boolean(hasil) && (
         bukaanTampil !== bukaanHasil
@@ -1137,8 +1199,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                         <div className="divide-y divide-slate-100">
                                             {kandidatPembuang.map((item, urutan) => {
                                                 const dipilih = kursiPembuang === item.kursi;
-                                                const bisaDipilih = item.pengguna_id != null
-                                                    && String(item.pengguna_id).trim() !== '';
+                                                const bisaDipilih = modeOrma
+                                                    || (item.pengguna_id != null
+                                                        && String(item.pengguna_id).trim() !== '');
                                                 const inisial = String(item.nama ?? '?').trim().charAt(0).toUpperCase() || '?';
 
                                                 return (
@@ -1555,8 +1618,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                         >
                                             <option value="">Pilih pembuang...</option>
                                             {kandidatPembuang.map((item) => {
-                                                const bisaDipilih = item.pengguna_id != null
-                                                    && String(item.pengguna_id).trim() !== '';
+                                                const bisaDipilih = modeOrma
+                                                    || (item.pengguna_id != null
+                                                        && String(item.pengguna_id).trim() !== '');
 
                                                 return (
                                                     <option key={`pembuang-ubin-${item.kursi}`} value={item.kursi} disabled={!bisaDipilih}>
@@ -1694,7 +1758,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                     </div>
                                     <div className="mt-3 flex items-end justify-between gap-3">
                                         <div className="min-w-0">
-                                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/70">Faan</p>
+                                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/70">
+                                                {modeOrma ? 'Poin ORAMA' : 'Faan'}
+                                            </p>
                                             <div className="mt-0.5 flex items-end gap-2">
                                                 <span className="text-4xl font-black leading-none tracking-tight text-white">{hasil.faan ?? 0}</span>
                                                 <span className="mb-1 text-sm font-semibold text-white/90">{satuan}</span>
@@ -1707,7 +1773,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                     </div>
                                     <p className="mt-2 text-[10px] leading-relaxed text-white/85">
                                         {hasil.nama_aturan}
-                                        {` · ${hasil.points ?? 0} point dasar`}
+                                        {modeOrma
+                                            ? ` · ${hasil.faan ?? 0} poin dasar × ${pengaliOrma ?? '?'} (${konversiOrma === 'HU' ? 'Makan buangan' : 'Zimo'})`
+                                            : ` · ${hasil.points ?? 0} point dasar`}
                                         {modeOrma ? ` · Joker: ${labelJokerOrama(hasil.joker_kind ?? jokerKind)}` : ''}
                                         {rincianPembayaran?.label ? ` · ${rincianPembayaran.label}` : ''}
                                     </p>
@@ -1820,8 +1888,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                             >
                                                 <option value="">Pilih pembuang...</option>
                                                 {kandidatPembuang.map((item) => {
-                                                    const bisaDipilih = item.pengguna_id != null
-                                                        && String(item.pengguna_id).trim() !== '';
+                                                    const bisaDipilih = modeOrma
+                                                        || (item.pengguna_id != null
+                                                            && String(item.pengguna_id).trim() !== '');
 
                                                     return (
                                                         <option key={`pembuang-hasil-${item.kursi}`} value={item.kursi} disabled={!bisaDipilih}>
@@ -1900,7 +1969,37 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                 </div>
 
                                 <div className="px-4 py-3">
-                                    {rincianPembayaran ? (
+                                    {modeOrma ? (
+                                        <div className="space-y-1.5 text-[11px]">
+                                            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3 py-2">
+                                                <span className="text-slate-600">Poin dasar tangan</span>
+                                                <span className="font-bold tabular-nums text-slate-700">{hasil.faan ?? 0}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/80 px-3 py-2">
+                                                <span className="text-slate-600">
+                                                    {konversiOrma === 'HU' ? 'Makan buangan (HU)' : 'Zimo (tarik sendiri)'}
+                                                </span>
+                                                <span className="font-bold tabular-nums text-slate-700">× {pengaliOrma ?? '?'}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50/80 px-3 py-2">
+                                                <span className="font-semibold text-emerald-800">Total diterima pemenang</span>
+                                                <span className="font-black tabular-nums text-emerald-700">+{totalPointDitampilkan}</span>
+                                            </div>
+                                            {konversiOrma === 'HU' && (
+                                                <div className="space-y-1.5 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-relaxed text-slate-500">
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <span>Pembuang</span>
+                                                        <span className="font-bold tabular-nums text-slate-600">0 poin</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <span>Setiap pemain lain (1× poin dasar)</span>
+                                                        <span className="font-bold tabular-nums text-emerald-700">+{hasil.faan ?? 0} poin</span>
+                                                    </div>
+                                                    <p>Tidak ada pengurangan poin.</p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ) : rincianPembayaran ? (
                                         <div className="space-y-1.5 text-[11px]">
                                             {rincianPembayaran.tanpa_minus ? (
                                                 <div className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50/60 px-3 py-2">
@@ -2028,7 +2127,13 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                 className="mt-3"
                                 riwayatHand={riwayatHand}
                                 kursi={kursi}
-                                pratinjau={hasil}
+                                pratinjau={hasil ? {
+                                    ...hasil,
+                                    pembagian: pembagianPratinjau,
+                                    kursi_pembuang: sumberHasil === 'makan_buangan'
+                                        ? (hasil.kursi_pembuang ?? kursiPembuang)
+                                        : null,
+                                } : null}
                                 catatan="Tekan Selesai untuk menyimpan hand ini ke daftar hand meja."
                             />
                         </div>

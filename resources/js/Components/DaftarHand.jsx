@@ -283,22 +283,35 @@ export default function DaftarHand({
                                     {NOMOR_KURSI.map((indeks) => {
                                         const gaya = GAYA_KURSI[indeks];
                                         const pemenangKursi = item.kursi === indeks;
+                                        const poinKursi = Number(item.pembagian?.[indeks] ?? (pemenangKursi ? points : 0));
+                                        const dapatPoin = poinKursi > 0;
+                                        const pembuangKursi = ! pemenangKursi
+                                            && item.kursi_pembuang != null
+                                            && Number(item.kursi_pembuang) === indeks;
+                                        const labelKursi = pemenangKursi
+                                            ? (dapatPoin ? `+${poinKursi}` : 'Menang')
+                                            : (dapatPoin ? `+${poinKursi}` : (pembuangKursi ? '0' : '–'));
 
                                         return (
                                             <span
                                                 key={indeks}
+                                                title={pembuangKursi ? 'Pembuang: 0 poin' : undefined}
                                                 className={`relative grid h-8 place-items-center overflow-hidden rounded-full whitespace-nowrap ${
                                                     pemenangKursi
-                                                        ? points > 0
+                                                        ? dapatPoin
                                                             ? 'bg-emerald-600 text-[13px] font-extrabold text-white'
                                                             : 'bg-emerald-50 text-[11px] font-extrabold text-emerald-700'
-                                                        : 'bg-slate-50 text-[11px] font-semibold text-slate-300'
+                                                        : dapatPoin
+                                                            ? 'bg-emerald-50 text-[12px] font-extrabold text-emerald-700 ring-1 ring-emerald-100'
+                                                            : pembuangKursi
+                                                                ? 'bg-slate-100 text-[12px] font-extrabold text-slate-600 ring-1 ring-slate-200'
+                                                                : 'bg-slate-50 text-[11px] font-semibold text-slate-300'
                                                 }`}
                                             >
-                                                {pemenangKursi ? (points > 0 ? `+${points}` : 'Menang') : '–'}
+                                                {labelKursi}
                                                 <i
                                                     aria-hidden="true"
-                                                    className={`absolute bottom-0 left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full ${gaya.bar} ${pemenangKursi ? 'opacity-90' : 'opacity-25'}`}
+                                                    className={`absolute bottom-0 left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full ${gaya.bar} ${pemenangKursi || dapatPoin ? 'opacity-90' : pembuangKursi ? 'opacity-50' : 'opacity-25'}`}
                                                 />
                                             </span>
                                         );

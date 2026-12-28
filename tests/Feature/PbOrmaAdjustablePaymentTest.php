@@ -194,8 +194,49 @@ class PbOrmaAdjustablePaymentTest extends TestCase
 
         $this->assertNotNull($ringkasan);
         $this->assertSame('Pemenang +10× poin; lawan tidak berkurang', $ringkasan['tarikSendiri']);
-        $this->assertSame('Makan Buangan (HU): pemenang +4× poin; pembuang 0; dua pemain lain +2×', $ringkasan['pembuang']);
-        $this->assertSame('Dua pemain lain mendapat +2× poin saat HU; pemenang +4×', $ringkasan['lainnya']);
+        $this->assertSame('Makan Buangan (HU): pemenang +4× poin; pembuang 0; setiap pemain lain +2× poin', $ringkasan['pembuang']);
+        $this->assertSame('Setiap pemain lain mendapat +2× poin saat HU; pemenang +4×', $ringkasan['lainnya']);
+    }
+
+    public function test_orama_tanpa_pembayaran_aktif_tidak_memakai_pembayaran_hk(): void
+    {
+        $aturanOrma = $this->aturanOrma();
+        $aturanHk = Aturanmahjong::query()->create([
+            'kode' => 'AM-HK-FALLBACK',
+            'nama_aturan' => 'HK Klasik',
+            'sistem_penilaian' => 'hk',
+            'is_active' => true,
+        ]);
+        Aturanpembayaran::query()->create([
+            'id_aturanmahjong' => (string) $aturanHk->id,
+            'nama' => 'HK Klasik',
+            'pengali_nilai' => 1,
+            'kali_tarik_sendiri' => 1,
+            'tetap_tarik_sendiri' => 0,
+            'kali_pembuang' => 2,
+            'tetap_pembuang' => 0,
+            'kali_lainnya' => 1,
+            'tetap_lainnya' => 0,
+            'orama_kali_zimo' => 99,
+            'orama_kali_makan_buangan' => 99,
+            'orama_kali_lainnya' => 99,
+            'is_active' => true,
+        ]);
+
+        [, $ids] = $this->pemain();
+        $scan = $this->scan($ids, 'tarik_sendiri', 10);
+        $scan->points = 80;
+
+        $service = app(PembayaranPointService::class);
+
+        // ORAMA tidak boleh memakai pratinjau/hitung pembayaran HK (80 × 3 = 240).
+        $this->assertNull($service->pratinjau($scan, $aturanOrma, $ids));
+        $this->assertNull($service->hitung($scan, $ids, $ids[0], $aturanOrma));
+
+        $ringkasan = $service->ringkasan($aturanOrma);
+        $this->assertNotNull($ringkasan);
+        $this->assertStringContainsString('+8×', $ringkasan['tarikSendiri']);
+        $this->assertStringNotContainsString('+99×', $ringkasan['tarikSendiri']);
     }
 
     public function test_pengaturan_orama_tidak_mengubah_pembayaran_hk(): void

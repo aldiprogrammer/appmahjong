@@ -16,6 +16,7 @@ class MejaSesiHand extends Model
         'id_aturanmahjong',
         'nomor',
         'kursi',
+        'kursi_pembuang',
         'nama_pemenang',
         'nama_aturan',
         'mode',
@@ -36,6 +37,7 @@ class MejaSesiHand extends Model
         return [
             'nomor' => 'integer',
             'kursi' => 'integer',
+            'kursi_pembuang' => 'integer',
             'concealed' => 'boolean',
             'is_winning_hand' => 'boolean',
             'faan' => 'integer',

@@ -165,6 +165,8 @@ class MejaSiapaMenangController extends Controller
             'pembayaran_rincian' => $hasil['pembayaran_rincian'] ?? null,
             'sumber_kemenangan' => $hasil['sumber_kemenangan'] ?? 'tarik_sendiri',
             'id_pembuang' => $hasil['id_pembuang'] ?? null,
+            'pembuang_tamu' => (bool) ($hasil['pembuang_tamu'] ?? false),
+            'kursi_pembuang' => $hasil['kursi_pembuang'] ?? null,
             'kondisi_khusus' => $hasil['kondisi_khusus'] ?? null,
             'joker_kind' => $hasil['joker_kind'] ?? 'none',
         ]);
@@ -181,11 +183,19 @@ class MejaSiapaMenangController extends Controller
     private function lengkapiPembayaran(Meja $meja, Aturanmahjong $aturan, array $validated, array $hasil): array
     {
         $selfDraw = $this->kondisiKhusus($validated)['self_draw'];
-        $idPembuang = $selfDraw || ! isset($validated['id_pembuang'])
+        $pembuangTamu = ! $selfDraw && (bool) ($validated['pembuang_tamu'] ?? false);
+        $idPembuang = $selfDraw || $pembuangTamu || ! isset($validated['id_pembuang'])
             ? null
             : (string) $validated['id_pembuang'];
+        $kursiPembuang = null;
 
-        if (! $selfDraw) {
+        if ($pembuangTamu && $this->aturanFaan->modePenilaian($aturan) !== MahjongCombinationService::MODE_PB_ORAMA) {
+            throw ValidationException::withMessages([
+                'id_pembuang' => 'Pemain tamu belum memiliki akun. Pilih member terdaftar sebagai pembuang.',
+            ]);
+        }
+
+        if (! $selfDraw && ! $pembuangTamu) {
             if ($idPembuang === null || $idPembuang === '') {
                 throw ValidationException::withMessages([
                     'id_pembuang' => 'Pilih pemain yang membuang ubin terlebih dahulu.',
@@ -214,6 +224,35 @@ class MejaSiapaMenangController extends Controller
                     'id_pembuang' => 'Pemain yang membuang tidak boleh sama dengan pemenang.',
                 ]);
             }
+
+            $kursiPembuang = (int) $pembuang->kursi;
+        } elseif ($pembuangTamu) {
+            $kursiPembuang = isset($validated['kursi_pembuang'])
+                ? (int) $validated['kursi_pembuang']
+                : $this->kursiPembuangTamu($meja, (int) $validated['kursi']);
+
+            if ($kursiPembuang === null) {
+                throw ValidationException::withMessages([
+                    'kursi_pembuang' => 'Pilih pemain yang membuang ubin terlebih dahulu.',
+                ]);
+            }
+
+            if ($kursiPembuang === (int) $validated['kursi']) {
+                throw ValidationException::withMessages([
+                    'kursi_pembuang' => 'Pemain yang membuang tidak boleh sama dengan pemenang.',
+                ]);
+            }
+
+            $pemainPembuang = MejaPemain::query()
+                ->where('meja_id', $meja->id)
+                ->where('kursi', $kursiPembuang)
+                ->first();
+
+            if (! $pemainPembuang) {
+                throw ValidationException::withMessages([
+                    'kursi_pembuang' => 'Pemain yang membuang tidak ditemukan di meja ini.',
+                ]);
+            }
         }
 
         $anggota = MejaPemain::query()
@@ -240,8 +279,25 @@ class MejaSiapaMenangController extends Controller
         $hasil['pembayaran_rincian'] = $pratinjau;
         $hasil['sumber_kemenangan'] = $selfDraw ? 'tarik_sendiri' : 'makan_buangan';
         $hasil['id_pembuang'] = $idPembuang;
+        $hasil['pembuang_tamu'] = $pembuangTamu;
+        $hasil['kursi_pembuang'] = $selfDraw ? null : $kursiPembuang;
 
         return $hasil;
+    }
+
+    /**
+     * Kursi pembuang tamu bila tidak dikirim eksplisit: satu-satunya tamu
+     * selain pemenang di meja.
+     */
+    private function kursiPembuangTamu(Meja $meja, int $kursiPemenang): ?int
+    {
+        $kandidat = MejaPemain::query()
+            ->where('meja_id', $meja->id)
+            ->whereNull('pengguna_id')
+            ->where('kursi', '!=', $kursiPemenang)
+            ->pluck('kursi');
+
+        return $kandidat->count() === 1 ? (int) $kandidat->first() : null;
     }
 
     /**
@@ -286,6 +342,8 @@ class MejaSiapaMenangController extends Controller
             'concealed' => $wajibConcealed ? ['required', 'boolean'] : ['nullable', 'boolean'],
             'self_draw' => ['nullable', 'boolean'],
             'id_pembuang' => ['nullable', 'integer', Rule::exists('penggunas', 'id')],
+            'pembuang_tamu' => ['nullable', 'boolean'],
+            'kursi_pembuang' => ['nullable', 'integer', 'between:0,3'],
             'winning_tile' => ['nullable', 'string', Rule::in($kodeKartu)],
             'three_concealed_pungs' => ['nullable', 'boolean'],
             'single_wait' => ['nullable', 'boolean'],
@@ -590,6 +648,8 @@ class MejaSiapaMenangController extends Controller
             'is_winning_hand' => (bool) ($hasil['is_winning_hand'] ?? false),
             'faan' => (int) ($hasil['faan'] ?? 0),
             'points' => (int) ($hasil['points'] ?? 0),
+            'poin_orama' => $hasil['poin_orama'] ?? null,
+            'konversi' => $hasil['konversi'] ?? null,
             'scoring_mode' => (string) ($hasil['scoring_mode'] ?? $mode),
             'faan_details' => $hasil['faan_details'] ?? [],
             'combinations' => $hasil['combinations'] ?? [],

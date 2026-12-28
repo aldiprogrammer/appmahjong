@@ -30,6 +30,11 @@ class PembayaranPointService
             if ($pembayaran !== null) {
                 return $pembayaran;
             }
+
+            // ORAMA tidak boleh jatuh ke aturan pembayaran HK yang aktif.
+            if ((string) ($aturan->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+                return null;
+            }
         }
 
         if (! $this->dimuat) {
@@ -52,6 +57,10 @@ class PembayaranPointService
      */
     public function hitung(MahjongScan $scan, array $anggotaMeja, string $idPemenang, ?Aturanmahjong $aturan = null): ?array
     {
+        if ($aturan !== null && (string) ($aturan->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            return null;
+        }
+
         $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
@@ -161,6 +170,10 @@ class PembayaranPointService
      */
     public function pratinjau(MahjongScan $scan, ?Aturanmahjong $aturan = null, array $anggotaMeja = []): ?array
     {
+        if ($aturan !== null && (string) ($aturan->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            return null;
+        }
+
         $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null || ! $scan->is_winning_hand) {
@@ -229,6 +242,27 @@ class PembayaranPointService
      */
     public function ringkasan(?Aturanmahjong $aturan = null): ?array
     {
+        $aturanMahjong = $aturan;
+
+        if ($aturanMahjong !== null && (string) ($aturanMahjong->sistem_penilaian ?? '') === PbOrmaScoringService::MODE) {
+            $pembayaran = Aturanpembayaran::query()
+                ->where('is_active', true)
+                ->where('id_aturanmahjong', (string) $aturanMahjong->id)
+                ->first();
+
+            $kaliZimo = max(0, (int) ($pembayaran?->orama_kali_zimo ?? 8));
+            $kaliMakanBuangan = max(0, (int) ($pembayaran?->orama_kali_makan_buangan ?? 6));
+            $kaliLainnya = max(0, (int) ($pembayaran?->orama_kali_lainnya ?? 1));
+
+            return [
+                'nama' => (string) ($pembayaran?->nama ?? $aturanMahjong->nama_aturan),
+                'nilai' => 'Poin kombinasi ORAMA; tanpa pengurangan',
+                'tarikSendiri' => 'Pemenang +'.$kaliZimo.'× poin; lawan tidak berkurang',
+                'pembuang' => 'Makan Buangan (HU): pemenang +'.$kaliMakanBuangan.'× poin; pembuang 0; setiap pemain lain +'.$kaliLainnya.'× poin',
+                'lainnya' => 'Setiap pemain lain mendapat +'.$kaliLainnya.'× poin saat HU; pemenang +'.$kaliMakanBuangan.'×',
+            ];
+        }
+
         $aturan = $this->aturanAktif($aturan);
 
         if ($aturan === null) {
@@ -244,8 +278,8 @@ class PembayaranPointService
                 'nama' => (string) $aturan->nama,
                 'nilai' => 'Poin kombinasi ORAMA; tanpa pengurangan',
                 'tarikSendiri' => 'Pemenang +'.$kaliZimo.'× poin; lawan tidak berkurang',
-                'pembuang' => 'Makan Buangan (HU): pemenang +'.$kaliMakanBuangan.'× poin; pembuang 0; dua pemain lain +'.$kaliLainnya.'×',
-                'lainnya' => 'Dua pemain lain mendapat +'.$kaliLainnya.'× poin saat HU; pemenang +'.$kaliMakanBuangan.'×',
+                'pembuang' => 'Makan Buangan (HU): pemenang +'.$kaliMakanBuangan.'× poin; pembuang 0; setiap pemain lain +'.$kaliLainnya.'× poin',
+                'lainnya' => 'Setiap pemain lain mendapat +'.$kaliLainnya.'× poin saat HU; pemenang +'.$kaliMakanBuangan.'×',
             ];
         }
 

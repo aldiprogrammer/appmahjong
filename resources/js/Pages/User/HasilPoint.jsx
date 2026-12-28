@@ -745,6 +745,7 @@ export default function HasilPoint({
     kondisiTangan = null,
     aturanPoint = { tersedia: true, nama: null, mode: 'hk' },
     pembayaranPoint = null,
+    pengaliOrma = null,
     pembayaranPratinjau = null,
     daftarMain = [],
     kapasitasMeja = 4,
@@ -895,6 +896,14 @@ export default function HasilPoint({
     const nilaiDitambahkanPemenang = modePenilaian === 'pb_orama'
         ? (scan?.points ?? 0)
         : (pembayaranPratinjau?.total ?? scan?.points ?? 0);
+    const pengaliOrmaAktif = {
+        zimo: Number(pengaliOrma?.zimo ?? 8),
+        makan_buangan: Number(pengaliOrma?.makan_buangan ?? 6),
+        lainnya: Number(pengaliOrma?.lainnya ?? 1),
+    };
+    const poinDasarOrma = Number(scan?.faan ?? 0);
+    const pengaliPemenangOrma = makanBuangan ? pengaliOrmaAktif.makan_buangan : pengaliOrmaAktif.zimo;
+    const poinPemainLainOrma = poinDasarOrma * pengaliOrmaAktif.lainnya;
     const ringkasanPembayaranChicken = pembayaranPratinjau
         ? pembayaranPratinjau.tanpa_minus
             ? `${pembayaranPratinjau.jenis === 'makan_buangan' ? 'HU' : 'Zimo'}: pemenang +${pembayaranPratinjau.total} · tanpa pengurangan`
@@ -2604,15 +2613,34 @@ export default function HasilPoint({
                         />
                     )}
 
-                    {modePenilaian === 'pb_orama' && pembayaranPoint && (
+                    {modePenilaian === 'pb_orama' && (
                         <div className="mt-4 rounded-2xl border border-fuchsia-100 bg-fuchsia-50/50 p-3 text-xs leading-relaxed text-slate-600">
                             <p className="text-[10px] font-black uppercase tracking-wide text-fuchsia-700">Ketentuan pembayaran ORAMA</p>
-                            <p className="mt-1 font-bold text-slate-700">{pembayaranPoint.nama}</p>
+                            {pembayaranPoint?.nama && (
+                                <p className="mt-1 font-bold text-slate-700">{pembayaranPoint.nama}</p>
+                            )}
                             <div className="mt-1.5 space-y-1">
-                                <p className="font-bold text-fuchsia-700">Pemenang menerima +{nilaiDitambahkanPemenang} match</p>
-                                <p>Poin ORAMA dasar: <strong className="text-slate-800">{scan.faan ?? 0}</strong></p>
-                                <p>{makanBuangan ? pembayaranPoint.pembuang : pembayaranPoint.tarikSendiri}</p>
-                                {makanBuangan && <p>{pembayaranPoint.lainnya}</p>}
+                                <div className="flex items-center justify-between gap-3 rounded-xl bg-white/70 px-3 py-2">
+                                    <span className="font-semibold text-fuchsia-800">
+                                        Pemenang ({poinDasarOrma} × {pengaliPemenangOrma})
+                                    </span>
+                                    <span className="font-black tabular-nums text-fuchsia-700">+{nilaiDitambahkanPemenang} poin</span>
+                                </div>
+                                {makanBuangan ? (
+                                    <>
+                                        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/70 px-3 py-2">
+                                            <span>Pembuang</span>
+                                            <span className="font-bold tabular-nums text-slate-600">0 poin</span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/70 px-3 py-2">
+                                            <span>Setiap pemain lain ({poinDasarOrma} × {pengaliOrmaAktif.lainnya})</span>
+                                            <span className="font-bold tabular-nums text-emerald-700">+{poinPemainLainOrma} poin</span>
+                                        </div>
+                                        <p className="text-[10px] text-slate-500">Tidak ada pengurangan poin.</p>
+                                    </>
+                                ) : (
+                                    <p className="text-[10px] text-slate-500">Lawan tidak mendapat atau kehilangan poin.</p>
+                                )}
                             </div>
                         </div>
                     )}
