@@ -166,6 +166,7 @@ class MejaSiapaMenangController extends Controller
             'sumber_kemenangan' => $hasil['sumber_kemenangan'] ?? 'tarik_sendiri',
             'id_pembuang' => $hasil['id_pembuang'] ?? null,
             'kondisi_khusus' => $hasil['kondisi_khusus'] ?? null,
+            'joker_kind' => $hasil['joker_kind'] ?? 'none',
         ]);
     }
 
@@ -297,6 +298,7 @@ class MejaSiapaMenangController extends Controller
             'heavenly' => ['nullable', 'boolean'],
             'earthly' => ['nullable', 'boolean'],
             'blessing' => ['nullable', 'boolean'],
+            'joker_kind' => ['nullable', 'string', Rule::in($this->pilihanJokerKind())],
         ], [
             'kursi.required' => 'Pilih pemain yang menang terlebih dahulu.',
             'kursi.between' => 'Posisi kursi pemenang tidak valid.',
@@ -306,6 +308,7 @@ class MejaSiapaMenangController extends Controller
             'tiles.*.in' => 'Ada ubin yang tidak dikenali.',
             'concealed.required' => 'Tentukan status bukaan tangan terlebih dahulu.',
             'concealed.boolean' => 'Status bukaan tangan tidak valid.',
+            'joker_kind.in' => 'Jenis joker tidak dikenal.',
         ]);
 
         if ((bool) ($validated['three_concealed_pungs'] ?? false)) {
@@ -361,8 +364,41 @@ class MejaSiapaMenangController extends Controller
             'round_wind' => $validated['round_wind'] ?? 'z1',
             'no_flowers' => ! $adaBunga,
             'winning_tile' => $validated['winning_tile'] ?? null,
+            'joker_kind' => $this->jokerKind($validated),
             ...$this->kondisiKhusus($validated),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function jokerKind(array $validated): string
+    {
+        $jk = $validated['joker_kind'] ?? null;
+
+        return is_string($jk) && trim($jk) !== '' ? trim($jk) : 'none';
+    }
+
+    /** @return array<int, string> */
+    private function pilihanJokerKind(): array
+    {
+        $tiles = ['none', 'fl-set', 'se-set'];
+
+        foreach (['w', 't', 'b'] as $suit) {
+            for ($nomor = 1; $nomor <= 9; $nomor++) {
+                $tiles[] = $suit.$nomor;
+            }
+        }
+
+        for ($nomor = 1; $nomor <= 7; $nomor++) {
+            $tiles[] = 'z'.$nomor;
+        }
+
+        for ($nomor = 1; $nomor <= 8; $nomor++) {
+            $tiles[] = 'f'.$nomor;
+        }
+
+        return $tiles;
     }
 
     /**
@@ -453,6 +489,7 @@ class MejaSiapaMenangController extends Controller
         $tiles = array_values(array_map(strval(...), (array) ($hasil['tiles'] ?? $validated['tiles'])));
         $adaBunga = collect($tiles)->contains(fn (string $tile): bool => str_starts_with($tile, 'f'));
         $namaPemenang = trim((string) $pemain->nama);
+        $jokerKind = $this->jokerKind($validated);
 
         return [
             'id_pengguna' => $pemilik !== null ? (string) $pemilik->id : '',
@@ -480,7 +517,7 @@ class MejaSiapaMenangController extends Controller
             'is_three_concealed_pungs' => $kondisi['three_concealed_pungs'],
             'is_single_wait' => $kondisi['single_wait'],
             'is_fully_exposed' => $kondisi['fully_exposed'],
-            'is_using_joker' => false,
+            'is_using_joker' => $jokerKind !== 'none',
             'winning_tile' => $validated['winning_tile'] ?? null,
             'is_no_flowers' => ! $adaBunga,
             'is_last_tile' => $kondisi['last_tile'],
@@ -492,7 +529,7 @@ class MejaSiapaMenangController extends Controller
             'is_earthly' => $kondisi['earthly'],
             'is_blessing' => $kondisi['blessing'],
             'joker_count' => 0,
-            'joker_kind' => 'none',
+            'joker_kind' => $jokerKind,
             'status' => MahjongScan::STATUS_MENUNGGU,
             'dihitung_at' => now(),
         ];
@@ -561,6 +598,7 @@ class MejaSiapaMenangController extends Controller
             'nilai_maksimal' => $hasil['nilai_maksimal'] ?? null,
             'maksimal_tercapai' => (bool) ($hasil['maksimal_tercapai'] ?? false),
             'kondisi_khusus' => $this->kondisiKhusus($validated),
+            'joker_kind' => $this->jokerKind($validated),
         ];
     }
 

@@ -247,6 +247,7 @@ class PageController extends Controller
                 'vanue_logo_url' => $mejaTerpilih->vanue?->logo_url,
                 'qr_url' => route('meja.qr', $mejaTerpilih),
                 'aturan_main_terpilih' => $mejaTerpilih->aturan_main_terpilih,
+                'mode_aturan' => $this->aturanFaan->modePenilaian($aturanMeja),
                 'round_wind' => $mejaTerpilih->round_wind ?: 'z1',
             ] : null,
             'aturan_main_aktif' => $aturanMainAktif,

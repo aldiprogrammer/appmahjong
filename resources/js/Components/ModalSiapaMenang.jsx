@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DaftarHand from './DaftarHand';
 import PerayaanMaksimal from './PerayaanMaksimal';
+import PilihanJokerOrama, { labelJokerOrama } from './PilihanJokerOrama';
 
 const fokus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-offset-2';
 
@@ -328,6 +329,8 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
     const [memprosesSimpan, setMemprosesSimpan] = useState(false);
     const [bantuanBukaan, setBantuanBukaan] = useState('');
     const [jenisBukaan, setJenisBukaan] = useState(null);
+    const [jokerKind, setJokerKind] = useState('none');
+    const [jokerTerbuka, setJokerTerbuka] = useState(false);
     const [hasil, setHasil] = useState(null);
     const fileInputRef = useRef(null);
     const previewRef = useRef(null);
@@ -392,6 +395,8 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         setMemprosesSimpan(false);
         setBantuanBukaan('');
         setJenisBukaan(null);
+        setJokerKind('none');
+        setJokerTerbuka(false);
         setHasil(null);
         if (previewRef.current) {
             URL.revokeObjectURL(previewRef.current);
@@ -440,6 +445,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         return null;
     }
 
+    const modeOrma = meja?.mode_aturan === 'pb_orama';
     const pemainTerpilih = pemainDuduk.find((item) => item.kursi === kursiDipilih) ?? null;
     const pembuangTerpilih = pemainDuduk.find((item) => item.kursi === kursiPembuang) ?? null;
     const kandidatPembuang = pemainDuduk.filter((item) => item.kursi !== kursiDipilih);
@@ -453,6 +459,10 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
             ? { id_pembuang: idPembuangTerpilih }
             : {}),
     });
+
+    const payloadJokerOrama = () => (
+        modeOrma ? { joker_kind: jokerKind || 'none' } : {}
+    );
 
     const payloadKondisiKhusus = () => ({
         three_concealed_pungs: Boolean(kondisi.threeConcealedPungs),
@@ -496,6 +506,8 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         setSumberKemenangan('tarik_sendiri');
         setKursiPembuang(null);
         setKondisi({ ...KONDISI_AWAL });
+        setJokerKind('none');
+        setJokerTerbuka(false);
         setLangkah('sumber');
         setGalat('');
     };
@@ -551,7 +563,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
             return;
         }
 
-        setLangkah('ubin');
+        setLangkah(modeOrma ? 'joker' : 'ubin');
     };
 
     const tambahKartu = (code) => {
@@ -636,6 +648,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                 concealed,
                 ...payloadSumberKemenangan(),
                 ...payloadKondisiKhusus(),
+                ...payloadJokerOrama(),
             }),
         });
         const data = await bacaJson(response);
@@ -661,6 +674,10 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
 
         if (data.kondisi_khusus) {
             setKondisi(kondisiDariServer(data.kondisi_khusus));
+        }
+
+        if (modeOrma && typeof data.joker_kind === 'string') {
+            setJokerKind(data.joker_kind || 'none');
         }
 
         if (sumber === 'makan_buangan' && data.id_pembuang != null) {
@@ -705,6 +722,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                     tiles,
                     ...payloadSumberKemenangan(),
                     ...payloadKondisiKhusus(),
+                    ...payloadJokerOrama(),
                 }),
             });
             const data = await bacaJson(response);
@@ -809,6 +827,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                         ? { id_pembuang: String(hasil.id_pembuang) }
                         : {}),
                     ...payloadKondisiKhusus(),
+                    ...payloadJokerOrama(),
                 }),
             });
             const data = await bacaJson(response);
@@ -845,16 +864,20 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
     const kondisiBerubah = Boolean(hasil) && Object.entries(KUNCI_KONDISI_SERVER).some(
         ([kunciLokal, kunciServer]) => Boolean(kondisi[kunciLokal]) !== Boolean(kondisiHasil?.[kunciServer]),
     );
+    const jokerHasil = modeOrma ? (hasil?.joker_kind ?? 'none') : 'none';
+    const jokerBerubah = modeOrma && Boolean(hasil) && (jokerKind || 'none') !== jokerHasil;
     const adaPerubahanHasil = Boolean(hasil) && (
         bukaanTampil !== bukaanHasil
         || sumberKemenangan !== sumberHasil
         || idPembuangDipilih !== idPembuangHasil
         || kondisiBerubah
+        || jokerBerubah
     );
 
     const judulLangkah = {
         pemenang: 'Siapa yang Menang?',
         sumber: 'Menang dari Mana?',
+        joker: 'Pilih Ubin Joker',
         ubin: 'Susun Ubin Pemenang',
         bukaan: 'Ada Pong/Chi/Kong yang sudah dibuka di meja?',
         hasil: 'Total Faan',
@@ -1210,6 +1233,60 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                     type="button"
                                     onClick={lanjutKeUbin}
                                     disabled={sumberKemenangan === 'makan_buangan' && kursiPembuang === null}
+                                    className={`flex-[1.3] rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                                >
+                                    {modeOrma ? 'Lanjut Pilih Joker' : 'Lanjut Susun Ubin'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {langkah === 'joker' && (
+                        <div>
+                            <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-3 py-2">
+                                <div className="min-w-0">
+                                    <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600">Pemenang</p>
+                                    <p className="truncate text-xs font-bold text-slate-800">{pemainTerpilih?.nama ?? 'Pemain'}</p>
+                                    <p className="mt-0.5 truncate text-[9px] font-medium text-slate-500">
+                                        {sumberKemenangan === 'makan_buangan'
+                                            ? `Makan buangan ${pembuangTerpilih?.nama ?? '-'}`
+                                            : 'Tarik sendiri'}
+                                    </p>
+                                </div>
+                                <span className="max-w-[45%] shrink-0 truncate rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-700">
+                                    {labelJokerOrama(jokerKind)}
+                                </span>
+                            </div>
+
+                            <PilihanJokerOrama
+                                nilai={jokerKind || 'none'}
+                                onPilih={(nilai) => {
+                                    setJokerKind(nilai || 'none');
+                                    setGalat('');
+                                }}
+                                disabled={memprosesHitung || memprosesSimpan}
+                                judul="Pilih ubin joker untuk hand ini"
+                            />
+
+                            {galat && (
+                                <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-rose-700">
+                                    {galat}
+                                </p>
+                            )}
+
+                            <div className="mt-4 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('sumber')}
+                                    disabled={memprosesHitung || memprosesSimpan}
+                                    className={`flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 ${fokus}`}
+                                >
+                                    Kembali
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setLangkah('ubin')}
+                                    disabled={memprosesHitung || memprosesSimpan}
                                     className={`flex-[1.3] rounded-2xl bg-emerald-600 px-4 py-3 text-[11px] font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
                                 >
                                     Lanjut Susun Ubin
@@ -1631,6 +1708,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                     <p className="mt-2 text-[10px] leading-relaxed text-white/85">
                                         {hasil.nama_aturan}
                                         {` · ${hasil.points ?? 0} point dasar`}
+                                        {modeOrma ? ` · Joker: ${labelJokerOrama(hasil.joker_kind ?? jokerKind)}` : ''}
                                         {rincianPembayaran?.label ? ` · ${rincianPembayaran.label}` : ''}
                                     </p>
                                     {hasil.maksimal_tercapai && (
@@ -1647,7 +1725,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                     <div className="min-w-0">
                                         <h3 className="text-xs font-bold text-slate-800">Ubah Hasil</h3>
                                         <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
-                                            Ganti status bukaan atau cara menang, lalu tekan Hitung Ulang.
+                                            {modeOrma
+                                                ? 'Ganti status bukaan, cara menang, atau ubin joker, lalu tekan Hitung Ulang.'
+                                                : 'Ganti status bukaan atau cara menang, lalu tekan Hitung Ulang.'}
                                         </p>
                                     </div>
                                     <button
@@ -1752,6 +1832,41 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                                 })}
                                             </select>
                                         </label>
+                                    </div>
+                                )}
+
+                                {modeOrma && (
+                                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="text-[9px] font-black uppercase tracking-wide text-amber-800">Ubin Joker</p>
+                                                <p className="truncate text-[11px] font-bold text-slate-700">{labelJokerOrama(jokerKind)}</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setJokerTerbuka((sebelumnya) => ! sebelumnya)}
+                                                disabled={memprosesHitung || memprosesSimpan}
+                                                aria-expanded={jokerTerbuka}
+                                                className={`shrink-0 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-700 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50 ${fokus}`}
+                                            >
+                                                {jokerTerbuka ? 'Tutup Pilihan' : 'Ubah Joker'}
+                                            </button>
+                                        </div>
+
+                                        {jokerTerbuka && (
+                                            <div className="mt-2 max-h-72 overflow-y-auto pr-0.5">
+                                                <PilihanJokerOrama
+                                                    nilai={jokerKind || 'none'}
+                                                    onPilih={(nilai) => {
+                                                        setJokerKind(nilai || 'none');
+                                                        setJokerTerbuka(false);
+                                                        setGalat('');
+                                                    }}
+                                                    disabled={memprosesHitung || memprosesSimpan}
+                                                    judul="Ubin joker hand ini — pilih dulu"
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

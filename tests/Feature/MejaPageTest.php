@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Aturandasarfaan;
 use App\Models\Aturanmahjong;
 use App\Models\Booking;
 use App\Models\MahjongScan;
@@ -977,6 +978,111 @@ class MejaPageTest extends TestCase
         $scan = MahjongScan::query()->firstOrFail();
         $this->assertSame('z2', $scan->round_wind);
         $this->assertSame((int) $selatan['faan'], (int) $scan->faan);
+    }
+
+    public function test_halaman_meja_mengirim_mode_aturan_orama(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        Aturanmahjong::query()->where('kode', 'AM001')->update(['sistem_penilaian' => 'pb_orama']);
+
+        $this->get('/meja?meja=MJ-01')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('User/Meja')
+                ->where('mejaTerpilih.mode_aturan', 'pb_orama')
+            );
+    }
+
+    public function test_siapa_menang_orama_menerima_joker_kind_dan_menyimpannya(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+        $meja->update(['aturan_main_terpilih' => 'HK Klasik Tanpa Pangkat']);
+
+        $aturan = Aturanmahjong::query()->where('kode', 'AM001')->firstOrFail();
+        $aturan->update(['sistem_penilaian' => 'pb_orama']);
+        Aturandasarfaan::query()
+            ->where('id_aturanmahjong', (string) $aturan->id)
+            ->update([
+                'minimal_point' => 0,
+                'maksimal_point' => null,
+            ]);
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'nama' => 'Andi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $tiles = ['w1', 'w1', 'w1', 'w3', 'w3', 'w3', 'w5', 'w5', 'w5', 'w7', 'w7', 'w7', 'w9', 'w9'];
+
+        $tanpaJoker = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+        ])->assertOk()
+            ->assertJson([
+                'is_winning_hand' => true,
+                'joker_kind' => 'none',
+            ])
+            ->json();
+
+        $denganJoker = $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'joker_kind' => 'w1',
+        ])->assertOk()
+            ->assertJson([
+                'is_winning_hand' => true,
+                'joker_kind' => 'w1',
+            ])
+            ->json();
+
+        $adaDetailJoker = fn (array $hasil): bool => collect($hasil['faan_details'])
+            ->contains(fn (array $detail): bool => str_contains((string) ($detail['id'] ?? ''), 'joker'));
+
+        $this->assertFalse($adaDetailJoker($tanpaJoker));
+        $this->assertTrue($adaDetailJoker($denganJoker));
+        $this->assertGreaterThan($tanpaJoker['faan'], $denganJoker['faan']);
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/simpan", [
+            'kursi' => 0,
+            'tiles' => $tiles,
+            'concealed' => false,
+            'joker_kind' => 'w1',
+        ])->assertOk()
+            ->assertJson(['joker_kind' => 'w1']);
+
+        $scan = MahjongScan::query()->firstOrFail();
+        $this->assertSame('w1', $scan->joker_kind);
+        $this->assertTrue((bool) $scan->is_using_joker);
+        $this->assertSame((int) $denganJoker['faan'], (int) $scan->faan);
+    }
+
+    public function test_siapa_menang_menolak_jenis_joker_tidak_dikenal(): void
+    {
+        $this->seed(FaanRuleSeeder::class);
+        $meja = $this->buatMeja('MJ-01', 'Meja 1');
+
+        MejaPemain::create([
+            'meja_id' => $meja->id,
+            'kursi' => 0,
+            'nama' => 'Andi Mahjong',
+            'tipe' => MejaPemain::TIPE_MEMBER,
+        ]);
+
+        $this->postJson("/meja/{$meja->id}/siapa-menang/hitung", [
+            'kursi' => 0,
+            'tiles' => ['w1', 'w2', 'w3'],
+            'concealed' => true,
+            'joker_kind' => 'ubin-ajaib',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('joker_kind');
     }
 
     public function test_siapa_menang_foto_ubin_harus_berkas_gambar_dan_mengembalikan_daftar_ubin(): void
