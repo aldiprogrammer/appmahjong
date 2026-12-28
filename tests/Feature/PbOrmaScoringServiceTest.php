@@ -226,9 +226,74 @@ class PbOrmaScoringServiceTest extends TestCase
         $this->assertTrue($hasilTanpaJoker['is_winning_hand'], $hasilTanpaJoker['message']);
         $this->assertNotSame([], $tanpaJokerDetails);
         $this->assertSame(25, $tanpaJokerDetails[0]['faan']);
+        $this->assertSame(15, $tanpaJokerDetails[0]['faan_pakai_joker']);
+        $this->assertSame(25, $tanpaJokerDetails[0]['faan_tanpa_joker']);
+        $this->assertFalse($tanpaJokerDetails[0]['memakai_joker']);
+        $this->assertFalse($hasilTanpaJoker['memakai_joker']);
+        $this->assertSame($hasilTanpaJoker['faan'], $hasilTanpaJoker['poin_tanpa_joker']);
+        $this->assertLessThan($hasilTanpaJoker['poin_tanpa_joker'], $hasilTanpaJoker['poin_pakai_joker']);
 
         $this->assertTrue($hasilDenganJoker['is_winning_hand'], $hasilDenganJoker['message']);
         $this->assertNotSame([], $denganJokerDetails);
         $this->assertSame(15, $denganJokerDetails[0]['faan']);
+        $this->assertSame(15, $denganJokerDetails[0]['faan_pakai_joker']);
+        $this->assertSame(25, $denganJokerDetails[0]['faan_tanpa_joker']);
+        $this->assertTrue($denganJokerDetails[0]['memakai_joker']);
+        $this->assertTrue($hasilDenganJoker['memakai_joker']);
+        $this->assertSame($hasilDenganJoker['faan'], $hasilDenganJoker['poin_pakai_joker']);
+        $this->assertGreaterThan($hasilDenganJoker['poin_pakai_joker'], $hasilDenganJoker['poin_tanpa_joker']);
+    }
+
+    public function test_trio_angin_dengan_tiga_joker_utara_menjadi_trio_joker_bukan_empat_angin_kecil(): void
+    {
+        $hasil = app(PbOrmaScoringService::class)->analisa(
+            [
+                'we', 'we', 'we',
+                'ws', 'ws', 'ws',
+                'ww', 'ww', 'ww',
+                'b5', 'b5',
+                'wn', 'wn', 'wn',
+            ],
+            [
+                'joker_kind' => 'wn',
+                'concealed' => true,
+                'self_draw' => true,
+                'seat_wind' => 'z4',
+                'round_wind' => 'z4',
+            ],
+        );
+
+        $ids = array_column($hasil['faan_details'], 'id');
+
+        $this->assertTrue($hasil['is_winning_hand'], $hasil['message']);
+        $this->assertContains('mixed-one-suit', $ids);
+        $this->assertContains('all-pungs', $ids);
+        $this->assertContains('j2-joker-pung', $ids);
+        $this->assertContains('j2-fully-concealed', $ids);
+        $this->assertNotContains('small-four-winds', $ids);
+        $this->assertNotContains('big-four-winds', $ids);
+        $this->assertSame(29, $hasil['faan']);
+    }
+
+    public function test_trio_joker_dengan_joker_keempat_tetap_menghitung_setiap_joker(): void
+    {
+        $hasil = app(PbOrmaScoringService::class)->analisa(
+            [
+                'w1', 'w1', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9', 'w9', 'w9', 'w1',
+            ],
+            [
+                'joker_kind' => 'w1',
+                'concealed' => true,
+                'self_draw' => true,
+            ],
+        );
+
+        $trioJoker = $this->detailsById($hasil, 'j2-joker-pung');
+        $setiapJoker = $this->detailsById($hasil, 'j2-joker');
+
+        $this->assertTrue($hasil['is_winning_hand'], $hasil['message']);
+        $this->assertCount(1, $trioJoker);
+        $this->assertCount(1, $setiapJoker);
+        $this->assertSame(1, $setiapJoker[0]['faan']);
     }
 }

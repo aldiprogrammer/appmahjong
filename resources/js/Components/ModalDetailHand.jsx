@@ -83,6 +83,22 @@ export default function ModalDetailHand({ hand, onClose }) {
     const waktu = formatWaktu(hand.dibuat);
     const faan = Number(hand.faan ?? 0);
     const points = Number(hand.points ?? 0);
+    const modeOrama = hand.mode === 'pb_orama' || hand.satuan === 'poin ORAMA';
+    const detailPunyaMetaJoker = daftarFaan.some((detail) => typeof detail?.memakai_joker === 'boolean');
+    const memakaiJokerOrama = modeOrama && (
+        daftarFaan.some((detail) => detail?.memakai_joker === true)
+        || hand.memakai_joker === true
+        || (!detailPunyaMetaJoker && hand.joker_kind && hand.joker_kind !== 'none')
+    );
+    const totalPakaiJokerOrama = daftarFaan.reduce(
+        (total, detail) => total + Number(detail?.faan_pakai_joker ?? detail?.faan ?? 0),
+        0,
+    );
+    const totalTanpaJokerOrama = daftarFaan.reduce(
+        (total, detail) => total + Number(detail?.faan_tanpa_joker ?? detail?.faan ?? 0),
+        0,
+    );
+    const tampilkanJokerOrama = modeOrama && daftarFaan.length > 0;
 
     return createPortal(
         <div
@@ -154,33 +170,79 @@ export default function ModalDetailHand({ hand, onClose }) {
                                 <h3 className="text-xs font-bold text-slate-800">
                                     {hand.mode === 'pb_orama' ? 'Item poin terhitung' : 'Item faan terhitung'}
                                 </h3>
-                                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
-                                    Total {faan}
+                                <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ring-1 ${memakaiJokerOrama
+                                    ? 'bg-amber-50 text-amber-700 ring-amber-200'
+                                    : 'bg-slate-100 text-slate-600 ring-slate-200'
+                                    }`}>
+                                    Total {faan}{tampilkanJokerOrama ? ` · ${memakaiJokerOrama ? 'Pakai joker' : 'Tanpa joker'}` : ''}
                                 </span>
                             </div>
                             <div className="divide-y divide-slate-100">
-                                {daftarFaan.map((detail, index) => (
-                                    <div key={`${detail.label}-${index}`} className="flex items-start justify-between gap-4 px-4 py-2.5">
-                                        <div className="flex min-w-0 items-start gap-2.5">
-                                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-500">
-                                                {index + 1}
-                                            </span>
-                                            <div className="min-w-0">
-                                                <p className="text-[12px] font-semibold leading-5 text-slate-800">
-                                                    {detail.nama_faan ?? detail.label}
-                                                </p>
-                                                {detail.nama_faan && detail.nama_faan !== detail.label && (
-                                                    <p className="text-[10px] leading-4 text-slate-500">{detail.label}</p>
-                                                )}
+                                {daftarFaan.map((detail, index) => {
+                                    const pakaiJoker = Number(detail.faan_pakai_joker ?? detail.faan ?? 0);
+                                    const tanpaJoker = Number(detail.faan_tanpa_joker ?? detail.faan ?? 0);
+                                    const nilaiBerbedaJoker = modeOrama && pakaiJoker !== tanpaJoker;
+                                    const detailPakaiJoker = modeOrama
+                                        && (typeof detail.memakai_joker === 'boolean'
+                                            ? detail.memakai_joker
+                                            : memakaiJokerOrama);
+
+                                    return (
+                                        <div key={`${detail.label}-${index}`} className="flex items-start justify-between gap-4 px-4 py-2.5">
+                                            <div className="flex min-w-0 items-start gap-2.5">
+                                                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-500">
+                                                    {index + 1}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <p className="text-[12px] font-semibold leading-5 text-slate-800">
+                                                        {detail.nama_faan ?? detail.label}
+                                                    </p>
+                                                    {nilaiBerbedaJoker && (
+                                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${detailPakaiJoker
+                                                                ? 'bg-amber-50 text-amber-700 ring-amber-200'
+                                                                : 'bg-slate-100 text-slate-600 ring-slate-200'
+                                                                }`}>
+                                                                {detailPakaiJoker ? 'Pakai joker' : 'Tanpa joker'}
+                                                            </span>
+                                                            <span className="text-[10px] font-medium text-slate-500">
+                                                                Pakai joker +{pakaiJoker} · Tanpa joker +{tanpaJoker}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {detail.nama_faan && detail.nama_faan !== detail.label && (
+                                                        <p className="text-[10px] leading-4 text-slate-500">{detail.label}</p>
+                                                    )}
+                                                </div>
                                             </div>
+                                            <p className="shrink-0 text-[12px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
                                         </div>
-                                        <p className="shrink-0 text-[12px] font-bold tabular-nums text-slate-900">+{detail.faan}</p>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
-                            <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-2.5">
-                                <span className="text-[11px] font-semibold text-slate-700">Total {satuan}</span>
-                                <span className="text-sm font-black tabular-nums text-slate-900">{faan}</span>
+                            <div className="space-y-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[11px] font-semibold text-slate-700">Total {satuan}</span>
+                                    <span className="text-sm font-black tabular-nums text-slate-900">{faan}</span>
+                                </div>
+                                {tampilkanJokerOrama && (
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div className={`rounded-xl px-2.5 py-2 ring-1 ${memakaiJokerOrama
+                                            ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                                            : 'bg-white text-slate-600 ring-slate-200'
+                                            }`}>
+                                            <p className="text-[9px] font-bold uppercase tracking-wide">Pakai joker</p>
+                                            <p className="mt-0.5 text-sm font-black tabular-nums">+{totalPakaiJokerOrama}</p>
+                                        </div>
+                                        <div className={`rounded-xl px-2.5 py-2 ring-1 ${!memakaiJokerOrama
+                                            ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                                            : 'bg-white text-slate-600 ring-slate-200'
+                                            }`}>
+                                            <p className="text-[9px] font-bold uppercase tracking-wide">Tanpa joker</p>
+                                            <p className="mt-0.5 text-sm font-black tabular-nums">+{totalTanpaJokerOrama}</p>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </section>
                     )}

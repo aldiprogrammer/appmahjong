@@ -1395,19 +1395,71 @@ export default function Point({
                         </div>
 
                         <section className="mt-4 rounded-2xl border border-slate-200 p-3">
-                            <h3 className="text-sm font-bold text-slate-900">Rincian Faan</h3>
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-bold text-slate-900">
+                                    {riwayatTerpilih.scoring_mode === 'pb_orama' ? 'Item poin terhitung' : 'Rincian Faan'}
+                                </h3>
+                                {riwayatTerpilih.scoring_mode === 'pb_orama' && (riwayatTerpilih.faan_details ?? []).length > 0 && (
+                                    <span className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ring-1 ${(riwayatTerpilih.faan_details ?? []).some((detail) => detail?.memakai_joker === true)
+                                        ? 'bg-amber-50 text-amber-700 ring-amber-200'
+                                        : 'bg-slate-100 text-slate-600 ring-slate-200'
+                                        }`}>
+                                        {(riwayatTerpilih.faan_details ?? []).some((detail) => detail?.memakai_joker === true) ? 'Pakai joker' : 'Tanpa joker'}
+                                    </span>
+                                )}
+                            </div>
                             {(riwayatTerpilih.faan_details ?? []).length > 0 ? (
-                                <div className="mt-2 max-h-52 overflow-y-auto divide-y divide-slate-100">
-                                    {riwayatTerpilih.faan_details.map((detail, index) => (
-                                        <div key={`${detail.label}-${index}`} className="flex items-center justify-between gap-3 py-2 text-[11px]">
-                                            <div className="min-w-0">
-                                                <p className="truncate font-semibold text-slate-800">{detail.nama_faan ?? detail.label}</p>
-                                                {detail.nama_faan && detail.nama_faan !== detail.label && <p className="truncate text-[10px] text-slate-400">{detail.label}</p>}
+                                <>
+                                    <div className="mt-2 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                                        {riwayatTerpilih.faan_details.map((detail, index) => {
+                                            const pakaiJoker = Number(detail.faan_pakai_joker ?? detail.faan ?? 0);
+                                            const tanpaJoker = Number(detail.faan_tanpa_joker ?? detail.faan ?? 0);
+                                            const nilaiBerbedaJoker = riwayatTerpilih.scoring_mode === 'pb_orama' && pakaiJoker !== tanpaJoker;
+                                            const detailPakaiJoker = riwayatTerpilih.scoring_mode === 'pb_orama'
+                                                && typeof detail.memakai_joker === 'boolean'
+                                                && detail.memakai_joker === true;
+
+                                            return (
+                                                <div key={`${detail.label}-${index}`} className="flex items-center justify-between gap-3 py-2 text-[11px]">
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-semibold text-slate-800">{detail.nama_faan ?? detail.label}</p>
+                                                        {nilaiBerbedaJoker && (
+                                                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                                                <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ring-1 ${detailPakaiJoker
+                                                                    ? 'bg-amber-50 text-amber-700 ring-amber-200'
+                                                                    : 'bg-slate-100 text-slate-600 ring-slate-200'
+                                                                    }`}>
+                                                                    {detailPakaiJoker ? 'Pakai joker' : 'Tanpa joker'}
+                                                                </span>
+                                                                <span className="text-[9px] font-medium text-slate-500">
+                                                                    Pakai joker +{pakaiJoker} · Tanpa joker +{tanpaJoker}
+                                                                </span>
+                                                            </div>
+                                                        )}
+                                                        {detail.nama_faan && detail.nama_faan !== detail.label && <p className="truncate text-[10px] text-slate-400">{detail.label}</p>}
+                                                    </div>
+                                                    <span className="shrink-0 font-black tabular-nums text-slate-800">+{detail.faan ?? 0}</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                    {riwayatTerpilih.scoring_mode === 'pb_orama' && (
+                                        <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+                                            <div className="rounded-xl bg-amber-50 px-2.5 py-2 text-amber-800 ring-1 ring-amber-200">
+                                                <p className="text-[9px] font-bold uppercase tracking-wide">Pakai joker</p>
+                                                <p className="mt-0.5 text-sm font-black tabular-nums">
+                                                    +{(riwayatTerpilih.faan_details ?? []).reduce((total, detail) => total + Number(detail.faan_pakai_joker ?? detail.faan ?? 0), 0)}
+                                                </p>
                                             </div>
-                                            <span className="font-black tabular-nums text-slate-800">+{detail.faan ?? 0}</span>
+                                            <div className="rounded-xl bg-slate-50 px-2.5 py-2 text-slate-700 ring-1 ring-slate-200">
+                                                <p className="text-[9px] font-bold uppercase tracking-wide">Tanpa joker</p>
+                                                <p className="mt-0.5 text-sm font-black tabular-nums">
+                                                    +{(riwayatTerpilih.faan_details ?? []).reduce((total, detail) => total + Number(detail.faan_tanpa_joker ?? detail.faan ?? 0), 0)}
+                                                </p>
+                                            </div>
                                         </div>
-                                    ))}
-                                </div>
+                                    )}
+                                </>
                             ) : (
                                 <p className="mt-2 text-xs text-slate-500">Tidak ada rincian faan tersimpan.</p>
                             )}

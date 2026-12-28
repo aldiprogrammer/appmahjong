@@ -85,7 +85,6 @@ class PbOrmaScoringService
         'all-kongs' => ['all-pungs'],
         'j2-fully-concealed' => ['concealed-hand', 'self-drawn'],
         'j2-joker-pair' => ['j2-pair-2-8', 'j2-joker'],
-        'j2-joker-pung' => ['j2-joker'],
         'j2-joker-instant' => ['j2-joker'],
     ];
 
@@ -469,8 +468,12 @@ class PbOrmaScoringService
 
             if (count($presentWinds) === 4) {
                 $this->add($m, 'big-four-winds');
-            } elseif (count($presentWinds) === 3 && is_string($pairTile) && in_array($pairTile, $winds, true)) {
-                $this->add($m, 'small-four-winds');
+            } elseif (count($presentWinds) === 3 && is_string($pairTile)) {
+                $missingWinds = array_values(array_diff($winds, $presentWinds));
+
+                if (count($missingWinds) === 1 && $pairTile === $missingWinds[0]) {
+                    $this->add($m, 'small-four-winds');
+                }
             }
 
             if ($pungHas($seatTile)) {
@@ -538,7 +541,17 @@ class PbOrmaScoringService
         }
 
         $jokerUsed = $this->jumlahJokerDipakai($reading);
-        $this->add($m, 'j2-joker', $jokerUsed);
+        $jokerUntukTrio = 0;
+
+        foreach ($melds as $meld) {
+            if (is_array($meld) && (bool) ($meld['allJoker'] ?? false)) {
+                $jokerUntukTrio++;
+            }
+        }
+
+        // Tiga joker yang membentuk Trio Joker tidak dihitung lagi sebagai
+        // Setiap Joker; sisa joker (mis. joker ke-4) tetap mendapat poinnya.
+        $this->add($m, 'j2-joker', max(0, $jokerUsed - 3 * $jokerUntukTrio));
         $this->add($m, 'j2-no-joker', $jokerUsed === 0 ? 1 : 0);
 
         // Bunga
@@ -592,15 +605,20 @@ class PbOrmaScoringService
         }
     }
 
-    /** @return array{id: string, label: string, faan: int, nama_faan?: string} */
+    /** @return array{id: string, label: string, faan: int, faan_tanpa_joker: int, faan_pakai_joker: int, memakai_joker: bool, nama_faan?: string} */
     private function detail(string $id, bool $hasJoker): array
     {
         $combo = self::COMBOS[$id] ?? ['nama' => $id, 'inggris' => $id, 'faan' => 0];
+        $faanTanpaJoker = $this->nilaiKombinasi($id, false, $combo['faan']);
+        $faanPakaiJoker = $this->nilaiKombinasi($id, true, $combo['faan']);
 
         return [
             'id' => $id,
             'label' => $combo['nama'].' ('.$combo['inggris'].')',
-            'faan' => $this->nilaiKombinasi($id, $hasJoker, $combo['faan']),
+            'faan' => $hasJoker ? $faanPakaiJoker : $faanTanpaJoker,
+            'faan_tanpa_joker' => $faanTanpaJoker,
+            'faan_pakai_joker' => $faanPakaiJoker,
+            'memakai_joker' => $hasJoker,
             'nama_faan' => $combo['nama'],
         ];
     }
@@ -821,7 +839,7 @@ class PbOrmaScoringService
             ->first();
     }
 
-    /** @param  array<string, mixed>  $hand @param  array<int, array{id: string, label: string, faan: int, nama_faan?: string}>  $details @return array<string, mixed> */
+    /** @param  array<string, mixed>  $hand @param  array<int, array{id: string, label: string, faan: int, faan_tanpa_joker?: int, faan_pakai_joker?: int, nama_faan?: string}>  $details @return array<string, mixed> */
     private function hasilOrma(array $hand, bool $menang, array $details, int $poin, string $message): array
     {
         $matchPoints = $menang
@@ -832,6 +850,19 @@ class PbOrmaScoringService
             ...array_fill(0, (int) $hand['jokers'], 'j'),
             ...$hand['bonus'],
         ];
+        $poinPakaiJoker = array_sum(array_map(
+            fn (array $detail): int => (int) ($detail['faan_pakai_joker'] ?? $detail['faan'] ?? 0),
+            $details,
+        ));
+        $poinTanpaJoker = array_sum(array_map(
+            fn (array $detail): int => (int) ($detail['faan_tanpa_joker'] ?? $detail['faan'] ?? 0),
+            $details,
+        ));
+
+        if ($this->maksimalPoin !== null) {
+            $poinPakaiJoker = min($poinPakaiJoker, $this->maksimalPoin);
+            $poinTanpaJoker = min($poinTanpaJoker, $this->maksimalPoin);
+        }
 
         return [
             'tiles' => array_values($outputTiles),
@@ -846,6 +877,9 @@ class PbOrmaScoringService
             'faan_details' => array_values($details),
             'poin_orama' => $menang ? $poin : 0,
             'poin_total' => $menang ? $poin : 0,
+            'memakai_joker' => (int) ($hand['jokers'] ?? 0) > 0,
+            'poin_pakai_joker' => $menang ? $poinPakaiJoker : 0,
+            'poin_tanpa_joker' => $menang ? $poinTanpaJoker : 0,
             'konversi' => $hand['selfDrawn'] ? 'ZM' : 'HU',
         ];
     }
