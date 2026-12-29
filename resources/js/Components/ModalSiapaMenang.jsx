@@ -341,23 +341,14 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
     const [jokerKind, setJokerKind] = useState('none');
     const [jokerTerbuka, setJokerTerbuka] = useState(false);
     const [hasil, setHasil] = useState(null);
-    const [kameraAktif, setKameraAktif] = useState(false);
-    const [kameraMemuat, setKameraMemuat] = useState(false);
-    const [kameraGalat, setKameraGalat] = useState('');
     const fileInputRef = useRef(null);
+    const kameraInputRef = useRef(null);
     const previewRef = useRef(null);
-    const videoRef = useRef(null);
-    const streamRef = useRef(null);
-    const kameraAktifRef = useRef(false);
     const onCloseRef = useRef(onClose);
 
     useEffect(() => {
         onCloseRef.current = onClose;
     });
-
-    useEffect(() => {
-        kameraAktifRef.current = kameraAktif;
-    }, [kameraAktif]);
 
     const pemainDuduk = useMemo(() => (Array.isArray(kursi) ? kursi : [])
         .map((item, indeks) => (item ? { ...item, kursi: indeks } : null))
@@ -395,7 +386,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
 
     useEffect(() => {
         if (!open) {
-            setKameraAktif(false);
             return undefined;
         }
 
@@ -411,9 +401,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         setPesanFoto('');
         setGalat('');
         setMemprosesFoto(false);
-        setKameraAktif(false);
-        setKameraMemuat(false);
-        setKameraGalat('');
         setMemprosesHitung(false);
         setMemprosesSimpan(false);
         setBantuanBukaan('');
@@ -429,14 +416,12 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
         }
+        if (kameraInputRef.current) {
+            kameraInputRef.current.value = '';
+        }
 
         const saatTombol = (event) => {
             if (event.key === 'Escape') {
-                if (kameraAktifRef.current) {
-                    setKameraAktif(false);
-                    return;
-                }
-
                 onCloseRef.current?.();
             }
         };
@@ -451,78 +436,9 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         };
     }, [open]);
 
-    useEffect(() => {
-        if (!kameraAktif) {
-            return undefined;
-        }
-
-        let dibatalkan = false;
-        setKameraGalat('');
-        setKameraMemuat(true);
-
-        const hentikanStream = () => {
-            if (streamRef.current) {
-                streamRef.current.getTracks().forEach((track) => track.stop());
-                streamRef.current = null;
-            }
-
-            if (videoRef.current) {
-                videoRef.current.srcObject = null;
-            }
-        };
-
-        const mulai = async () => {
-            if (typeof navigator === 'undefined' || ! navigator.mediaDevices?.getUserMedia) {
-                setKameraMemuat(false);
-                setKameraGalat('Kamera tidak didukung browser ini. Gunakan tombol Pilih Galeri.');
-                return;
-            }
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
-                    audio: false,
-                });
-
-                if (dibatalkan) {
-                    stream.getTracks().forEach((track) => track.stop());
-                    return;
-                }
-
-                streamRef.current = stream;
-
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    await videoRef.current.play().catch(() => {});
-                }
-
-                if (! dibatalkan) {
-                    setKameraMemuat(false);
-                }
-            } catch {
-                if (! dibatalkan) {
-                    setKameraMemuat(false);
-                    setKameraGalat('Kamera tidak bisa diakses. Izinkan akses kamera atau gunakan tombol Pilih Galeri.');
-                }
-            }
-        };
-
-        mulai();
-
-        return () => {
-            dibatalkan = true;
-            hentikanStream();
-        };
-    }, [kameraAktif]);
-
     useEffect(() => () => {
         if (previewRef.current) {
             URL.revokeObjectURL(previewRef.current);
-        }
-
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach((track) => track.stop());
-            streamRef.current = null;
         }
     }, []);
 
@@ -732,38 +648,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
         } finally {
             setMemprosesFoto(false);
         }
-    };
-
-    const jepretFoto = () => {
-        const video = videoRef.current;
-
-        if (! video || ! video.videoWidth || ! video.videoHeight) {
-            return;
-        }
-
-        const kanvas = document.createElement('canvas');
-        kanvas.width = video.videoWidth;
-        kanvas.height = video.videoHeight;
-
-        const konteks = kanvas.getContext('2d');
-
-        if (! konteks) {
-            return;
-        }
-
-        konteks.drawImage(video, 0, 0, kanvas.width, kanvas.height);
-
-        kanvas.toBlob((blob) => {
-            if (! blob) {
-                setKameraGalat('Gagal mengambil foto. Coba lagi atau gunakan tombol Pilih Galeri.');
-                return;
-            }
-
-            const berkas = new File([blob], `ubin-${Date.now()}.jpg`, { type: 'image/jpeg' });
-
-            setKameraAktif(false);
-            deteksiFoto(berkas);
-        }, 'image/jpeg', 0.92);
     };
 
     const hitungFinal = async (concealed, { tetapDiHasil = false } = {}) => {
@@ -1175,7 +1059,7 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                 aria-modal="true"
                 aria-label="Siapa yang Menang"
                 onClick={(event) => event.stopPropagation()}
-                className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_64px_-24px_rgba(15,23,42,0.45)]"
+                className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_24px_64px_-24px_rgba(15,23,42,0.45)]"
             >
                 <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
 
@@ -1556,6 +1440,20 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                             {modeInput === 'foto' && (
                                 <div className="mt-3 rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3">
                                     <input
+                                        id="foto-ubin-kamera"
+                                        ref={kameraInputRef}
+                                        type="file"
+                                        accept="image/*"
+                                        capture="environment"
+                                        className="sr-only"
+                                        disabled={memprosesFoto || memprosesHitung}
+                                        onChange={(event) => {
+                                            deteksiFoto(event.target.files?.[0]);
+                                            event.target.value = '';
+                                        }}
+                                    />
+                                    <input
+                                        id="foto-ubin-galeri"
                                         ref={fileInputRef}
                                         type="file"
                                         accept="image/*"
@@ -1587,25 +1485,25 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                         </div>
 
                                         <div className="mt-3 grid grid-cols-2 gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => setKameraAktif(true)}
-                                                disabled={memprosesFoto || memprosesHitung}
-                                                className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 ${fokus}`}
+                                            <label
+                                                htmlFor="foto-ubin-kamera"
+                                                className={`flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 ${memprosesFoto || memprosesHitung ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${fokus}`}
                                             >
                                                 <CameraIcon className="h-4 w-4" />
                                                 Ambil Foto
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => fileInputRef.current?.click()}
-                                                disabled={memprosesFoto || memprosesHitung}
-                                                className={`flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-300 ${fokus}`}
+                                            </label>
+                                            <label
+                                                htmlFor="foto-ubin-galeri"
+                                                className={`flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-50 ${memprosesFoto || memprosesHitung ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${fokus}`}
                                             >
                                                 <PhotoIcon className="h-4 w-4" />
                                                 Pilih Galeri
-                                            </button>
+                                            </label>
                                         </div>
+
+                                        <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+                                            Di HP, Ambil Foto membuka kamera belakang secara penuh. Di laptop, tombol tersebut membuka pilih file.
+                                        </p>
                                     </div>
 
                                     {previewFoto && (
@@ -2403,71 +2301,6 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                                 )}
                                 {memprosesSimpan ? 'Menyimpan...' : 'Selesai'}
                             </button>
-                        </div>
-                    </div>
-                )}
-
-                {kameraAktif && (
-                    <div className="absolute inset-0 z-30 flex flex-col bg-slate-950">
-                        <div className="flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-4">
-                            <div className="min-w-0">
-                                <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Ambil Foto</p>
-                                <p className="mt-0.5 truncate text-xs font-bold text-white">Arahkan kamera ke susunan ubin</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setKameraAktif(false)}
-                                aria-label="Tutup kamera"
-                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/10 hover:text-white ${fokus}`}
-                            >
-                                <CloseIcon />
-                            </button>
-                        </div>
-
-                        <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
-                            <video
-                                ref={videoRef}
-                                autoPlay
-                                playsInline
-                                muted
-                                className="h-full w-full object-cover"
-                            />
-
-                            {kameraMemuat && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70">
-                                    <span className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-200/40 border-t-emerald-400" />
-                                </div>
-                            )}
-
-                            {kameraGalat && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/85 p-6 text-center">
-                                    <p className="rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-white">
-                                        {kameraGalat}
-                                    </p>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-5 pt-4">
-                            <button
-                                type="button"
-                                onClick={() => setKameraAktif(false)}
-                                className={`rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20 ${fokus}`}
-                            >
-                                Batal
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={jepretFoto}
-                                disabled={kameraMemuat || Boolean(kameraGalat)}
-                                aria-label="Jepret foto"
-                                className={`flex h-16 w-16 items-center justify-center rounded-full bg-white text-slate-900 ring-4 ring-emerald-500 transition active:scale-95 disabled:opacity-40 ${fokus}`}
-                            >
-                                <CameraIcon className="h-7 w-7" />
-                            </button>
-
-                            <span className="w-[76px]" aria-hidden="true" />
                         </div>
                     </div>
                 )}
