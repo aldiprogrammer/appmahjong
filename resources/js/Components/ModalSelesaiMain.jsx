@@ -19,7 +19,7 @@ function TrophyIcon({ className = 'h-5 w-5' }) {
     );
 }
 
-export default function ModalSelesaiMain({ open, ringkasan = null, memproses = false, onLanjut, onSelesai }) {
+export default function ModalSelesaiMain({ open, ringkasan = null, modeOrma = false, memproses = false, onLanjut, onSelesai }) {
     useEffect(() => {
         if (!open) {
             return undefined;
@@ -117,7 +117,7 @@ export default function ModalSelesaiMain({ open, ringkasan = null, memproses = f
                                     <p className="mt-0.5 text-sm font-black tabular-nums text-emerald-700">{Number(juara.total_points ?? 0)}</p>
                                 </div>
                                 <div className="rounded-xl bg-white/80 px-2 py-2 ring-1 ring-amber-100">
-                                    <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Faan</p>
+                                    <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{modeOrma ? 'Poin Dasar' : 'Faan'}</p>
                                     <p className="mt-0.5 text-sm font-black tabular-nums text-slate-800">{Number(juara.total_faan ?? 0)}</p>
                                 </div>
                                 <div className="rounded-xl bg-white/80 px-2 py-2 ring-1 ring-amber-100">
@@ -143,8 +143,12 @@ export default function ModalSelesaiMain({ open, ringkasan = null, memproses = f
                             )}
                             {faanTertinggi && (
                                 <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-3 py-2">
-                                    <p className="text-[9px] font-semibold uppercase tracking-wide text-sky-700">Faan tertinggi 1 hand</p>
-                                    <p className="mt-0.5 text-xs font-black text-slate-800">{Number(faanTertinggi.nilai ?? 0)} faan</p>
+                                    <p className="text-[9px] font-semibold uppercase tracking-wide text-sky-700">
+                                        {modeOrma ? 'Poin dasar tertinggi 1 hand' : 'Faan tertinggi 1 hand'}
+                                    </p>
+                                    <p className="mt-0.5 text-xs font-black text-slate-800">
+                                        {Number(faanTertinggi.nilai ?? 0)} {modeOrma ? 'poin' : 'faan'}
+                                    </p>
                                     <p className="truncate text-[10px] text-slate-500">{faanTertinggi.nama_pemenang}</p>
                                 </div>
                             )}

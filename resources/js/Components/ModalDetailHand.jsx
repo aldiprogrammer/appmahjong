@@ -168,7 +168,7 @@ export default function ModalDetailHand({ hand, onClose }) {
                         <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
                                 <h3 className="text-xs font-bold text-slate-800">
-                                    {hand.mode === 'pb_orama' ? 'Item poin terhitung' : 'Item faan terhitung'}
+                                    {modeOrama ? 'Item poin terhitung' : 'Item faan terhitung'}
                                 </h3>
                                 <span className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ring-1 ${memakaiJokerOrama
                                     ? 'bg-amber-50 text-amber-700 ring-amber-200'
@@ -265,7 +265,7 @@ export default function ModalDetailHand({ hand, onClose }) {
 
                     {tiles.length === 0 && daftarFaan.length === 0 && daftarKombinasi.length === 0 && (
                         <p className="mt-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-5 text-center text-[11px] text-slate-500">
-                            Detail ubin dan rincian faan tidak tersimpan untuk hand ini.
+                            Detail ubin dan rincian {modeOrama ? 'poin' : 'faan'} tidak tersimpan untuk hand ini.
                         </p>
                     )}
 

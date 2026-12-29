@@ -66,7 +66,7 @@ const POSISI_ANGIN_PUTARAN = [
     { value: 'z4', label: 'Utara', hanzi: '北' },
 ];
 
-function RingkasanSesi({ ringkasan }) {
+function RingkasanSesi({ ringkasan, modeOrma = false }) {
     const totalHand = Number(ringkasan?.total_hand ?? 0);
     const pemain = Array.isArray(ringkasan?.pemain) ? ringkasan.pemain : [];
 
@@ -76,6 +76,7 @@ function RingkasanSesi({ ringkasan }) {
 
     const faanTertinggi = ringkasan?.tertinggi_faan ?? null;
     const poinTertinggi = ringkasan?.tertinggi_points ?? null;
+    const satuanFaan = modeOrma ? 'poin' : 'faan';
     const gayaPeringkat = [
         'bg-amber-400 text-white',
         'bg-slate-300 text-slate-800',
@@ -94,13 +95,13 @@ function RingkasanSesi({ ringkasan }) {
                 <div className="shrink-0 space-y-0.5 text-right text-[9px] font-semibold leading-relaxed text-slate-500">
                     {faanTertinggi && (
                         <p>
-                            Faan tertinggi <span className="font-black text-emerald-700">{faanTertinggi.nilai}</span>
+                            {modeOrma ? 'Poin tertinggi' : 'Faan tertinggi'} <span className="font-black text-emerald-700">{faanTertinggi.nilai}</span>
                             <span className="block max-w-[130px] truncate">{faanTertinggi.nama_pemenang}</span>
                         </p>
                     )}
                     {poinTertinggi && poinTertinggi.nilai > 0 && (
                         <p>
-                            Poin tertinggi <span className="font-black text-emerald-700">{poinTertinggi.nilai}</span>
+                            {modeOrma ? 'Total poin tertinggi' : 'Poin tertinggi'} <span className="font-black text-emerald-700">{poinTertinggi.nilai}</span>
                             <span className="block max-w-[130px] truncate">{poinTertinggi.nama_pemenang}</span>
                         </p>
                     )}
@@ -129,7 +130,7 @@ function RingkasanSesi({ ringkasan }) {
                             </span>
                             <span className="shrink-0 text-right leading-tight">
                                 <span className="block text-[11px] font-black tabular-nums text-emerald-700">
-                                    {Number(item.total_faan ?? 0)} faan
+                                    {Number(item.total_faan ?? 0)} {satuanFaan}
                                 </span>
                                 <span className="block text-[9px] font-semibold tabular-nums text-slate-500">
                                     {Number(item.total_points ?? 0)} poin
@@ -404,6 +405,7 @@ export default function Meja({
     const [detailHand, setDetailHand] = useState(null);
     const [memprosesAturan, setMemprosesAturan] = useState(false);
     const [galatAturan, setGalatAturan] = useState('');
+    const modeOrma = mejaTerpilih?.mode_aturan === 'pb_orama';
     const [modeAksi, setModeAksi] = useState(null);
     const [kursiPilih, setKursiPilih] = useState(null);
     const [mengocok, setMengocok] = useState(false);
@@ -1149,7 +1151,7 @@ export default function Meja({
 
                 {mejaTerpilih && (
                     <section className="rounded-3xl border border-emerald-100 bg-white p-4 shadow-lg shadow-emerald-900/5">
-                        {ringkasanSesi?.total_hand > 0 && <RingkasanSesi ringkasan={ringkasanSesi} />}
+                        {ringkasanSesi?.total_hand > 0 && <RingkasanSesi ringkasan={ringkasanSesi} modeOrma={modeOrma} />}
                         <DaftarHand
                             className={ringkasanSesi?.total_hand > 0 ? 'mt-3' : ''}
                             riwayatHand={riwayatHand}
@@ -1238,7 +1240,7 @@ export default function Meja({
                                     : !adaDealer
                                         ? 'Tentukan dealer terlebih dahulu sebelum menghitung pemenang.'
                                         : namaAturanDipilih
-                                            ? 'Pilih pemenang, susun ubin atau foto, lalu hitung total faan.'
+                                            ? `Pilih pemenang, susun ubin atau foto, lalu hitung total ${modeOrma ? 'poin' : 'faan'}.`
                                             : 'Pilih aturan main terlebih dahulu sebelum menghitung pemenang.'}
                             </span>
                         </span>
@@ -1297,6 +1299,7 @@ export default function Meja({
             <ModalSelesaiMain
                 open={modalSelesaiMain}
                 ringkasan={ringkasanSesi}
+                modeOrma={modeOrma}
                 memproses={memprosesSelesai}
                 onLanjut={() => setModalSelesaiMain(false)}
                 onSelesai={selesaikanSesi}
