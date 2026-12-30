@@ -174,27 +174,37 @@ function PapanPeringkat({ klasemen, periode, vanue, aturan = [], aturanTerpilih 
                         <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" style={{ animation: 'tv-kejip 1.6s ease-in-out infinite' }} />
                         Peringkat · {periode.label}
                     </p>
-                    <h1 className="mt-3 text-7xl font-black tracking-tight text-white">
-                        Klasemen {vanue?.nama ?? 'Pemain'}
+                    <h1
+                        className={`mt-3 break-words font-black tracking-tight text-white ${
+                            aturanTerpilih
+                                ? (aturanTerpilih.length > 22 ? 'text-6xl' : 'text-8xl')
+                                : 'text-7xl'
+                        }`}
+                    >
+                        {aturanTerpilih ?? `Klasemen ${vanue?.nama ?? 'Pemain'}`}
                     </h1>
 
-                    {aturan.length > 0 && (
-                        <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                            <span className="text-xl font-bold uppercase tracking-[0.2em] text-emerald-200/45">
-                                {aturanTerpilih ? 'Aturan' : 'Aturan aktif'}
-                            </span>
-                            {aturan.slice(0, 3).map((nama) => (
-                                <span
-                                    key={nama}
-                                    className="rounded-full bg-emerald-400/10 px-4 py-1.5 text-xl font-semibold text-emerald-200 ring-1 ring-emerald-400/25"
-                                >
-                                    {nama}
-                                </span>
-                            ))}
-                            {aturan.length > 3 && (
-                                <span className="text-xl font-semibold text-emerald-200/50">+{aturan.length - 3} aturan lainnya</span>
-                            )}
-                        </div>
+                    {aturanTerpilih ? (
+                        <p className="mt-4 text-2xl font-semibold text-emerald-200/55">
+                            Klasemen {vanue?.nama ?? 'Pemain'}
+                        </p>
+                    ) : (
+                        aturan.length > 0 && (
+                            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                                <span className="text-xl font-bold uppercase tracking-[0.2em] text-emerald-200/45">Aturan aktif</span>
+                                {aturan.slice(0, 3).map((nama) => (
+                                    <span
+                                        key={nama}
+                                        className="rounded-full bg-emerald-400/10 px-4 py-1.5 text-xl font-semibold text-emerald-200 ring-1 ring-emerald-400/25"
+                                    >
+                                        {nama}
+                                    </span>
+                                ))}
+                                {aturan.length > 3 && (
+                                    <span className="text-xl font-semibold text-emerald-200/50">+{aturan.length - 3} aturan lainnya</span>
+                                )}
+                            </div>
+                        )
                     )}
                 </div>
                 <span className="rounded-full bg-white/5 px-6 py-3 text-2xl font-semibold text-emerald-200 ring-1 ring-white/10">
