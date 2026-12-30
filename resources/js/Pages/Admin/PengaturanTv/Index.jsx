@@ -147,7 +147,7 @@ function Select({ id, value, onChange, children, error }) {
     );
 }
 
-export default function Index({ pengaturan, slides = [], tvUrl }) {
+export default function Index({ pengaturan, slides = [], aturanAktif = [], tvUrl }) {
     const { flash, errors } = usePage().props;
     const [successMessage, setSuccessMessage] = useState(flash?.success ?? null);
     const [errorMessage, setErrorMessage] = useState(flash?.error ?? null);
@@ -162,6 +162,7 @@ export default function Index({ pengaturan, slides = [], tvUrl }) {
         papan_meja: pengaturan?.papan_meja ?? true,
         slide_aktif: pengaturan?.slide_aktif ?? false,
         periode: pengaturan?.periode ?? 'today',
+        aturan_tampil: pengaturan?.aturan_tampil ?? [],
         rotasi_otomatis: pengaturan?.rotasi_otomatis ?? false,
         detik_rotasi: pengaturan?.detik_rotasi ?? 12,
         zoom: pengaturan?.zoom ?? 100,
@@ -271,6 +272,16 @@ export default function Index({ pengaturan, slides = [], tvUrl }) {
     };
 
     const jumlahSlide = daftarSlide.length;
+    const aturanDipilih = form.data.aturan_tampil ?? [];
+
+    const toggleAturan = (nama) => {
+        const sekarang = form.data.aturan_tampil ?? [];
+
+        form.setData(
+            'aturan_tampil',
+            sekarang.includes(nama) ? sekarang.filter((item) => item !== nama) : [...sekarang, nama],
+        );
+    };
 
     return (
         <>
@@ -337,7 +348,7 @@ export default function Index({ pengaturan, slides = [], tvUrl }) {
                     <div className="space-y-3">
                         <BarisSakelar
                             judul="Papan peringkat"
-                            deskripsi="Tabel peringkat pemain sesuai periode yang dipilih. Tiap aturan mahjong aktif dapat papannya sendiri dan berganti otomatis."
+                            deskripsi="Tabel peringkat pemain sesuai periode yang dipilih. Tiap aturan mahjong yang dipilih dapat papannya sendiri dan berganti otomatis."
                             aktif={form.data.papan_peringkat}
                             onChange={(value) => form.setData('papan_peringkat', value)}
                         />
@@ -453,6 +464,90 @@ export default function Index({ pengaturan, slides = [], tvUrl }) {
                         </button>
                     </Kartu>
                 </div>
+
+                <Kartu
+                    judul="Aturan mahjong yang tampil di TV"
+                    deskripsi="Pilih aturan aktif mana saja yang peringkatnya mau muncul di TV. Kalau tidak ada yang dipilih, semua aturan aktif ditampilkan bergantian."
+                    footer={
+                        <>
+                            <p className="text-xs text-slate-500">
+                                {aturanDipilih.length === 0
+                                    ? 'Belum ada yang dipilih: semua aturan aktif akan bergantian.'
+                                    : `${aturanDipilih.length} dari ${aturanAktif.length} aturan aktif dipilih.`}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={simpan}
+                                disabled={form.processing}
+                                className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                                {form.processing ? 'Menyimpan...' : 'Simpan Aturan TV'}
+                            </button>
+                        </>
+                    }
+                >
+                    {aturanAktif.length === 0 ? (
+                        <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-5 text-center text-xs leading-relaxed text-slate-500">
+                            Belum ada aturan mahjong yang aktif. Nyalakan dulu di menu Aturan Mahjong.
+                        </p>
+                    ) : (
+                        <>
+                            <div className="flex flex-wrap gap-2">
+                                {aturanAktif.map((nama) => {
+                                    const aktif = aturanDipilih.includes(nama);
+
+                                    return (
+                                        <button
+                                            key={nama}
+                                            type="button"
+                                            aria-pressed={aktif}
+                                            onClick={() => toggleAturan(nama)}
+                                            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                                                aktif
+                                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                                    : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                                    aktif ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white'
+                                                }`}
+                                            >
+                                                {aktif && (
+                                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                                    </svg>
+                                                )}
+                                            </span>
+                                            {nama}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-4">
+                                <button
+                                    type="button"
+                                    onClick={() => form.setData('aturan_tampil', [...aturanAktif])}
+                                    className="text-xs font-semibold text-emerald-700 hover:underline"
+                                >
+                                    Pilih semua
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => form.setData('aturan_tampil', [])}
+                                    className="text-xs font-semibold text-slate-500 hover:underline"
+                                >
+                                    Kosongkan (tampilkan semua aturan aktif)
+                                </button>
+                            </div>
+
+                            {errors.aturan_tampil && (
+                                <p className="mt-2 text-xs font-medium text-rose-600">{errors.aturan_tampil}</p>
+                            )}
+                        </>
+                    )}
+                </Kartu>
 
                 <Kartu
                     judul="Tampilan"

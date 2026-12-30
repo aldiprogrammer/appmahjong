@@ -1,5 +1,5 @@
 import { Head, router, usePoll } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const LEBAR_FRAME = 1920;
 const TINGGI_FRAME = 1080;
@@ -30,7 +30,47 @@ const ANIMASI = `
     0%, 100% { opacity: 0.5; }
     50% { opacity: 1; }
 }
+@keyframes tv-masuk {
+    from { opacity: 0; transform: translateX(90px) scale(0.97); filter: blur(8px); }
+    to { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+}
+@keyframes tv-tirai {
+    0% { opacity: 0; }
+    12% { opacity: 1; }
+    82% { opacity: 1; }
+    100% { opacity: 0; }
+}
+@keyframes tv-sapu {
+    0% { transform: translateX(-110%) skewX(-14deg); }
+    100% { transform: translateX(110%) skewX(-14deg); }
+}
+@keyframes tv-label {
+    0% { opacity: 0; transform: translateY(26px) scale(0.9); }
+    22% { opacity: 1; transform: translateY(0) scale(1); }
+    78% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-18px) scale(0.96); }
+}
 `;
+
+function labelPapan(papan) {
+    if (! papan) {
+        return 'Layar TV';
+    }
+
+    if (papan.kunci.startsWith('peringkat')) {
+        return papan.aturan ? `Peringkat ${papan.aturan}` : 'Peringkat';
+    }
+
+    if (papan.kunci === 'meja') {
+        return 'Meja yang sedang main';
+    }
+
+    if (papan.kunci === 'rayain') {
+        return 'Hand besar';
+    }
+
+    return papan.slide?.judul || 'Promo';
+}
 
 function JamTv() {
     const [sekarang, setSekarang] = useState(() => new Date());
@@ -350,7 +390,8 @@ export default function TvIndex({
     const [zoomKhusus, setZoomKhusus] = useState(null);
     const [rotasiBoleh, setRotasiBoleh] = useState(true);
     const [indeks, setIndeks] = useState(0);
-    const [tampil, setTampil] = useState(true);
+    const [transisi, setTransisi] = useState(null);
+    const pertamaRef = useRef(true);
 
     usePoll(REFRESH_DETIK * 1000, {
         only: ['pengaturan', 'periode', 'klasemen_per_aturan', 'meja', 'slides', 'rayain', 'aturan', 'diperbarui_pada'],
@@ -438,15 +479,21 @@ export default function TvIndex({
         setIndeks((sebelumnya) => (sebelumnya < papan.length ? sebelumnya : 0));
     }, [papan.length]);
 
-    // Redupkan sebentar tiap papan berganti supaya pergantiannya halus.
+    const papanSekarang = papan.length > 0 ? papan[Math.min(indeks, papan.length - 1)] : null;
+    const kunciPapan = papanSekarang?.kunci ?? 'kosong';
+
+    // Tampilkan efek tirai + label papan tiap kali layar berganti halaman.
     useEffect(() => {
-        setTampil(false);
-        const id = window.setTimeout(() => setTampil(true), 120);
+        if (pertamaRef.current) {
+            pertamaRef.current = false;
+            return undefined;
+        }
+
+        setTransisi({ token: Date.now(), label: labelPapan(papanSekarang) });
+        const id = window.setTimeout(() => setTransisi(null), 1100);
 
         return () => window.clearTimeout(id);
-    }, [indeks, papan.length]);
-
-    const papanSekarang = papan.length > 0 ? papan[Math.min(indeks, papan.length - 1)] : null;
+    }, [kunciPapan]);
 
     const zoom = zoomKhusus ?? pengaturan.zoom ?? 100;
 
@@ -558,11 +605,14 @@ export default function TvIndex({
                             </div>
                         </header>
 
-                        <main
-                            className="flex min-h-0 flex-1 flex-col px-20 py-12 transition-opacity duration-500"
-                            style={{ opacity: tampil ? 1 : 0 }}
-                        >
-                            {isiPapan()}
+                        <main className="flex min-h-0 flex-1 flex-col px-20 py-12">
+                            <div
+                                key={kunciPapan}
+                                className="flex min-h-0 flex-1 flex-col"
+                                style={{ animation: 'tv-masuk 0.75s cubic-bezier(0.22, 1, 0.36, 1) both' }}
+                            >
+                                {isiPapan()}
+                            </div>
                         </main>
 
                         <footer className="flex items-center justify-between border-t border-white/10 bg-white/[0.03] px-20 py-6 text-xl text-emerald-100/45">
@@ -573,6 +623,30 @@ export default function TvIndex({
                                 {papan.length > 1 && rotasiAktif ? ` · Ganti papan tiap ${pengaturan.detik_rotasi} dtk` : ''}
                             </p>
                         </footer>
+
+                        {transisi && (
+                            <div
+                                key={transisi.token}
+                                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-hidden"
+                                style={{ animation: 'tv-tirai 1.1s ease-in-out both' }}
+                            >
+                                <div className="absolute inset-0 bg-[#04100c]/55" />
+                                <div
+                                    className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-emerald-400/30 to-transparent"
+                                    style={{ animation: 'tv-sapu 0.9s cubic-bezier(0.4, 0, 0.2, 1) both' }}
+                                />
+                                <div
+                                    className="relative flex items-center gap-5 rounded-full border border-emerald-300/50 bg-emerald-400/15 px-12 py-5 shadow-[0_0_80px_rgba(16,185,129,0.45)] backdrop-blur-md"
+                                    style={{ animation: 'tv-label 1.1s ease-in-out both' }}
+                                >
+                                    <span className="inline-block h-3 w-3 rounded-full bg-emerald-300" />
+                                    <span className="text-2xl font-bold uppercase tracking-[0.3em] text-emerald-200/80">
+                                        Halaman berikutnya
+                                    </span>
+                                    <span className="text-4xl font-black tracking-tight text-white">{transisi.label}</span>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

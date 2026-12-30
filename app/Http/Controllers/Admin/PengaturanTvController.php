@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PengaturanTv;
 use App\Models\TvSlide;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -22,6 +23,7 @@ class PengaturanTvController extends Controller
         return Inertia::render('Admin/PengaturanTv/Index', [
             'pengaturan' => $this->payload(PengaturanTv::pengaturan()),
             'slides' => $this->slides(),
+            'aturanAktif' => PengaturanTv::aturanAktif(),
             'tvUrl' => route('tv'),
         ]);
     }
@@ -33,12 +35,29 @@ class PengaturanTvController extends Controller
             'papan_meja' => ['boolean'],
             'slide_aktif' => ['boolean'],
             'periode' => ['required', Rule::in(array_keys(PengaturanTv::namaPeriode()))],
+            'aturan_tampil' => [
+                'nullable',
+                'array',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $tidakDikenal = array_diff($value ?? [], PengaturanTv::aturanAktif());
+
+                    if ($tidakDikenal !== []) {
+                        $fail('Pilihan aturan mahjong harus dari aturan yang sedang aktif.');
+                    }
+                },
+            ],
+            'aturan_tampil.*' => ['string'],
             'rotasi_otomatis' => ['boolean'],
             'detik_rotasi' => ['required', Rule::in([8, 12, 20, 30])],
             'zoom' => ['required', Rule::in([100, 115, 130, 150])],
             'jumlah_pemain' => ['required', Rule::in([5, 10, 15, 20])],
             'rayain_hand_besar' => ['boolean'],
         ]);
+
+        if (array_key_exists('aturan_tampil', $validated)) {
+            $dipilih = array_values(array_unique($validated['aturan_tampil'] ?? []));
+            $validated['aturan_tampil'] = $dipilih !== [] ? $dipilih : null;
+        }
 
         PengaturanTv::simpan($validated);
 
@@ -119,6 +138,7 @@ class PengaturanTvController extends Controller
             'papan_meja' => $pengaturan->papan_meja,
             'slide_aktif' => $pengaturan->slide_aktif,
             'periode' => $pengaturan->periode,
+            'aturan_tampil' => array_values($pengaturan->aturan_tampil ?? []),
             'rotasi_otomatis' => $pengaturan->rotasi_otomatis,
             'detik_rotasi' => $pengaturan->detik_rotasi,
             'zoom' => $pengaturan->zoom,

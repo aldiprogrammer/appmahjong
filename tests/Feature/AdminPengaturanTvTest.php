@@ -426,6 +426,64 @@ class AdminPengaturanTvTest extends TestCase
                 ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Pemain Siam Pemain'));
     }
 
+    public function test_admin_bisa_memilih_aturan_mahjong_yang_tampil_di_tv(): void
+    {
+        $this->aturanMahjong('HK');
+        $this->aturanMahjong('Siam');
+        $this->aturanMahjong('HK Klasik', false);
+
+        $pemainHk = $this->buatPengguna('PG-TV12', 'Pemain HK');
+        $pemainSiam = $this->buatPengguna('PG-TV13', 'Pemain Siam');
+
+        Rank::create(['kode_user' => $pemainHk->kode_user, 'point' => '40', 'aturan_main' => 'HK']);
+        Rank::create(['kode_user' => $pemainSiam->kode_user, 'point' => '90', 'aturan_main' => 'Siam']);
+
+        $this->masukSebagai($this->superAdmin())
+            ->get('/admin/tv')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pengaturan.aturan_tampil', [])
+                ->where('aturanAktif', ['HK', 'Siam']));
+
+        $this->masukSebagai($this->superAdmin())
+            ->put('/admin/tv', $this->pengaturanValid([
+                'periode' => 'all',
+                'rayain_hand_besar' => false,
+                'aturan_tampil' => ['HK'],
+            ]))
+            ->assertRedirect(route('admin.tv.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['HK'], PengaturanTv::query()->firstOrFail()->aturan_tampil);
+
+        $this->get('/tv')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pengaturan.aturan_tampil', ['HK'])
+                ->where('aturan', ['HK'])
+                ->has('klasemen_per_aturan', 1)
+                ->where('klasemen_per_aturan.0.aturan', 'HK')
+                ->has('klasemen_per_aturan.0.klasemen', 1)
+                ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Pemain HK Pemain')
+                ->where('klasemen_per_aturan.0.klasemen.0.point', 40));
+
+        $this->masukSebagai($this->superAdmin())
+            ->put('/admin/tv', $this->pengaturanValid(['aturan_tampil' => ['HK Klasik']]))
+            ->assertSessionHasErrors('aturan_tampil');
+
+        $this->masukSebagai($this->superAdmin())
+            ->put('/admin/tv', $this->pengaturanValid(['aturan_tampil' => []]))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(PengaturanTv::query()->firstOrFail()->aturan_tampil);
+
+        $this->get('/tv')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('aturan', ['HK', 'Siam'])
+                ->has('klasemen_per_aturan', 2));
+    }
+
     public function test_layar_tv_menampilkan_papan_meja_dan_slide_aktif(): void
     {
         PengaturanTv::simpan($this->pengaturanValid([

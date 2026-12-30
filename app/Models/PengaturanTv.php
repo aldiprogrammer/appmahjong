@@ -24,6 +24,7 @@ class PengaturanTv extends Model
         'papan_meja' => true,
         'slide_aktif' => false,
         'periode' => self::PERIODE_HARI_INI,
+        'aturan_tampil' => null,
         'rotasi_otomatis' => false,
         'detik_rotasi' => 12,
         'zoom' => 100,
@@ -38,6 +39,7 @@ class PengaturanTv extends Model
         'papan_meja',
         'slide_aktif',
         'periode',
+        'aturan_tampil',
         'rotasi_otomatis',
         'detik_rotasi',
         'zoom',
@@ -53,6 +55,7 @@ class PengaturanTv extends Model
             'slide_aktif' => 'boolean',
             'rotasi_otomatis' => 'boolean',
             'rayain_hand_besar' => 'boolean',
+            'aturan_tampil' => 'array',
             'detik_rotasi' => 'integer',
             'zoom' => 'integer',
             'jumlah_pemain' => 'integer',
@@ -132,6 +135,21 @@ class PengaturanTv extends Model
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * Aturan aktif yang dipilih admin untuk tampil di TV. Pilihan yang
+     * aturannya sudah nonaktif diabaikan; kosong berarti semua aturan aktif.
+     *
+     * @param  array<int, string>|null  $tersimpan
+     * @param  array<int, string>  $aturanAktif
+     * @return array<int, string>
+     */
+    public static function saringAturanAktif(?array $tersimpan, array $aturanAktif): array
+    {
+        $dipilih = array_values(array_intersect($aturanAktif, $tersimpan ?? []));
+
+        return $dipilih !== [] ? $dipilih : $aturanAktif;
     }
 
     /**

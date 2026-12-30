@@ -37,8 +37,9 @@ class TvController extends Controller
         $periode = $this->periodeRequest($request, $pengaturan->periode);
 
         $aturanAktif = PengaturanTv::aturanAktif();
+        $aturanDariAdmin = PengaturanTv::saringAturanAktif($pengaturan->aturan_tampil, $aturanAktif);
         $aturanTerpilih = $this->aturanTerpilih($request, $aturanAktif);
-        $aturanDipakai = $aturanTerpilih !== null ? [$aturanTerpilih] : $aturanAktif;
+        $aturanDipakai = $aturanTerpilih !== null ? [$aturanTerpilih] : $aturanDariAdmin;
 
         $klasemenPerAturan = array_map(
             fn (string $aturan): array => [
@@ -57,6 +58,7 @@ class TvController extends Controller
                 'detik_rotasi' => $pengaturan->detik_rotasi,
                 'zoom' => $pengaturan->zoom,
                 'rayain_hand_besar' => $pengaturan->rayain_hand_besar,
+                'aturan_tampil' => array_values($pengaturan->aturan_tampil ?? []),
             ],
             'periode' => [
                 'key' => $periode,
