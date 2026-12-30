@@ -261,6 +261,14 @@ function LeaderboardIcon({ className = 'h-5 w-5' }) {
     );
 }
 
+function TvIcon({ className = 'h-5 w-5' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 20.25h12m-7.5-3v3m3-3v3m-10.125-3h14.25c.621 0 1.125-.504 1.125-1.125V4.875c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125Z" />
+        </svg>
+    );
+}
+
 /**
  * Ikon tiap menu panel admin. Kuncinya sama dengan kunci pada prop `adminMenus`
  * (segmen nama rute setelah "admin.").
@@ -270,6 +278,7 @@ const menuIcons = {
     kasir: KasirIcon,
     'panggilan-staffs': PanggilanStaffIcon,
     leaderboard: LeaderboardIcon,
+    tv: TvIcon,
     'antrian-poin': AturanPointIcon,
     mejas: MejaIcon,
     vanues: VenueIcon,

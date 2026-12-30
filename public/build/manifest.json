@@ -1,62 +1,62 @@
 {
-  "_AdminLayout-D4k1I063.js": {
-    "file": "assets/AdminLayout-D4k1I063.js",
+  "_AdminLayout-BL4eGz6E.js": {
+    "file": "assets/AdminLayout-BL4eGz6E.js",
     "name": "AdminLayout",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_AuthLayout-ChLW3mZX.js": {
-    "file": "assets/AuthLayout-ChLW3mZX.js",
+  "_AuthLayout-CqVi8kJ9.js": {
+    "file": "assets/AuthLayout-CqVi8kJ9.js",
     "name": "AuthLayout",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_ModalWhatsapp-qTO9bFd6.js": {
-    "file": "assets/ModalWhatsapp-qTO9bFd6.js",
+  "_ModalWhatsapp-Baxhr2QR.js": {
+    "file": "assets/ModalWhatsapp-Baxhr2QR.js",
     "name": "ModalWhatsapp",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_PerayaanMaksimal-CnIUnko2.js": {
-    "file": "assets/PerayaanMaksimal-CnIUnko2.js",
+  "_PerayaanMaksimal-DTQiuELw.js": {
+    "file": "assets/PerayaanMaksimal-DTQiuELw.js",
     "name": "PerayaanMaksimal",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_PilihVenue-C6reIucR.js": {
-    "file": "assets/PilihVenue-C6reIucR.js",
+  "_PilihVenue-BPeGaiaL.js": {
+    "file": "assets/PilihVenue-BPeGaiaL.js",
     "name": "PilihVenue",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_PilihanJokerOrama-1TxZyHMG.js": {
-    "file": "assets/PilihanJokerOrama-1TxZyHMG.js",
+  "_PilihanJokerOrama-BV94i8Gk.js": {
+    "file": "assets/PilihanJokerOrama-BV94i8Gk.js",
     "name": "PilihanJokerOrama",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_PolaKartuBuilder-h8yoea9P.js": {
-    "file": "assets/PolaKartuBuilder-h8yoea9P.js",
+  "_PolaKartuBuilder-Dgh34ERe.js": {
+    "file": "assets/PolaKartuBuilder-Dgh34ERe.js",
     "name": "PolaKartuBuilder",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx"
     ]
   },
-  "_UserLayout-DZfqHRMt.js": {
-    "file": "assets/UserLayout-DZfqHRMt.js",
+  "_UserLayout-B_CE9i9C.js": {
+    "file": "assets/UserLayout-B_CE9i9C.js",
     "name": "UserLayout",
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
@@ -114,7 +114,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-B2SfYswC.css",
+    "file": "assets/app-Bqnyyf-T.css",
     "name": "app",
     "names": [
       "app.css"
@@ -123,19 +123,19 @@
     "isEntry": true
   },
   "resources/js/Pages/Admin/Admin/Index.jsx": {
-    "file": "assets/Index-B0sdCQ6x.js",
+    "file": "assets/Index-D2iEkn49.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Admin/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/Admin/Partials/AdminForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/Admin/Partials/AdminForm.jsx": {
-    "file": "assets/AdminForm-CavmhPpZ.js",
+    "file": "assets/AdminForm-CWPySdnW.js",
     "name": "AdminForm",
     "src": "resources/js/Pages/Admin/Admin/Partials/AdminForm.jsx",
     "isDynamicEntry": true,
@@ -144,30 +144,30 @@
     ]
   },
   "resources/js/Pages/Admin/AntrianPoin/Index.jsx": {
-    "file": "assets/Index-D0ohG1eq.js",
+    "file": "assets/Index-CB4vRKgM.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/AntrianPoin/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/AturanDasarFaan/Index.jsx": {
-    "file": "assets/Index-CkgkJvX7.js",
+    "file": "assets/Index-DWvyJTz1.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/AturanDasarFaan/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/AturanDasarFaan/Partials/AturanDasarFaanForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/AturanDasarFaan/Partials/AturanDasarFaanForm.jsx": {
-    "file": "assets/AturanDasarFaanForm-Bd8KSuEm.js",
+    "file": "assets/AturanDasarFaanForm-Cp87at12.js",
     "name": "AturanDasarFaanForm",
     "src": "resources/js/Pages/Admin/AturanDasarFaan/Partials/AturanDasarFaanForm.jsx",
     "isDynamicEntry": true,
@@ -176,19 +176,19 @@
     ]
   },
   "resources/js/Pages/Admin/AturanMahjong/Index.jsx": {
-    "file": "assets/Index-C0nwQEjj.js",
+    "file": "assets/Index-CkSnZjrj.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/AturanMahjong/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/AturanMahjong/Partials/AturanMahjongForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/AturanMahjong/Partials/AturanMahjongForm.jsx": {
-    "file": "assets/AturanMahjongForm-B2Ae5E37.js",
+    "file": "assets/AturanMahjongForm-CAagIUUD.js",
     "name": "AturanMahjongForm",
     "src": "resources/js/Pages/Admin/AturanMahjong/Partials/AturanMahjongForm.jsx",
     "isDynamicEntry": true,
@@ -197,43 +197,43 @@
     ]
   },
   "resources/js/Pages/Admin/AturanMahjong/Show.jsx": {
-    "file": "assets/Show-0R7HHx8L.js",
+    "file": "assets/Show-CkQJ6PVy.js",
     "name": "Show",
     "src": "resources/js/Pages/Admin/AturanMahjong/Show.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/AturanDasarFaan/Partials/AturanDasarFaanForm.jsx",
       "resources/js/Pages/Admin/AturanPembayaran/Partials/AturanPembayaranForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/AturanMahjong/Wizard.jsx": {
-    "file": "assets/Wizard-Co75thpK.js",
+    "file": "assets/Wizard-CbVBNzqL.js",
     "name": "Wizard",
     "src": "resources/js/Pages/Admin/AturanMahjong/Wizard.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/AturanPembayaran/Index.jsx": {
-    "file": "assets/Index-DxZywNsh.js",
+    "file": "assets/Index-DmBennRX.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/AturanPembayaran/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/AturanPembayaran/Partials/AturanPembayaranForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/AturanPembayaran/Partials/AturanPembayaranForm.jsx": {
-    "file": "assets/AturanPembayaranForm-BxsIIuNi.js",
+    "file": "assets/AturanPembayaranForm-DjF9wncw.js",
     "name": "AturanPembayaranForm",
     "src": "resources/js/Pages/Admin/AturanPembayaran/Partials/AturanPembayaranForm.jsx",
     "isDynamicEntry": true,
@@ -242,19 +242,19 @@
     ]
   },
   "resources/js/Pages/Admin/AturanPoint/Index.jsx": {
-    "file": "assets/Index-DY10Kfwv.js",
+    "file": "assets/Index-BSCSmzw2.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/AturanPoint/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/AturanPoint/Partials/AturanPointForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/AturanPoint/Partials/AturanPointForm.jsx": {
-    "file": "assets/AturanPointForm-CiwkR8x7.js",
+    "file": "assets/AturanPointForm-fbNrttdw.js",
     "name": "AturanPointForm",
     "src": "resources/js/Pages/Admin/AturanPoint/Partials/AturanPointForm.jsx",
     "isDynamicEntry": true,
@@ -263,7 +263,7 @@
     ]
   },
   "resources/js/Pages/Admin/Auth/Login.jsx": {
-    "file": "assets/Login-BtBddibl.js",
+    "file": "assets/Login-DNz3h-QY.js",
     "name": "Login",
     "src": "resources/js/Pages/Admin/Auth/Login.jsx",
     "isDynamicEntry": true,
@@ -272,19 +272,19 @@
     ]
   },
   "resources/js/Pages/Admin/Booking/Index.jsx": {
-    "file": "assets/Index-zZJe5ZVH.js",
+    "file": "assets/Index-C0LpagCe.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Booking/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/Booking/Partials/BookingManualForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/Booking/Partials/BookingManualForm.jsx": {
-    "file": "assets/BookingManualForm-DGU74yYK.js",
+    "file": "assets/BookingManualForm-CXUUj0j1.js",
     "name": "BookingManualForm",
     "src": "resources/js/Pages/Admin/Booking/Partials/BookingManualForm.jsx",
     "isDynamicEntry": true,
@@ -294,52 +294,52 @@
     ]
   },
   "resources/js/Pages/Admin/Dashboard.jsx": {
-    "file": "assets/Dashboard-Tf0DrIvb.js",
+    "file": "assets/Dashboard-DsCwUgY-.js",
     "name": "Dashboard",
     "src": "resources/js/Pages/Admin/Dashboard.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/FaanHand/Index.jsx": {
-    "file": "assets/Index-0jsSWlMV.js",
+    "file": "assets/Index-Dlr4qXNA.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/FaanHand/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/FaanHand/Partials/FaanHandForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/FaanHand/Partials/FaanHandForm.jsx": {
-    "file": "assets/FaanHandForm-BjV-K2os.js",
+    "file": "assets/FaanHandForm-BK4mpKKY.js",
     "name": "FaanHandForm",
     "src": "resources/js/Pages/Admin/FaanHand/Partials/FaanHandForm.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_PolaKartuBuilder-h8yoea9P.js"
+      "_PolaKartuBuilder-Dgh34ERe.js"
     ]
   },
   "resources/js/Pages/Admin/HargaJamMain/Index.jsx": {
-    "file": "assets/Index-nWABQ2hg.js",
+    "file": "assets/Index-d7F2SJ4A.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/HargaJamMain/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/HargaJamMain/Partials/HargaJamMainForm.jsx",
       "resources/js/Pages/Admin/HargaJamMain/Partials/PaketDiskonForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/HargaJamMain/Partials/HargaJamMainForm.jsx": {
-    "file": "assets/HargaJamMainForm-Xug2x__Z.js",
+    "file": "assets/HargaJamMainForm-D9NkMZ82.js",
     "name": "HargaJamMainForm",
     "src": "resources/js/Pages/Admin/HargaJamMain/Partials/HargaJamMainForm.jsx",
     "isDynamicEntry": true,
@@ -348,7 +348,7 @@
     ]
   },
   "resources/js/Pages/Admin/HargaJamMain/Partials/PaketDiskonForm.jsx": {
-    "file": "assets/PaketDiskonForm-Bw-J2wN_.js",
+    "file": "assets/PaketDiskonForm-D-PBx1Nm.js",
     "name": "PaketDiskonForm",
     "src": "resources/js/Pages/Admin/HargaJamMain/Partials/PaketDiskonForm.jsx",
     "isDynamicEntry": true,
@@ -357,19 +357,19 @@
     ]
   },
   "resources/js/Pages/Admin/JamMain/Index.jsx": {
-    "file": "assets/Index-Be8muQv1.js",
+    "file": "assets/Index-B0ce_hS_.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/JamMain/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/JamMain/Partials/JamMainForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/JamMain/Partials/JamMainForm.jsx": {
-    "file": "assets/JamMainForm-B4xRy_xm.js",
+    "file": "assets/JamMainForm-Bb_Ww3BN.js",
     "name": "JamMainForm",
     "src": "resources/js/Pages/Admin/JamMain/Partials/JamMainForm.jsx",
     "isDynamicEntry": true,
@@ -378,31 +378,31 @@
     ]
   },
   "resources/js/Pages/Admin/Kasir/Index.jsx": {
-    "file": "assets/Index-E80rb0z6.js",
+    "file": "assets/Index-BDHt1Aij.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Kasir/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "_printer-DCUrF3y4.js"
     ]
   },
   "resources/js/Pages/Admin/KategoriFaan/Index.jsx": {
-    "file": "assets/Index-JokJEaOU.js",
+    "file": "assets/Index-eMAfS64Z.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/KategoriFaan/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/KategoriFaan/Partials/KategoriFaanForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/KategoriFaan/Partials/KategoriFaanForm.jsx": {
-    "file": "assets/KategoriFaanForm-D1HPth7a.js",
+    "file": "assets/KategoriFaanForm-s118vB24.js",
     "name": "KategoriFaanForm",
     "src": "resources/js/Pages/Admin/KategoriFaan/Partials/KategoriFaanForm.jsx",
     "isDynamicEntry": true,
@@ -411,30 +411,30 @@
     ]
   },
   "resources/js/Pages/Admin/KategoriMenu/Index.jsx": {
-    "file": "assets/Index-DaE8LF8X.js",
+    "file": "assets/Index-TDmxVqWb.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/KategoriMenu/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/MahjongFaanRule/Index.jsx": {
-    "file": "assets/Index-CVvCGTyd.js",
+    "file": "assets/Index-BdMKFQ_k.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/MahjongFaanRule/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/MahjongFaanRule/Partials/MahjongFaanRuleForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/MahjongFaanRule/Partials/MahjongFaanRuleForm.jsx": {
-    "file": "assets/MahjongFaanRuleForm-C0z8BMK2.js",
+    "file": "assets/MahjongFaanRuleForm-C9dsJnPM.js",
     "name": "MahjongFaanRuleForm",
     "src": "resources/js/Pages/Admin/MahjongFaanRule/Partials/MahjongFaanRuleForm.jsx",
     "isDynamicEntry": true,
@@ -443,19 +443,19 @@
     ]
   },
   "resources/js/Pages/Admin/Meja/Index.jsx": {
-    "file": "assets/Index-C0ZbuzLV.js",
+    "file": "assets/Index-CUk7Tp8Z.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Meja/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/Meja/Partials/MejaForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/Meja/Partials/MejaForm.jsx": {
-    "file": "assets/MejaForm-mcqXC16F.js",
+    "file": "assets/MejaForm-DU3o4yC0.js",
     "name": "MejaForm",
     "src": "resources/js/Pages/Admin/Meja/Partials/MejaForm.jsx",
     "isDynamicEntry": true,
@@ -464,85 +464,96 @@
     ]
   },
   "resources/js/Pages/Admin/Menu/Index.jsx": {
-    "file": "assets/Index-SaX6thi2.js",
+    "file": "assets/Index-D215ujN2.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Menu/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/PanggilanStaff/Index.jsx": {
-    "file": "assets/Index-DR93HAFj.js",
+    "file": "assets/Index-DrFuWcd8.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/PanggilanStaff/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/Pembayaran/Index.jsx": {
-    "file": "assets/Index-DofdNOIG.js",
+    "file": "assets/Index-BLr3rqpn.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Pembayaran/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/PengaturanAi/Index.jsx": {
-    "file": "assets/Index-BJ6AY6C0.js",
+    "file": "assets/Index-CWl-STlv.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/PengaturanAi/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/PengaturanScanPoint/Index.jsx": {
-    "file": "assets/Index-CUxpaYLT.js",
+    "file": "assets/Index-CIY1478w.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/PengaturanScanPoint/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
+    ]
+  },
+  "resources/js/Pages/Admin/PengaturanTv/Index.jsx": {
+    "file": "assets/Index-BOaW7gVy.js",
+    "name": "Index",
+    "src": "resources/js/Pages/Admin/PengaturanTv/Index.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-XKyaHtl9.js",
+      "resources/js/app.jsx",
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/Pengguna/Index.jsx": {
-    "file": "assets/Index-Di_Bsl7r.js",
+    "file": "assets/Index-COiAoyTF.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Pengguna/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/Post/Index.jsx": {
-    "file": "assets/Index-Bj0j1WX2.js",
+    "file": "assets/Index-OlDRZuiP.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Post/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/Post/Partials/PostForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/Post/Partials/PostForm.jsx": {
-    "file": "assets/PostForm-99PbQXPX.js",
+    "file": "assets/PostForm-CgaL7_zT.js",
     "name": "PostForm",
     "src": "resources/js/Pages/Admin/Post/Partials/PostForm.jsx",
     "isDynamicEntry": true,
@@ -551,42 +562,42 @@
     ]
   },
   "resources/js/Pages/Admin/Printer/Index.jsx": {
-    "file": "assets/Index-xsJtLAGr.js",
+    "file": "assets/Index-BP7efmjb.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Printer/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "_printer-DCUrF3y4.js"
     ]
   },
   "resources/js/Pages/Admin/Qrcodevenue/Index.jsx": {
-    "file": "assets/Index-Y-JXPuUj.js",
+    "file": "assets/Index-Cx41iVZy.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Qrcodevenue/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/SettingBookingRoom/Index.jsx": {
-    "file": "assets/Index-03TfIIAU.js",
+    "file": "assets/Index-C98vNhA5.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/SettingBookingRoom/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/SettingBookingRoom/Partials/SettingBookingRoomForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/SettingBookingRoom/Partials/SettingBookingRoomForm.jsx": {
-    "file": "assets/SettingBookingRoomForm-BpEMZGlS.js",
+    "file": "assets/SettingBookingRoomForm-Cr1EChkb.js",
     "name": "SettingBookingRoomForm",
     "src": "resources/js/Pages/Admin/SettingBookingRoom/Partials/SettingBookingRoomForm.jsx",
     "isDynamicEntry": true,
@@ -595,19 +606,19 @@
     ]
   },
   "resources/js/Pages/Admin/StatusVoucher/Index.jsx": {
-    "file": "assets/Index-DhxtrX_8.js",
+    "file": "assets/Index-CRz3ojZ-.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/StatusVoucher/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/StatusVoucher/Partials/StatusVoucherForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/StatusVoucher/Partials/StatusVoucherForm.jsx": {
-    "file": "assets/StatusVoucherForm-BLc1Q8rm.js",
+    "file": "assets/StatusVoucherForm-DhPwgZHl.js",
     "name": "StatusVoucherForm",
     "src": "resources/js/Pages/Admin/StatusVoucher/Partials/StatusVoucherForm.jsx",
     "isDynamicEntry": true,
@@ -616,19 +627,19 @@
     ]
   },
   "resources/js/Pages/Admin/SuplayerFood/Index.jsx": {
-    "file": "assets/Index-BgJs2q1N.js",
+    "file": "assets/Index-BSARjIi1.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/SuplayerFood/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/SuplayerFood/Partials/SuplayerFoodForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/SuplayerFood/Partials/SuplayerFoodForm.jsx": {
-    "file": "assets/SuplayerFoodForm-DJtbJSiL.js",
+    "file": "assets/SuplayerFoodForm-CDhfHwU_.js",
     "name": "SuplayerFoodForm",
     "src": "resources/js/Pages/Admin/SuplayerFood/Partials/SuplayerFoodForm.jsx",
     "isDynamicEntry": true,
@@ -637,19 +648,19 @@
     ]
   },
   "resources/js/Pages/Admin/Vanue/Index.jsx": {
-    "file": "assets/Index-B19wx8XT.js",
+    "file": "assets/Index-DxlhovWb.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Vanue/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js",
+      "_AdminLayout-BL4eGz6E.js",
       "resources/js/Pages/Admin/Vanue/Partials/VanueForm.jsx"
     ]
   },
   "resources/js/Pages/Admin/Vanue/Partials/VanueForm.jsx": {
-    "file": "assets/VanueForm-LbKBwnot.js",
+    "file": "assets/VanueForm-0fztGtq2.js",
     "name": "VanueForm",
     "src": "resources/js/Pages/Admin/Vanue/Partials/VanueForm.jsx",
     "isDynamicEntry": true,
@@ -659,50 +670,50 @@
     ]
   },
   "resources/js/Pages/Admin/VerifikasiRegistrasi/Index.jsx": {
-    "file": "assets/Index-BgrBKOPy.js",
+    "file": "assets/Index-BQZHcIxx.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/VerifikasiRegistrasi/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/VerifikasiWhatsapp/Index.jsx": {
-    "file": "assets/Index-DKhUUJgS.js",
+    "file": "assets/Index-B7UoxtxQ.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/VerifikasiWhatsapp/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/Voucher/Index.jsx": {
-    "file": "assets/Index-CFXWby-P.js",
+    "file": "assets/Index-CjYu4ETw.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Voucher/Index.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Admin/Voucher/Show.jsx": {
-    "file": "assets/Show-uWidK2N5.js",
+    "file": "assets/Show-DUK2jMv5.js",
     "name": "Show",
     "src": "resources/js/Pages/Admin/Voucher/Show.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_AdminLayout-D4k1I063.js"
+      "_AdminLayout-BL4eGz6E.js"
     ]
   },
   "resources/js/Pages/Leaderboard/Index.jsx": {
-    "file": "assets/Index-fT-0DjQs.js",
+    "file": "assets/Index-DMD9etBa.js",
     "name": "Index",
     "src": "resources/js/Pages/Leaderboard/Index.jsx",
     "isDynamicEntry": true,
@@ -710,78 +721,88 @@
       "resources/js/app.jsx"
     ]
   },
+  "resources/js/Pages/Tv/Index.jsx": {
+    "file": "assets/Index-DY46N5HU.js",
+    "name": "Index",
+    "src": "resources/js/Pages/Tv/Index.jsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-XKyaHtl9.js",
+      "resources/js/app.jsx"
+    ]
+  },
   "resources/js/Pages/User/Aturan.jsx": {
-    "file": "assets/Aturan-DpGZTbBS.js",
+    "file": "assets/Aturan-D3vipcOk.js",
     "name": "Aturan",
     "src": "resources/js/Pages/User/Aturan.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/Auth/Login.jsx": {
-    "file": "assets/Login-3pjGHHgt.js",
+    "file": "assets/Login-CO8_Si7n.js",
     "name": "Login",
     "src": "resources/js/Pages/User/Auth/Login.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AuthLayout-ChLW3mZX.js"
+      "_AuthLayout-CqVi8kJ9.js"
     ]
   },
   "resources/js/Pages/User/Auth/Register.jsx": {
-    "file": "assets/Register-C7gbsD3Q.js",
+    "file": "assets/Register-S1NgJeuC.js",
     "name": "Register",
     "src": "resources/js/Pages/User/Auth/Register.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_AuthLayout-ChLW3mZX.js"
+      "_AuthLayout-CqVi8kJ9.js"
     ]
   },
   "resources/js/Pages/User/Booking.jsx": {
-    "file": "assets/Booking-kkRtje02.js",
+    "file": "assets/Booking-DxQ0YvGk.js",
     "name": "Booking",
     "src": "resources/js/Pages/User/Booking.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
+      "_UserLayout-B_CE9i9C.js",
       "_sweetalert2.min-WQMxGv1I.js",
-      "_PilihVenue-C6reIucR.js",
-      "_ModalWhatsapp-qTO9bFd6.js"
+      "_PilihVenue-BPeGaiaL.js",
+      "_ModalWhatsapp-Baxhr2QR.js"
     ]
   },
   "resources/js/Pages/User/HasilPoint.jsx": {
-    "file": "assets/HasilPoint-BEo-jf3T.js",
+    "file": "assets/HasilPoint-Gmu1Ccvb.js",
     "name": "HasilPoint",
     "src": "resources/js/Pages/User/HasilPoint.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
-      "_PilihanJokerOrama-1TxZyHMG.js",
-      "_PerayaanMaksimal-CnIUnko2.js"
+      "_UserLayout-B_CE9i9C.js",
+      "_PilihanJokerOrama-BV94i8Gk.js",
+      "_PerayaanMaksimal-DTQiuELw.js"
     ]
   },
   "resources/js/Pages/User/Home.jsx": {
-    "file": "assets/Home-BEiBWzak.js",
+    "file": "assets/Home-Df-0eTZu.js",
     "name": "Home",
     "src": "resources/js/Pages/User/Home.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/Landing.jsx": {
-    "file": "assets/Landing-Ck5WJpzA.js",
+    "file": "assets/Landing-DqPQua68.js",
     "name": "Landing",
     "src": "resources/js/Pages/User/Landing.jsx",
     "isDynamicEntry": true,
@@ -791,77 +812,77 @@
     ]
   },
   "resources/js/Pages/User/Meja.jsx": {
-    "file": "assets/Meja-_YJnftqH.js",
+    "file": "assets/Meja-CgDna72k.js",
     "name": "Meja",
     "src": "resources/js/Pages/User/Meja.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
-      "_PilihanJokerOrama-1TxZyHMG.js",
-      "_PerayaanMaksimal-CnIUnko2.js"
+      "_UserLayout-B_CE9i9C.js",
+      "_PilihanJokerOrama-BV94i8Gk.js",
+      "_PerayaanMaksimal-DTQiuELw.js"
     ]
   },
   "resources/js/Pages/User/Pembayaran.jsx": {
-    "file": "assets/Pembayaran-C3Hg7ivq.js",
+    "file": "assets/Pembayaran-DXAopa-a.js",
     "name": "Pembayaran",
     "src": "resources/js/Pages/User/Pembayaran.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
+      "_UserLayout-B_CE9i9C.js",
       "_sweetalert2.min-WQMxGv1I.js"
     ]
   },
   "resources/js/Pages/User/Pesan.jsx": {
-    "file": "assets/Pesan-SRzbiCeu.js",
+    "file": "assets/Pesan-42ObDLsI.js",
     "name": "Pesan",
     "src": "resources/js/Pages/User/Pesan.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
-      "_PilihVenue-C6reIucR.js"
+      "_UserLayout-B_CE9i9C.js",
+      "_PilihVenue-BPeGaiaL.js"
     ]
   },
   "resources/js/Pages/User/Point.jsx": {
-    "file": "assets/Point-DdsWKLh5.js",
+    "file": "assets/Point-D-9aXCyT.js",
     "name": "Point",
     "src": "resources/js/Pages/User/Point.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
-      "_PilihanJokerOrama-1TxZyHMG.js"
+      "_UserLayout-B_CE9i9C.js",
+      "_PilihanJokerOrama-BV94i8Gk.js"
     ]
   },
   "resources/js/Pages/User/Profil.jsx": {
-    "file": "assets/Profil-CXxk0l3t.js",
+    "file": "assets/Profil-D9Sr0lAZ.js",
     "name": "Profil",
     "src": "resources/js/Pages/User/Profil.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/Ranking.jsx": {
-    "file": "assets/Ranking-CsO9V9MC.js",
+    "file": "assets/Ranking-DUb_LCKR.js",
     "name": "Ranking",
     "src": "resources/js/Pages/User/Ranking.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/Redaksi.jsx": {
-    "file": "assets/Redaksi-BdxJhDNH.js",
+    "file": "assets/Redaksi-CYGixeSR.js",
     "name": "Redaksi",
     "src": "resources/js/Pages/User/Redaksi.jsx",
     "isDynamicEntry": true,
@@ -870,52 +891,52 @@
     ]
   },
   "resources/js/Pages/User/Riwayat.jsx": {
-    "file": "assets/Riwayat-C3yKbY3_.js",
+    "file": "assets/Riwayat-D3bgPpFB.js",
     "name": "Riwayat",
     "src": "resources/js/Pages/User/Riwayat.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/RiwayatPesanan.jsx": {
-    "file": "assets/RiwayatPesanan-B9wg1ClK.js",
+    "file": "assets/RiwayatPesanan-BkGrjh-W.js",
     "name": "RiwayatPesanan",
     "src": "resources/js/Pages/User/RiwayatPesanan.jsx",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/Pages/User/RoomBooking.jsx": {
-    "file": "assets/RoomBooking-BJwqIgan.js",
+    "file": "assets/RoomBooking-dWqKvJKx.js",
     "name": "RoomBooking",
     "src": "resources/js/Pages/User/RoomBooking.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js",
+      "_UserLayout-B_CE9i9C.js",
       "_sweetalert2.min-WQMxGv1I.js",
-      "_ModalWhatsapp-qTO9bFd6.js"
+      "_ModalWhatsapp-Baxhr2QR.js"
     ]
   },
   "resources/js/Pages/User/Voucher.jsx": {
-    "file": "assets/Voucher-BtqCLZo4.js",
+    "file": "assets/Voucher-D3dT0dJC.js",
     "name": "Voucher",
     "src": "resources/js/Pages/User/Voucher.jsx",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-XKyaHtl9.js",
       "resources/js/app.jsx",
-      "_UserLayout-DZfqHRMt.js"
+      "_UserLayout-B_CE9i9C.js"
     ]
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-WuJcucRI.js",
+    "file": "assets/app-CcSTam19.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
@@ -942,7 +963,7 @@
       "resources/js/Pages/Admin/Dashboard.jsx",
       "resources/js/Pages/Admin/FaanHand/Index.jsx",
       "resources/js/Pages/Admin/FaanHand/Partials/FaanHandForm.jsx",
-      "_PolaKartuBuilder-h8yoea9P.js",
+      "_PolaKartuBuilder-Dgh34ERe.js",
       "resources/js/Pages/Admin/HargaJamMain/Index.jsx",
       "resources/js/Pages/Admin/HargaJamMain/Partials/HargaJamMainForm.jsx",
       "resources/js/Pages/Admin/HargaJamMain/Partials/PaketDiskonForm.jsx",
@@ -961,6 +982,7 @@
       "resources/js/Pages/Admin/Pembayaran/Index.jsx",
       "resources/js/Pages/Admin/PengaturanAi/Index.jsx",
       "resources/js/Pages/Admin/PengaturanScanPoint/Index.jsx",
+      "resources/js/Pages/Admin/PengaturanTv/Index.jsx",
       "resources/js/Pages/Admin/Pengguna/Index.jsx",
       "resources/js/Pages/Admin/Post/Index.jsx",
       "resources/js/Pages/Admin/Post/Partials/PostForm.jsx",
@@ -979,6 +1001,7 @@
       "resources/js/Pages/Admin/Voucher/Index.jsx",
       "resources/js/Pages/Admin/Voucher/Show.jsx",
       "resources/js/Pages/Leaderboard/Index.jsx",
+      "resources/js/Pages/Tv/Index.jsx",
       "resources/js/Pages/User/Aturan.jsx",
       "resources/js/Pages/User/Auth/Login.jsx",
       "resources/js/Pages/User/Auth/Register.jsx",
@@ -999,7 +1022,7 @@
       "resources/js/Pages/User/Voucher.jsx"
     ],
     "css": [
-      "assets/app-B2SfYswC.css"
+      "assets/app-Bqnyyf-T.css"
     ]
   }
 }

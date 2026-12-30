@@ -25,6 +25,7 @@ class Admin extends Model
         'kasir' => 'Kasir',
         'panggilan-staffs' => 'Panggil Staff',
         'leaderboard' => 'Leaderboard',
+        'tv' => 'TV',
         'antrian-poin' => 'Antrian Poin',
         'mejas' => 'Meja',
         'vanues' => 'Venue',

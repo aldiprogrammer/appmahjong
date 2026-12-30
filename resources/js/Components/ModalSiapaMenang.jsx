@@ -1472,8 +1472,14 @@ export default function ModalSiapaMenang({ open, onClose, meja, kursi = [], roun
                             <PilihanJokerOrama
                                 nilai={jokerKind || 'none'}
                                 onPilih={(nilai) => {
-                                    setJokerKind(nilai || 'none');
+                                    const pilihan = nilai || 'none';
+
+                                    setJokerKind(pilihan);
                                     setGalat('');
+
+                                    if (pilihan === 'none') {
+                                        setLangkah('ubin');
+                                    }
                                 }}
                                 disabled={memprosesHitung || memprosesSimpan}
                                 judul="Pilih ubin joker untuk hand ini"

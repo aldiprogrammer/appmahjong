@@ -727,12 +727,12 @@ class PointController extends Controller
      *
      * @param  array<int, string>  $anggotaMeja
      */
-    private function konfirmasiPbOrma(Pengguna $pemenang, MahjongScan $scan, array $anggotaMeja, string $idPemenang): RedirectResponse
+    private function konfirmasiPbOrma(Pengguna $pemenang, MahjongScan $scan, array $anggotaMeja, string $idPemenang, ?Aturanmahjong $aturanKonfirmasi = null): RedirectResponse
     {
         $anggota = array_values(array_unique(array_map(strval(...), $anggotaMeja)));
         $idPemenang = (string) $idPemenang;
 
-        $ditolak = DB::transaction(function () use ($anggota, $pemenang, $scan, $idPemenang): ?string {
+        $ditolak = DB::transaction(function () use ($anggota, $pemenang, $scan, $idPemenang, $aturanKonfirmasi): ?string {
             $fresh = MahjongScan::query()->whereKey($scan->id)->lockForUpdate()->first();
 
             if (! $fresh || $fresh->status !== MahjongScan::STATUS_MENUNGGU) {
@@ -772,7 +772,13 @@ class PointController extends Controller
 
             $distribusi = [];
 
-            $tambahPoin = function (string $id, int $jumlah) use ($pemain, &$distribusi): void {
+            // Hand ORAMA tetap dicatat dengan aturan mainnya supaya masuk
+            // klasemen layar TV yang hanya menghitung aturan mahjong aktif.
+            $aturanMainRank = filled($fresh->aturan_main)
+                ? trim((string) $fresh->aturan_main)
+                : $aturanKonfirmasi?->nama_aturan;
+
+            $tambahPoin = function (string $id, int $jumlah) use ($pemain, &$distribusi, $aturanMainRank): void {
                 if ($jumlah <= 0 || ! $pemain->has($id)) {
                     return;
                 }
@@ -780,7 +786,7 @@ class PointController extends Controller
                 $penerima = $pemain->get($id);
                 $penerima->increment('points', $jumlah);
                 $distribusi[(string) $penerima->kode_user] = ($distribusi[(string) $penerima->kode_user] ?? 0) + $jumlah;
-                Rank::create(['kode_user' => $penerima->kode_user, 'point' => (string) $jumlah]);
+                Rank::create(['kode_user' => $penerima->kode_user, 'point' => (string) $jumlah, 'aturan_main' => $aturanMainRank]);
             };
 
             if ($makanBuangan) {
@@ -804,7 +810,7 @@ class PointController extends Controller
                 'status' => 'confirmed',
                 'confirmed_at' => now(),
                 'distribusi_point' => [
-                    'aturan_main' => null,
+                    'aturan_main' => $aturanMainRank,
                     'poin' => $distribusi,
                 ],
             ]);
