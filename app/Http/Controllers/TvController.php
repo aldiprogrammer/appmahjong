@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Aturanmahjong;
 use App\Models\MejaSesi;
 use App\Models\MejaSesiHand;
 use App\Models\PengaturanTv;
@@ -37,7 +36,17 @@ class TvController extends Controller
 
         $periode = $this->periodeRequest($request, $pengaturan->periode);
 
-        $aturanAktif = $this->aturanAktif();
+        $aturanAktif = PengaturanTv::aturanAktif();
+        $aturanTerpilih = $this->aturanTerpilih($request, $aturanAktif);
+        $aturanDipakai = $aturanTerpilih !== null ? [$aturanTerpilih] : $aturanAktif;
+
+        $klasemenPerAturan = array_map(
+            fn (string $aturan): array => [
+                'aturan' => $aturan,
+                'klasemen' => $this->klasemen($pengaturan, $periode, $aturan),
+            ],
+            $aturanDipakai,
+        );
 
         return Inertia::render('Tv/Index', [
             'pengaturan' => [
@@ -53,11 +62,11 @@ class TvController extends Controller
                 'key' => $periode,
                 'label' => PengaturanTv::labelPeriode()[$periode] ?? PengaturanTv::labelPeriode()[PengaturanTv::PERIODE_HARI_INI],
             ],
-            'klasemen' => $this->klasemen($pengaturan, $periode, $aturanAktif),
+            'klasemen_per_aturan' => $klasemenPerAturan,
             'meja' => $this->papanMeja(),
             'slides' => $this->slides(),
-            'rayain' => $pengaturan->rayain_hand_besar ? $this->handBesar($aturanAktif) : null,
-            'aturan' => $aturanAktif,
+            'rayain' => $pengaturan->rayain_hand_besar ? $this->handBesar($aturanDipakai) : null,
+            'aturan' => $aturanDipakai,
             'vanue' => $this->vanue($request),
             'diperbarui_pada' => now()->toIso8601String(),
         ]);
@@ -76,37 +85,32 @@ class TvController extends Controller
     }
 
     /**
-     * Nama aturan mahjong yang berstatus aktif. Klasemen dan rayain di layar
-     * TV hanya menghitung hand yang dimainkan dengan aturan-aturan ini;
-     * aturan yang sudah dimatikan admin tidak ikut dihitung.
+     * Filter satu aturan lewat ?aturan= untuk satu TV saja. Null berarti
+     * semua aturan aktif ditampilkan bergantian.
      *
-     * @return array<int, string>
+     * @param  array<int, string>  $aturanAktif
      */
-    private function aturanAktif(): array
+    private function aturanTerpilih(Request $request, array $aturanAktif): ?string
     {
-        return Aturanmahjong::query()
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->get(['nama_aturan'])
-            ->map(fn (Aturanmahjong $aturan): string => trim((string) $aturan->nama_aturan))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $dariQuery = $request->query('aturan');
+
+        return is_string($dariQuery) && in_array($dariQuery, $aturanAktif, true)
+            ? $dariQuery
+            : null;
     }
 
     /**
-     * Klasemen peringkat periode terpilih, sebanyak jumlah pemain yang diatur.
+     * Klasemen peringkat periode terpilih untuk satu aturan mahjong,
+     * sebanyak jumlah pemain yang diatur.
      *
-     * @param  array<int, string>  $aturanAktif
      * @return array<int, array<string, mixed>>
      */
-    private function klasemen(PengaturanTv $pengaturan, string $periode, array $aturanAktif): array
+    private function klasemen(PengaturanTv $pengaturan, string $periode, string $aturan): array
     {
         $mulai = PengaturanTv::mulaiPeriode($periode);
 
         $baris = Rank::query()
-            ->whereIn('aturan_main', $aturanAktif)
+            ->where('aturan_main', $aturan)
             ->when($mulai !== null, fn (Builder $query) => $query->where('created_at', '>=', $mulai))
             ->selectRaw('kode_user')
             ->selectRaw('COALESCE(SUM(point + 0), 0) as total_point')
@@ -195,15 +199,15 @@ class TvController extends Controller
 
     /**
      * Hand besar terbaru yang masih layak dirayangkan di layar TV. Hanya hand
-     * dengan aturan mahjong aktif yang dihitung.
+     * dari aturan yang sedang tampil di layar TV yang dihitung.
      *
-     * @param  array<int, string>  $aturanAktif
+     * @param  array<int, string>  $daftarAturan
      * @return array<string, mixed>|null
      */
-    private function handBesar(array $aturanAktif): ?array
+    private function handBesar(array $daftarAturan): ?array
     {
         $hand = Rank::query()
-            ->whereIn('aturan_main', $aturanAktif)
+            ->whereIn('aturan_main', $daftarAturan)
             ->where('created_at', '>=', now()->subMinutes(self::MENIT_HAND_BESAR))
             ->whereRaw('point + 0 >= ?', [self::POINT_HAND_BESAR])
             ->orderByDesc('created_at')

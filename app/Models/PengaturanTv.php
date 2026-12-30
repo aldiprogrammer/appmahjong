@@ -117,6 +117,24 @@ class PengaturanTv extends Model
     }
 
     /**
+     * Nama aturan mahjong yang aktif, unik, dan berurutan sesuai id.
+     *
+     * @return array<int, string>
+     */
+    public static function aturanAktif(): array
+    {
+        return Aturanmahjong::query()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get(['nama_aturan'])
+            ->map(fn (Aturanmahjong $aturan): string => trim((string) $aturan->nama_aturan))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Awal periode klasemen untuk kunci periode tertentu, null bila
      * periode mencakup semua waktu.
      */

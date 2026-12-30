@@ -28,6 +28,10 @@ const TIPS_TV = [
         kode: '?period=week',
         teks: 'Biar TV itu cuma nampilin periode minggu ini.',
     },
+    {
+        kode: '?aturan=HK',
+        teks: 'Biar TV itu cuma nampilin peringkat satu aturan mahjong tertentu (harus aturan aktif).',
+    },
 ];
 
 function CheckIcon() {
@@ -333,7 +337,7 @@ export default function Index({ pengaturan, slides = [], tvUrl }) {
                     <div className="space-y-3">
                         <BarisSakelar
                             judul="Papan peringkat"
-                            deskripsi="Tabel peringkat pemain sesuai periode yang dipilih. Hanya hand dengan aturan mahjong berstatus aktif yang dihitung."
+                            deskripsi="Tabel peringkat pemain sesuai periode yang dipilih. Tiap aturan mahjong aktif dapat papannya sendiri dan berganti otomatis."
                             aktif={form.data.papan_peringkat}
                             onChange={(value) => form.setData('papan_peringkat', value)}
                         />

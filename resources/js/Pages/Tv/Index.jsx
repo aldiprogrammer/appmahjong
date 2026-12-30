@@ -87,7 +87,7 @@ function PapanKosong({ pesan, catatan }) {
     );
 }
 
-function PapanPeringkat({ klasemen, periode, vanue, aturan = [] }) {
+function PapanPeringkat({ klasemen, periode, vanue, aturan = [], aturanTerpilih = null }) {
     const padat = klasemen.length > 8;
     const duaKolom = klasemen.length > 12;
 
@@ -140,7 +140,9 @@ function PapanPeringkat({ klasemen, periode, vanue, aturan = [] }) {
 
                     {aturan.length > 0 && (
                         <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                            <span className="text-xl font-bold uppercase tracking-[0.2em] text-emerald-200/45">Aturan aktif</span>
+                            <span className="text-xl font-bold uppercase tracking-[0.2em] text-emerald-200/45">
+                                {aturanTerpilih ? 'Aturan' : 'Aturan aktif'}
+                            </span>
                             {aturan.slice(0, 3).map((nama) => (
                                 <span
                                     key={nama}
@@ -170,7 +172,11 @@ function PapanPeringkat({ klasemen, periode, vanue, aturan = [] }) {
                     ) : (
                         <PapanKosong
                             pesan="Belum ada hand tercatat di periode ini."
-                            catatan="Hanya hand dengan aturan aktif yang masuk peringkat."
+                            catatan={
+                                aturanTerpilih
+                                    ? `Belum ada hand dengan aturan ${aturanTerpilih} yang masuk peringkat.`
+                                    : 'Hanya hand dengan aturan aktif yang masuk peringkat.'
+                            }
                         />
                     )}
                 </div>
@@ -333,7 +339,7 @@ function PapanRayain({ rayain }) {
 export default function TvIndex({
     pengaturan = {},
     periode = { key: 'today', label: 'HARI INI' },
-    klasemen = [],
+    klasemen_per_aturan = [],
     meja = [],
     slides = [],
     rayain = null,
@@ -347,7 +353,7 @@ export default function TvIndex({
     const [tampil, setTampil] = useState(true);
 
     usePoll(REFRESH_DETIK * 1000, {
-        only: ['pengaturan', 'periode', 'klasemen', 'meja', 'slides', 'rayain', 'aturan', 'diperbarui_pada'],
+        only: ['pengaturan', 'periode', 'klasemen_per_aturan', 'meja', 'slides', 'rayain', 'aturan', 'diperbarui_pada'],
     });
 
     useEffect(() => {
@@ -389,7 +395,17 @@ export default function TvIndex({
         }
 
         if (pengaturan.papan_peringkat) {
-            daftar.push({ kunci: 'peringkat' });
+            if (klasemen_per_aturan.length === 0) {
+                daftar.push({ kunci: 'peringkat', aturan: null, klasemen: [] });
+            } else {
+                klasemen_per_aturan.forEach((item) =>
+                    daftar.push({
+                        kunci: `peringkat-${item.aturan}`,
+                        aturan: item.aturan,
+                        klasemen: item.klasemen,
+                    }),
+                );
+            }
         }
 
         if (pengaturan.papan_meja && meja.length > 0) {
@@ -401,7 +417,7 @@ export default function TvIndex({
         }
 
         return daftar;
-    }, [pengaturan, meja, slides, rayain]);
+    }, [pengaturan, klasemen_per_aturan, meja, slides, rayain]);
 
     const rotasiAktif = rotasiBoleh && pengaturan.rotasi_otomatis && papan.length > 1;
 
@@ -444,8 +460,16 @@ export default function TvIndex({
             );
         }
 
-        if (papanSekarang.kunci === 'peringkat') {
-            return <PapanPeringkat klasemen={klasemen} periode={periode} vanue={vanue} aturan={aturan} />;
+        if (papanSekarang.kunci.startsWith('peringkat')) {
+            return (
+                <PapanPeringkat
+                    klasemen={papanSekarang.klasemen}
+                    periode={periode}
+                    vanue={vanue}
+                    aturan={papanSekarang.aturan ? [papanSekarang.aturan] : aturan}
+                    aturanTerpilih={papanSekarang.aturan}
+                />
+            );
         }
 
         if (papanSekarang.kunci === 'meja') {

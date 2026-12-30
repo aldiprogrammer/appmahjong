@@ -269,7 +269,7 @@ class AdminPengaturanTvTest extends TestCase
                 ->where('vanue.logo_url', asset('storage/vanues/center.png'))
                 ->where('periode.key', 'today')
                 ->where('periode.label', 'HARI INI')
-                ->where('klasemen', [])
+                ->where('klasemen_per_aturan', [])
                 ->where('aturan', [])
                 ->where('meja', [])
                 ->where('slides', [])
@@ -302,15 +302,17 @@ class AdminPengaturanTvTest extends TestCase
                 ->component('Tv/Index')
                 ->where('periode.key', 'week')
                 ->where('periode.label', 'MINGGU INI')
-                ->has('klasemen', 1)
-                ->where('klasemen.0.nama', 'Hari Pemain')
-                ->where('klasemen.0.point', 80));
+                ->has('klasemen_per_aturan', 1)
+                ->where('klasemen_per_aturan.0.aturan', 'HK')
+                ->has('klasemen_per_aturan.0.klasemen', 1)
+                ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Hari Pemain')
+                ->where('klasemen_per_aturan.0.klasemen.0.point', 80));
 
         $this->get('/tv?period=all')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('periode.key', 'all')
-                ->has('klasemen', 2));
+                ->has('klasemen_per_aturan.0.klasemen', 2));
     }
 
     public function test_layar_tv_menampilkan_rayain_hand_besar(): void
@@ -361,9 +363,9 @@ class AdminPengaturanTvTest extends TestCase
                 ->component('Tv/Index')
                 ->has('aturan', 1)
                 ->where('aturan.0', 'HK New 18 tanpa pangkat')
-                ->has('klasemen', 1)
-                ->where('klasemen.0.nama', 'Aktif Pemain')
-                ->where('klasemen.0.point', 60));
+                ->has('klasemen_per_aturan', 1)
+                ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Aktif Pemain')
+                ->where('klasemen_per_aturan.0.klasemen.0.point', 60));
     }
 
     public function test_rayain_layar_tv_tidak_muncul_untuk_aturan_nonaktif(): void
@@ -379,6 +381,49 @@ class AdminPengaturanTvTest extends TestCase
         $this->get('/tv')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('rayain', null));
+    }
+
+    public function test_layar_tv_menyediakan_klasemen_per_aturan_mahjong_aktif(): void
+    {
+        PengaturanTv::simpan($this->pengaturanValid([
+            'periode' => 'all',
+            'rotasi_otomatis' => true,
+            'rayain_hand_besar' => false,
+        ]));
+
+        $pemainHk = $this->buatPengguna('PG-TV08', 'Pemain HK');
+        $pemainSiam = $this->buatPengguna('PG-TV09', 'Pemain Siam');
+
+        $this->aturanMahjong('HK');
+        $this->aturanMahjong('Siam');
+        $this->aturanMahjong('HK Klasik', false);
+
+        Rank::create(['kode_user' => $pemainHk->kode_user, 'point' => '40', 'aturan_main' => 'HK']);
+        Rank::create(['kode_user' => $pemainSiam->kode_user, 'point' => '90', 'aturan_main' => 'Siam']);
+        Rank::create(['kode_user' => $pemainHk->kode_user, 'point' => '100', 'aturan_main' => 'HK Klasik']);
+
+        $this->get('/tv')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pengaturan.rotasi_otomatis', true)
+                ->where('aturan', ['HK', 'Siam'])
+                ->has('klasemen_per_aturan', 2)
+                ->where('klasemen_per_aturan.0.aturan', 'HK')
+                ->has('klasemen_per_aturan.0.klasemen', 1)
+                ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Pemain HK Pemain')
+                ->where('klasemen_per_aturan.0.klasemen.0.point', 40)
+                ->where('klasemen_per_aturan.1.aturan', 'Siam')
+                ->has('klasemen_per_aturan.1.klasemen', 1)
+                ->where('klasemen_per_aturan.1.klasemen.0.nama', 'Pemain Siam Pemain')
+                ->where('klasemen_per_aturan.1.klasemen.0.point', 90));
+
+        $this->get('/tv?aturan=Siam')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('aturan', ['Siam'])
+                ->has('klasemen_per_aturan', 1)
+                ->where('klasemen_per_aturan.0.aturan', 'Siam')
+                ->where('klasemen_per_aturan.0.klasemen.0.nama', 'Pemain Siam Pemain'));
     }
 
     public function test_layar_tv_menampilkan_papan_meja_dan_slide_aktif(): void
